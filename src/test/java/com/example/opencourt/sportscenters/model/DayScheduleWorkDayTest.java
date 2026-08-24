@@ -1,0 +1,117 @@
+package com.example.opencourt.sportscenters.model;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+
+import java.time.LocalTime;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.stream.Stream;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+public class DayScheduleWorkDayTest {
+    @Test
+    public void shouldThrowIllegalArgumentExceptionWhenNullListRanges() {
+        IllegalArgumentException exception = assertThrows(
+                IllegalArgumentException.class, () -> new DayScheduleWorkDay(null));
+        assertEquals("Time ranges should not be null", exception.getMessage());
+    }
+
+    @Test
+    public void shouldThrowIllegalArgumentExceptionWhenEmptyListTimeRange() {
+        List<TimeRange> ranges = new ArrayList<>();
+        IllegalArgumentException exception = assertThrows(
+                IllegalArgumentException.class, () -> new DayScheduleWorkDay(ranges));
+        assertEquals("Time ranges should not be empty", exception.getMessage());
+    }
+
+    @Test
+    public void shouldThrowIllegalArgumentExceptionWhenNullTimeRangeInList() {
+        List<TimeRange> ranges = new ArrayList<>();
+        ranges.addLast(null);
+        IllegalArgumentException exception = assertThrows(
+                IllegalArgumentException.class, () -> new DayScheduleWorkDay(ranges));
+        assertEquals("Time range in list should not be null", exception.getMessage());
+    }
+
+    @Test
+    public void shouldNotChangeRangesWhenSourceListIsModified() {
+        List<TimeRange> ranges = new ArrayList<>(List.of(
+                new TimeRange(LocalTime.ofSecondOfDay(1 * 60), LocalTime.ofSecondOfDay(2 * 60)),
+                new TimeRange(LocalTime.ofSecondOfDay(3 * 60), LocalTime.ofSecondOfDay(4 * 60))));
+        List<TimeRange> rangesCopy = new ArrayList<>(ranges);
+        DayScheduleWorkDay scheduleWorkDay = new DayScheduleWorkDay(ranges);
+        ranges.clear();
+        assertEquals(rangesCopy, scheduleWorkDay.getRanges());
+    }
+
+    @Test
+    public void shouldThrowUnsupportedOperationExceptionWhenReturnedListIsModified() {
+        List<TimeRange> ranges = List.of(
+                new TimeRange(LocalTime.ofSecondOfDay(1 * 60), LocalTime.ofSecondOfDay(2 * 60)),
+                new TimeRange(LocalTime.ofSecondOfDay(3 * 60), LocalTime.ofSecondOfDay(4 * 60)));
+        DayScheduleWorkDay scheduleWorkDay = new DayScheduleWorkDay(ranges);
+        assertThrows(UnsupportedOperationException.class, () -> scheduleWorkDay.getRanges().clear());
+    }
+
+    @ParameterizedTest
+    @MethodSource("provideValidTimeRangeListRoles")
+    public void shouldCreateObjectWhenValidRanges(List<TimeRange> ranges) {
+        DayScheduleWorkDay workDay = assertDoesNotThrow(() -> new DayScheduleWorkDay(ranges));
+        assertEquals(ranges, workDay.getRanges());
+    }
+
+    private static Stream<Arguments> provideValidTimeRangeListRoles() {
+        return Stream.of(
+                Arguments.of(List.of(
+                        new TimeRange(LocalTime.ofSecondOfDay(1 * 60), LocalTime.ofSecondOfDay(2 * 60)))),
+                Arguments.of(List.of(
+                        new TimeRange(LocalTime.ofSecondOfDay(1 * 60), LocalTime.ofSecondOfDay(2 * 60)),
+                        new TimeRange(LocalTime.ofSecondOfDay(3 * 60), LocalTime.ofSecondOfDay(4 * 60)))),
+                Arguments.of(List.of(
+                        new TimeRange(LocalTime.ofSecondOfDay(1438 * 60), LocalTime.ofSecondOfDay(1439 * 60)))),
+                Arguments.of(List.of(
+                        new TimeRange(LocalTime.ofSecondOfDay(900 * 60), LocalTime.ofSecondOfDay(1000 * 60)),
+                        new TimeRange(LocalTime.ofSecondOfDay(1100 * 60), LocalTime.ofSecondOfDay(1439 * 60)))),
+                Arguments.of(List.of(
+                        new TimeRange(LocalTime.ofSecondOfDay(3 * 60), LocalTime.ofSecondOfDay(4 * 60)),
+                        new TimeRange(LocalTime.ofSecondOfDay(1 * 60), LocalTime.ofSecondOfDay(2 * 60)))),
+                Arguments.of(List.of(
+                        new TimeRange(LocalTime.ofSecondOfDay(200 * 60), LocalTime.ofSecondOfDay(365 * 60)),
+                        new TimeRange(LocalTime.ofSecondOfDay(123 * 60), LocalTime.ofSecondOfDay(144 * 60)),
+                        new TimeRange(LocalTime.ofSecondOfDay(800 * 60), LocalTime.ofSecondOfDay(966 * 60))))
+        );
+    }
+
+    @ParameterizedTest
+    @MethodSource("provideInvalidTimeRangeListsRoles")
+    public void shouldThrowIllegalArgumentExceptionWhenInvalidRanges(List<TimeRange> ranges) {
+        IllegalArgumentException exception = assertThrows(
+                IllegalArgumentException.class, () -> new DayScheduleWorkDay(ranges));
+        assertEquals("Time ranges should not overlap", exception.getMessage());
+    }
+
+    private static Stream<Arguments> provideInvalidTimeRangeListsRoles() {
+        return Stream.of(
+                Arguments.of(List.of(
+                        new TimeRange(LocalTime.ofSecondOfDay(1 * 60), LocalTime.ofSecondOfDay(2 * 60)),
+                        new TimeRange(LocalTime.ofSecondOfDay(2 * 60), LocalTime.ofSecondOfDay(4 * 60)))),
+                Arguments.of(List.of(
+                        new TimeRange(LocalTime.ofSecondOfDay(900 * 60), LocalTime.ofSecondOfDay(1438 * 60)),
+                        new TimeRange(LocalTime.ofSecondOfDay(1438 * 60), LocalTime.ofSecondOfDay(1439 * 60)))),
+                Arguments.of(List.of(
+                        new TimeRange(LocalTime.ofSecondOfDay(900 * 60), LocalTime.ofSecondOfDay(1000 * 60)),
+                        new TimeRange(LocalTime.ofSecondOfDay(950 * 60), LocalTime.ofSecondOfDay(1150 * 60)))),
+                Arguments.of(List.of(
+                        new TimeRange(LocalTime.ofSecondOfDay(2 * 60), LocalTime.ofSecondOfDay(4 * 60)),
+                        new TimeRange(LocalTime.ofSecondOfDay(1 * 60), LocalTime.ofSecondOfDay(2 * 60)))),
+                Arguments.of(List.of(
+                        new TimeRange(LocalTime.ofSecondOfDay(200 * 60), LocalTime.ofSecondOfDay(365 * 60)),
+                        new TimeRange(LocalTime.ofSecondOfDay(123 * 60), LocalTime.ofSecondOfDay(144 * 60)),
+                        new TimeRange(LocalTime.ofSecondOfDay(360 * 60), LocalTime.ofSecondOfDay(966 * 60))))
+        );
+    }
+}
