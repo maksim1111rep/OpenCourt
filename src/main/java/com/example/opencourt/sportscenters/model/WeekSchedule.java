@@ -13,7 +13,7 @@ public record WeekSchedule(Map<DayOfWeek, DaySchedule> schedule) {
 
     @Override
     public Map<DayOfWeek, DaySchedule> schedule() {
-        return new EnumMap<>(schedule);
+        return Map.copyOf(schedule);
     }
 
     private void checkValid(Map<DayOfWeek, DaySchedule> checkSchedule) {

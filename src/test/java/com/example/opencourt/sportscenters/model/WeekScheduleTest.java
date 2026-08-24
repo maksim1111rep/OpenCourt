@@ -106,7 +106,7 @@ public class WeekScheduleTest {
     }
 
     @Test
-    public void shouldNotChangeScheduleWhenReturnedMapIsModified() {
+    public void shouldThrowUnsupportedOperationExceptionWhenReturnedMapIsModified() {
         Map<DayOfWeek, DaySchedule> schedule = new HashMap<>(Map.of(
                 DayOfWeek.MONDAY, new DayScheduleDayOff(),
                 DayOfWeek.TUESDAY, new DayScheduleDayOff(),
@@ -119,7 +119,6 @@ public class WeekScheduleTest {
 
         WeekSchedule weekSchedule = new WeekSchedule(schedule);
         Map<DayOfWeek, DaySchedule> changedSchedule = weekSchedule.schedule();
-        changedSchedule.clear();
-        assertEquals(schedule, weekSchedule.schedule());
+        assertThrows(UnsupportedOperationException.class, () -> changedSchedule.clear());
     }
 }
