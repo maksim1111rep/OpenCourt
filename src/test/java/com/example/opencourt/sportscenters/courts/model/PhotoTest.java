@@ -5,8 +5,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ArgumentsSources;
 import org.junit.jupiter.params.provider.ValueSource;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.*;
 
 public class PhotoTest {
     @Test
@@ -29,5 +28,10 @@ public class PhotoTest {
         IllegalArgumentException exception = assertThrows(
                 IllegalArgumentException.class, () -> new Photo(0L, name));
         assertEquals("Name must not be blank", exception.getMessage());
+    }
+
+    @Test
+    public void shouldCreateObjectWhenAllGood() {
+        assertDoesNotThrow(() -> new Photo(1L, "name"));
     }
 }
