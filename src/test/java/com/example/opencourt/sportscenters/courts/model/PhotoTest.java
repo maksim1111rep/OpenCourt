@@ -1,0 +1,33 @@
+package com.example.opencourt.sportscenters.courts.model;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ArgumentsSources;
+import org.junit.jupiter.params.provider.ValueSource;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
+public class PhotoTest {
+    @Test
+    public void shouldThrowIllegalArgumentExceptionWhenNullName() {
+        IllegalArgumentException exception = assertThrows(
+                IllegalArgumentException.class, () -> new Photo(0L, null));
+        assertEquals("Name must not be null", exception.getMessage());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "   ",
+            "",
+            " ",
+            "\n",
+            "\r",
+            "\n\r\n"
+    })
+    public void shouldThrowIllegalArgumentExceptionWhenBlankName(String name) {
+        IllegalArgumentException exception = assertThrows(
+                IllegalArgumentException.class, () -> new Photo(0L, name));
+        assertEquals("Name must not be blank", exception.getMessage());
+    }
+}
