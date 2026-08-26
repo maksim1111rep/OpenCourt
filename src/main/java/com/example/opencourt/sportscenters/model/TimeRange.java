@@ -1,36 +1,38 @@
 package com.example.opencourt.sportscenters.model;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
-import com.fasterxml.jackson.annotation.JsonIgnore;
-import jakarta.validation.constraints.AssertTrue;
-import jakarta.validation.constraints.NotNull;
 
 import java.time.LocalTime;
 
 public record TimeRange(
-        @NotNull(message = "Время начала интервала обязательно")
         @JsonFormat(pattern = "HH:mm")
         LocalTime startTime,
 
-        @NotNull(message = "Время конца интервала обязательно")
         @JsonFormat(pattern = "HH:mm")
         LocalTime endTime
 ) implements Comparable<TimeRange> {
 
-    @AssertTrue(message = "startTime должен быть раньше, чем endTime")
-    @JsonIgnore
-    private boolean isValid() {
-        // В случае, если isValid() вызвался раньше проверки на Null, лучше вернуть true, чтоб не путать ошибку
-        // с заполнением Null, с ошибкой "начало интервала должно быть раньше конца"
-        if (startTime == null || endTime == null) {
-            return true;
+    public TimeRange(LocalTime startTime, LocalTime endTime) {
+        checkValidTimes(startTime, endTime);
+        this.startTime = startTime;
+        this.endTime = endTime;
+    }
+
+    private void checkValidTimes(LocalTime checkStartTime, LocalTime checkEndTime) {
+        if (checkStartTime == null) {
+            throw new IllegalArgumentException("Start time must not be null");
         }
-        return startTime.isBefore(endTime);
+        if (checkEndTime == null) {
+            throw new IllegalArgumentException("End time must not be null");
+        }
+        if (checkStartTime.equals(checkEndTime) || checkStartTime.isAfter(checkEndTime)) {
+            throw new IllegalArgumentException("Start time must be before end time");
+        }
     }
 
     @Override
     public int compareTo(TimeRange range) {
-        if (startTime.compareTo(range.startTime) == 0) {
+        if (startTime.equals(range.startTime)) {
             return endTime.compareTo(range.endTime);
         }
         return startTime.compareTo(range.startTime);
