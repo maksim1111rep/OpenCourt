@@ -8,6 +8,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -16,7 +17,7 @@ public class DayScheduleWorkDayTest {
     @Test
     public void shouldThrowIllegalArgumentExceptionWhenNullListRanges() {
         IllegalArgumentException exception = assertThrows(
-                IllegalArgumentException.class, () -> new DayScheduleWorkDay(null));
+                IllegalArgumentException.class, () -> new DayScheduleWorkDay(UUID.randomUUID(), null));
         assertEquals("Time ranges should not be null", exception.getMessage());
     }
 
@@ -24,7 +25,7 @@ public class DayScheduleWorkDayTest {
     public void shouldThrowIllegalArgumentExceptionWhenEmptyListTimeRange() {
         List<TimeRange> ranges = new ArrayList<>();
         IllegalArgumentException exception = assertThrows(
-                IllegalArgumentException.class, () -> new DayScheduleWorkDay(ranges));
+                IllegalArgumentException.class, () -> new DayScheduleWorkDay(UUID.randomUUID(), ranges));
         assertEquals("Time ranges should not be empty", exception.getMessage());
     }
 
@@ -33,7 +34,7 @@ public class DayScheduleWorkDayTest {
         List<TimeRange> ranges = new ArrayList<>();
         ranges.addLast(null);
         IllegalArgumentException exception = assertThrows(
-                IllegalArgumentException.class, () -> new DayScheduleWorkDay(ranges));
+                IllegalArgumentException.class, () -> new DayScheduleWorkDay(UUID.randomUUID(), ranges));
         assertEquals("Time range in list should not be null", exception.getMessage());
     }
 
@@ -43,9 +44,9 @@ public class DayScheduleWorkDayTest {
                 new TimeRange(LocalTime.ofSecondOfDay(1 * 60), LocalTime.ofSecondOfDay(2 * 60)),
                 new TimeRange(LocalTime.ofSecondOfDay(3 * 60), LocalTime.ofSecondOfDay(4 * 60))));
         List<TimeRange> rangesCopy = new ArrayList<>(ranges);
-        DayScheduleWorkDay scheduleWorkDay = new DayScheduleWorkDay(ranges);
+        DayScheduleWorkDay scheduleWorkDay = new DayScheduleWorkDay(UUID.randomUUID(), ranges);
         ranges.clear();
-        assertEquals(rangesCopy, scheduleWorkDay.getRanges());
+        assertEquals(rangesCopy, scheduleWorkDay.ranges());
     }
 
     @Test
@@ -53,15 +54,16 @@ public class DayScheduleWorkDayTest {
         List<TimeRange> ranges = List.of(
                 new TimeRange(LocalTime.ofSecondOfDay(1 * 60), LocalTime.ofSecondOfDay(2 * 60)),
                 new TimeRange(LocalTime.ofSecondOfDay(3 * 60), LocalTime.ofSecondOfDay(4 * 60)));
-        DayScheduleWorkDay scheduleWorkDay = new DayScheduleWorkDay(ranges);
-        assertThrows(UnsupportedOperationException.class, () -> scheduleWorkDay.getRanges().clear());
+        DayScheduleWorkDay scheduleWorkDay = new DayScheduleWorkDay(UUID.randomUUID(), ranges);
+        assertThrows(UnsupportedOperationException.class, () -> scheduleWorkDay.ranges().clear());
     }
 
     @ParameterizedTest
     @MethodSource("provideValidTimeRangeListRoles")
     public void shouldCreateObjectWhenValidRanges(List<TimeRange> ranges) {
-        DayScheduleWorkDay workDay = assertDoesNotThrow(() -> new DayScheduleWorkDay(ranges));
-        assertEquals(ranges, workDay.getRanges());
+        DayScheduleWorkDay workDay = assertDoesNotThrow(
+                () -> new DayScheduleWorkDay(UUID.randomUUID(), ranges));
+        assertEquals(ranges, workDay.ranges());
     }
 
     private static Stream<Arguments> provideValidTimeRangeListRoles() {
@@ -90,7 +92,7 @@ public class DayScheduleWorkDayTest {
     @MethodSource("provideInvalidTimeRangeListsRoles")
     public void shouldThrowIllegalArgumentExceptionWhenInvalidRanges(List<TimeRange> ranges) {
         IllegalArgumentException exception = assertThrows(
-                IllegalArgumentException.class, () -> new DayScheduleWorkDay(ranges));
+                IllegalArgumentException.class, () -> new DayScheduleWorkDay(UUID.randomUUID(), ranges));
         assertEquals("Time ranges should not overlap", exception.getMessage());
     }
 

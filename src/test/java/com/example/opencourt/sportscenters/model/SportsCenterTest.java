@@ -10,10 +10,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import java.time.DayOfWeek;
-import java.util.ArrayList;
-import java.util.EnumMap;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -140,7 +137,8 @@ public class SportsCenterTest {
 
     @Test
     public void shouldThrowIllegalArgumentExceptionWhenCourtNamesAreEqual() {
-        List<Court> courts = List.of(createCourt(1L, "Central"), createCourt(2L, "Central"));
+        List<Court> courts = List.of(
+                createCourt(UUID.randomUUID(), "Central"), createCourt(UUID.randomUUID(), "Central"));
 
         IllegalArgumentException exception = assertThrows(
                 IllegalArgumentException.class,
@@ -151,7 +149,9 @@ public class SportsCenterTest {
 
     @Test
     public void shouldThrowIllegalArgumentExceptionWhenNormalizedCourtNamesAreEqual() {
-        List<Court> courts = List.of(createCourt(1L, "Central Court"), createCourt(2L, "  central court  "));
+        List<Court> courts = List.of(
+                createCourt(UUID.randomUUID(), "Central Court"),
+                createCourt(UUID.randomUUID(), "  central court  "));
 
         IllegalArgumentException exception = assertThrows(
                 IllegalArgumentException.class,
@@ -162,7 +162,8 @@ public class SportsCenterTest {
 
     @Test
     public void shouldNotChangeCourtsWhenSourceListIsModified() {
-        List<Court> courts = new ArrayList<>(List.of(createCourt(1L, "First"), createCourt(2L, "Second")));
+        List<Court> courts = new ArrayList<>(
+                List.of(createCourt(UUID.randomUUID(), "First"), createCourt(UUID.randomUUID(), "Second")));
         List<Court> courtsCopy = new ArrayList<>(courts);
         SportsCenter sportsCenter = createSportsCenter(
                 "Center", "Moscow", "Lenina 1", createWeekSchedule(), VALID_PHONE, courts);
@@ -180,7 +181,7 @@ public class SportsCenterTest {
                 "Lenina 1",
                 createWeekSchedule(),
                 VALID_PHONE,
-                List.of(createCourt(1L, "First"))
+                List.of(createCourt(UUID.randomUUID(), "First"))
         );
 
         assertThrows(UnsupportedOperationException.class, () -> sportsCenter.courts().clear());
@@ -189,7 +190,8 @@ public class SportsCenterTest {
     @Test
     public void shouldCreateObjectWhenAllDataIsValid() {
         WeekSchedule weekSchedule = createWeekSchedule();
-        List<Court> courts = List.of(createCourt(1L, "First"), createCourt(2L, "Second"));
+        List<Court> courts = List.of(
+                createCourt(UUID.randomUUID(), "First"), createCourt(UUID.randomUUID(), "Second"));
 
         SportsCenter sportsCenter = assertDoesNotThrow(() -> createSportsCenter(
                 "Center", "Moscow", "Lenina 1", weekSchedule, VALID_PHONE, courts));
@@ -216,18 +218,18 @@ public class SportsCenterTest {
             String phone,
             List<Court> courts
     ) {
-        return new SportsCenter(1L, name, city, address, weekSchedule, phone, courts);
+        return new SportsCenter(UUID.randomUUID(), name, city, address, weekSchedule, phone, courts);
     }
 
     private WeekSchedule createWeekSchedule() {
         Map<DayOfWeek, DaySchedule> schedule = new EnumMap<>(DayOfWeek.class);
         for (DayOfWeek day : DayOfWeek.values()) {
-            schedule.put(day, new DayScheduleDayOff());
+            schedule.put(day, new DayScheduleDayOff(UUID.randomUUID()));
         }
         return new WeekSchedule(schedule);
     }
 
-    private Court createCourt(Long id, String name) {
+    private Court createCourt(UUID id, String name) {
         return new Court(
                 id,
                 name,

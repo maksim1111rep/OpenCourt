@@ -2,9 +2,10 @@ package com.example.opencourt.sportscenters.courts.model;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 
 public record Court(
-        Long id,
+        UUID id,
 
         String name,
 
@@ -17,7 +18,7 @@ public record Court(
         CourtMarking marking,
         List<Photo> photos
 ) {
-    public Court(Long id, String name, CourtType type, CourtConfiguration configuration, CourtMaterial material,
+    public Court(UUID id, String name, CourtType type, CourtConfiguration configuration, CourtMaterial material,
                  Boolean lighting, Integer height, CourtMarking marking, List<Photo> photos) {
         this.id = id;
         checkValidName(name);

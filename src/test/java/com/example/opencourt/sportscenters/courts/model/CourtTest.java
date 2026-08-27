@@ -6,6 +6,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -56,7 +57,7 @@ public class CourtTest {
     public void shouldThrowIllegalArgumentExceptionWhenMoreThan9Photos() {
         List<Photo> photos = new ArrayList<>();
         for (int i = 0; i < 10; i++) {
-            photos.add(new Photo((long) i, "name" + i));
+            photos.add(new Photo(UUID.randomUUID(), "name" + i));
         }
 
         IllegalArgumentException exception = assertThrows(
@@ -67,8 +68,8 @@ public class CourtTest {
     @Test
     public void shouldNotChangePhotosWhenSourceListIsModified() {
         List<Photo> photos = new ArrayList<>(List.of(
-                new Photo(1L, "photo1"),
-                new Photo(2L, "photo2")
+                new Photo(UUID.randomUUID(), "photo1"),
+                new Photo(UUID.randomUUID(), "photo2")
         ));
         List<Photo> photosCopy = new ArrayList<>(photos);
         Court court = createCourt("court", photos);
@@ -79,13 +80,13 @@ public class CourtTest {
 
     @Test
     public void shouldThrowUnsupportedOperationExceptionWhenReturnedListIsModified() {
-        Court court = createCourt("court", List.of(new Photo(1L, "photo")));
+        Court court = createCourt("court", List.of(new Photo(UUID.randomUUID(), "photo")));
         assertThrows(UnsupportedOperationException.class, () -> court.photos().clear());
     }
 
     @Test
     public void shouldCreateObjectWhen1Photo() {
-        List<Photo> photos = List.of(new Photo(1L, "photo"));
+        List<Photo> photos = List.of(new Photo(UUID.randomUUID(), "photo"));
         Court court = assertDoesNotThrow(() -> createCourt("court", photos));
         assertEquals(photos, court.photos());
     }
@@ -94,7 +95,7 @@ public class CourtTest {
     public void shouldCreateObjectWhen9Photo() {
         List<Photo> photos = new ArrayList<>();
         for (int i = 0; i < 9; i++) {
-            photos.add(new Photo((long) i, "name" + i));
+            photos.add(new Photo(UUID.randomUUID(), "name" + i));
         }
         Court court = assertDoesNotThrow(() -> createCourt("court", photos));
         assertEquals(photos, court.photos());
@@ -104,7 +105,7 @@ public class CourtTest {
     @Test
     public void shouldCreateObjectWhenOptionalCharacteristicsAreNull() {
         assertDoesNotThrow(() -> new Court(
-                1L,
+                UUID.randomUUID(),
                 "court",
                 null,
                 null,
@@ -118,7 +119,7 @@ public class CourtTest {
 
     private Court createCourt(String name, List<Photo> photos) {
         return new Court(
-                1L,
+                UUID.randomUUID(),
                 name,
                 CourtType.INDOOR,
                 CourtConfiguration.TWO_HOOPS,

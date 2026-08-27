@@ -1,5 +1,7 @@
 package com.example.opencourt.sportscenters.model;
 
-public final class DayScheduleDayOff implements DaySchedule {
+import java.util.UUID;
 
-}
+public record DayScheduleDayOff (
+        UUID id
+) implements DaySchedule {}

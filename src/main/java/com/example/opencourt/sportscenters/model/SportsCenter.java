@@ -2,14 +2,11 @@ package com.example.opencourt.sportscenters.model;
 
 import com.example.opencourt.sportscenters.courts.model.Court;
 
-import java.util.ArrayList;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Locale;
+import java.util.*;
 import java.util.regex.Pattern;
 
 public record SportsCenter(
-        Long id,
+        UUID id,
 
         String name,
 
@@ -25,7 +22,7 @@ public record SportsCenter(
 ) {
     private static final Pattern PATTERN_PHONE = Pattern.compile("\\+7\\d{10}");
 
-    public SportsCenter(Long id, String name, String city, String address, WeekSchedule weekSchedule,
+    public SportsCenter(UUID id, String name, String city, String address, WeekSchedule weekSchedule,
                         String phone, List<Court> courts) {
         this.id = id;
         checkValidString(name, "Name");

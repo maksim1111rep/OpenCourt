@@ -1,10 +1,12 @@
 package com.example.opencourt.sportscenters.courts.model;
 
+import java.util.UUID;
+
 public record Photo(
-    Long id,
+    UUID id,
     String name
 ) {
-    public Photo(Long id, String name) {
+    public Photo(UUID id, String name) {
         this.id = id;
         checkValidName(name);
         this.name = name;
