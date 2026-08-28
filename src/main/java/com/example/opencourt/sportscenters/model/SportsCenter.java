@@ -20,16 +20,20 @@ public record SportsCenter(
 
         List<Court> courts
 ) {
+    private static final int MAX_NAME_LENGTH = 256;
+    private static final int MAX_CITY_LENGTH = 32;
+    private static final int MAX_ADDRESS_LENGTH = 256;
+    private static final int MAX_COURTS = 20;
     private static final Pattern PATTERN_PHONE = Pattern.compile("\\+7\\d{10}");
 
     public SportsCenter(UUID id, String name, String city, String address, WeekSchedule weekSchedule,
                         String phone, List<Court> courts) {
         this.id = id;
-        checkValidString(name, "Name");
+        checkValidString(name, "Name", MAX_NAME_LENGTH);
         this.name = name;
-        checkValidString(city, "City");
+        checkValidString(city, "City", MAX_CITY_LENGTH);
         this.city = city;
-        checkValidString(address, "Address");
+        checkValidString(address, "Address", MAX_ADDRESS_LENGTH);
         this.address = address;
         checkValidWeekSchedule(weekSchedule);
         this.weekSchedule = weekSchedule;
@@ -37,18 +41,23 @@ public record SportsCenter(
         this.phone = phone;
         checkValidListCourts(courts);
         this.courts = new ArrayList<>(courts);
+        this.courts.sort(Comparator.comparing(Court::position));
     }
 
     public List<Court> courts() {
         return List.copyOf(courts);
     }
 
-    private void checkValidString(String checkString, String stringName) {
+    private void checkValidString(String checkString, String stringName, int maxLength) {
         if (checkString == null) {
             throw new IllegalArgumentException(String.format("%s of center must not be null", stringName));
         }
         if (checkString.isBlank()) {
             throw new IllegalArgumentException(String.format("%s of center must not be blank", stringName));
+        }
+        if (checkString.length() > maxLength) {
+            throw new IllegalArgumentException(
+                    String.format("%s of center must not be longer than %d characters", stringName, maxLength));
         }
     }
 
@@ -76,6 +85,9 @@ public record SportsCenter(
                 throw new IllegalArgumentException("Court in the list must not be null");
             }
         }
+        if (checkCourts.size() > MAX_COURTS) {
+            throw new IllegalArgumentException("The number of courts should not exceed 20");
+        }
         HashSet<String> courtsNameSet = new HashSet<>();
         for (Court court : checkCourts) {
             String normalizedName = court.name().toLowerCase(Locale.ROOT).replace(" ", "");
@@ -83,6 +95,17 @@ public record SportsCenter(
                 throw new IllegalArgumentException("Name of courts must be unique for sports center");
             }
             courtsNameSet.add(normalizedName);
+        }
+        HashSet<Integer> positions = new HashSet<>();
+        for (Court court : checkCourts) {
+            if (!positions.add(court.position())) {
+                throw new IllegalArgumentException("Court positions must be unique for sports center");
+            }
+        }
+        for (int position = 1; position <= checkCourts.size(); position++) {
+            if (!positions.contains(position)) {
+                throw new IllegalArgumentException("Court positions must be continuous starting from 1");
+            }
         }
     }
 }
