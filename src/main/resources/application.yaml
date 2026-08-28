@@ -1,0 +1,20 @@
+spring:
+  application:
+    name: OpenCourt
+  profiles:
+    default: dev-postgres
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  flyway:
+    enabled: true
+---
+spring:
+  config:
+    activate:
+      on-profile: dev-postgres
+  datasource:
+    url: jdbc:postgresql://${POSTGRES_HOST:localhost}:${POSTGRES_PORT_HOST:5432}/${POSTGRES_DB:opencourtdb}
+    username: ${POSTGRES_USER:opencourtuser}
+    password: ${POSTGRES_PASSWORD:password}
