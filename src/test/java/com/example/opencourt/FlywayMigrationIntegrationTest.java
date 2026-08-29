@@ -1,0 +1,321 @@
+package com.example.opencourt;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+
+import java.time.LocalTime;
+import java.util.UUID;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+@Testcontainers
+@SpringBootTest
+public class FlywayMigrationIntegrationTest {
+
+    @Container
+    @ServiceConnection
+    static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:18");
+
+    @Autowired
+    JdbcTemplate jdbcTemplate;
+
+    private UUID createSportsCenter(String name, String city, String address, String phone) {
+        UUID id = UUID.randomUUID();
+        jdbcTemplate.update(
+                """
+                        INSERT INTO sports_center (id, name, city, address, phone)
+                        VALUES (?, ?, ?, ?, ?)
+                        """,
+                id, name, city, address, phone
+        );
+        return id;
+    }
+
+    private UUID createDaySchedule(UUID sportsCenterId, String dayOfWeek, String dayType) {
+        UUID id = UUID.randomUUID();
+        jdbcTemplate.update(
+                """
+                        INSERT INTO day_schedule (id, sports_center_id, day_of_week, day_type)
+                        VALUES (?, ?, ?, ?)
+                        """,
+                id, sportsCenterId, dayOfWeek, dayType
+        );
+        return id;
+    }
+
+    private UUID createTimeRange(UUID workDayId, LocalTime startTime, LocalTime endTime) {
+        UUID id = UUID.randomUUID();
+        jdbcTemplate.update(
+                """
+                        INSERT INTO time_ranges (id, work_day_id, start_time, end_time)
+                        VALUES (?, ?, ?, ?)
+                        """,
+                id, workDayId, startTime, endTime
+        );
+        return id;
+    }
+
+    private UUID createCourt(UUID sportsCenterId, String name, int position, String courtType,
+                             String courtConfiguration, String courtMaterial, Boolean courtLighting,
+                             Integer courtHoopHeightCm, String courtMarking) {
+        UUID id = UUID.randomUUID();
+        jdbcTemplate.update(
+                """
+                        INSERT INTO courts (id, sports_center_id, name, position, court_type, court_configuration,
+                                            court_material, court_lighting, court_hoop_height_cm, court_marking)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        """,
+                id, sportsCenterId, name, position, courtType, courtConfiguration,
+                courtMaterial, courtLighting, courtHoopHeightCm, courtMarking
+        );
+        return id;
+    }
+
+    private UUID createPhoto(UUID courtId, String name, String mimeType, long sizeBytes, int position) {
+        UUID id = UUID.randomUUID();
+        jdbcTemplate.update(
+                """
+                        INSERT INTO photos (id, court_id, name, mime_type, size_bytes, position)
+                        VALUES (?, ?, ?, ?, ?, ?)
+                        """,
+                id, courtId, name, mimeType, sizeBytes, position
+        );
+        return id;
+    }
+
+    private void deleteSportsCenter(UUID id) {
+        jdbcTemplate.update("""
+                        DELETE FROM sports_center
+                        WHERE id = ?
+                        """, id);
+    }
+
+    private void deleteDaySchedule(UUID id) {
+        jdbcTemplate.update("""
+                        DELETE FROM day_schedule
+                        WHERE id = ?
+                        """, id);
+    }
+
+    private void deleteCourt(UUID id) {
+        jdbcTemplate.update("""
+                        DELETE FROM courts
+                        WHERE id = ?
+                        """, id);
+    }
+
+    @Test
+    public void applicationShouldStartWithMigratedDatabase() {
+        String lastSuccessMigration = jdbcTemplate.queryForObject(
+                """
+                        WITH max_version_installed_rank AS (
+                            SELECT MAX(installed_rank) AS max_installed_rank
+                            FROM flyway_schema_history
+                            WHERE SUCCESS = true AND version IS NOT NULL
+                        )
+                        SELECT version
+                        FROM flyway_schema_history
+                        WHERE installed_rank = (SELECT max_installed_rank FROM max_version_installed_rank)
+                        """,
+                String.class
+        );
+        assertNotNull(lastSuccessMigration);
+        assertEquals("1", lastSuccessMigration);
+    }
+
+    @Test
+    public void shouldRejectDuplicateDayOfWeekWithinSportsCenter() {
+        UUID sportsCenterId = createSportsCenter(
+                "Center 1", "Moscow", "Lenina 1", "+79001234589");
+        createDaySchedule(sportsCenterId, "MONDAY", "WORK_DAY");
+        assertThrows(DataIntegrityViolationException.class, () -> createDaySchedule(
+                sportsCenterId, "MONDAY", "DAY_OFF"));
+    }
+
+    @Test
+    public void shouldRejectDuplicatePositionWithinCourt() {
+        UUID sportsCenterId = createSportsCenter(
+                "Center 1", "Moscow", "Lenina 1", "+79001234589");
+        createCourt(sportsCenterId, "Court 1", 1, "INDOOR", "TWO_HOOPS",
+                "WOOD", true, 305, "PARTIAL");
+        assertThrows(DataIntegrityViolationException.class, () -> createCourt(sportsCenterId, "Court 1",
+                1, "OUTDOOR", "ONE_HOOP", "ASPHALT", null,
+                300, "NONE"));
+    }
+
+    @Test
+    public void shouldAllowSameDayOfWeekInDifferentSportsCenters() {
+        UUID firstSportsCenterId = createSportsCenter(
+                "Center 1", "Moscow", "Lenina 1", "+79001234589");
+        UUID secondSportsCenterId = createSportsCenter(
+                "Center 2", "Moscow", "Lenina 2", "+79001234588");
+        createDaySchedule(firstSportsCenterId, "MONDAY", "WORK_DAY");
+
+        assertDoesNotThrow(() -> createDaySchedule(
+                secondSportsCenterId, "MONDAY", "DAY_OFF"));
+    }
+
+    @Test
+    public void shouldAllowSameCourtPositionInDifferentSportsCenters() {
+        UUID firstSportsCenterId = createSportsCenter(
+                "Center 1", "Moscow", "Lenina 1", "+79001234589");
+        UUID secondSportsCenterId = createSportsCenter(
+                "Center 2", "Moscow", "Lenina 2", "+79001234588");
+        createCourt(firstSportsCenterId, "Court 1", 1, "INDOOR", "TWO_HOOPS",
+                "WOOD", true, 305, "PARTIAL");
+
+        assertDoesNotThrow(() -> createCourt(secondSportsCenterId, "Court 2",
+                1, "OUTDOOR", "ONE_HOOP", "ASPHALT", null,
+                300, "NONE"));
+    }
+
+    @Test
+    public void shouldRejectDuplicatePhotoNameAcrossCourts() {
+        UUID sportsCenterId = createSportsCenter(
+                "Center 1", "Moscow", "Lenina 1", "+79001234589");
+        UUID firstCourtId = createCourt(sportsCenterId, "Court 1", 1, "INDOOR",
+                "TWO_HOOPS", "WOOD", true, 305, "PARTIAL");
+        UUID secondCourtId = createCourt(sportsCenterId, "Court 2", 2, "OUTDOOR",
+                "ONE_HOOP", "ASPHALT", false, 305, "NONE");
+        String photoName = UUID.randomUUID() + ".jpg";
+        createPhoto(firstCourtId, photoName, "image/jpeg", 1_024, 1);
+
+        assertThrows(DataIntegrityViolationException.class, () -> createPhoto(
+                secondCourtId, photoName, "image/jpeg", 2_048, 1));
+    }
+
+    @Test
+    public void shouldRejectDuplicatePhotoPositionWithinCourt() {
+        UUID sportsCenterId = createSportsCenter(
+                "Center 1", "Moscow", "Lenina 1", "+79001234589");
+        UUID courtId = createCourt(sportsCenterId, "Court 1", 1, "INDOOR",
+                "TWO_HOOPS", "WOOD", true, 305, "PARTIAL");
+        createPhoto(courtId, UUID.randomUUID() + ".jpg", "image/jpeg", 1_024, 1);
+
+        assertThrows(DataIntegrityViolationException.class, () -> createPhoto(
+                courtId, UUID.randomUUID() + ".jpg", "image/png", 2_048, 1));
+    }
+
+    @Test
+    public void shouldAllowSamePhotoPositionInDifferentCourts() {
+        UUID sportsCenterId = createSportsCenter(
+                "Center 1", "Moscow", "Lenina 1", "+79001234589");
+        UUID firstCourtId = createCourt(sportsCenterId, "Court 1", 1, "INDOOR",
+                "TWO_HOOPS", "WOOD", true, 305, "PARTIAL");
+        UUID secondCourtId = createCourt(sportsCenterId, "Court 2", 2, "OUTDOOR",
+                "ONE_HOOP", "ASPHALT", false, 305, "NONE");
+        createPhoto(firstCourtId, UUID.randomUUID() + ".jpg", "image/jpeg", 1_024, 1);
+
+        assertDoesNotThrow(() -> createPhoto(
+                secondCourtId, UUID.randomUUID() + ".jpg", "image/jpeg", 2_048, 1));
+    }
+
+    @Test
+    public void shouldDeleteDayScheduleWhenSportsCenterDeleted() {
+        UUID sportsCenterId = createSportsCenter(
+                "Center 1", "Moscow", "Lenina 1", "+79001234589");
+        UUID dayScheduleId = createDaySchedule(sportsCenterId, "MONDAY", "WORK_DAY");
+        deleteSportsCenter(sportsCenterId);
+
+        Integer countDaySchedules = jdbcTemplate.queryForObject("""
+                SELECT COUNT(*)
+                FROM day_schedule
+                WHERE id = ?
+                """, Integer.class, dayScheduleId);
+        assertEquals(0, countDaySchedules);
+    }
+
+    @Test
+    public void shouldDeleteTimeRangeWhenSportsCenterDeleted() {
+        UUID sportsCenterId = createSportsCenter(
+                "Center 1", "Moscow", "Lenina 1", "+79001234589");
+        UUID workDayId = createDaySchedule(sportsCenterId, "MONDAY", "WORK_DAY");
+        UUID timeRangeId = createTimeRange(workDayId, LocalTime.ofSecondOfDay(1), LocalTime.ofSecondOfDay(100));
+        deleteSportsCenter(sportsCenterId);
+
+        Integer countRanges = jdbcTemplate.queryForObject(
+                """
+                SELECT COUNT(*)
+                FROM time_ranges
+                WHERE id = ?
+                """, Integer.class, timeRangeId);
+        assertEquals(0, countRanges);
+    }
+
+    @Test
+    public void shouldDeleteTimeRangeWhenDayScheduleDeleted() {
+        UUID sportsCenterId = createSportsCenter(
+                "Center 1", "Moscow", "Lenina 1", "+79001234589");
+        UUID workDayId = createDaySchedule(sportsCenterId, "MONDAY", "WORK_DAY");
+        UUID timeRangeId = createTimeRange(workDayId, LocalTime.of(9, 0), LocalTime.of(18, 0));
+        deleteDaySchedule(workDayId);
+
+        Integer countRanges = jdbcTemplate.queryForObject(
+                """
+                SELECT COUNT(*)
+                FROM time_ranges
+                WHERE id = ?
+                """, Integer.class, timeRangeId);
+        assertEquals(0, countRanges);
+    }
+
+    @Test
+    public void shouldDeleteCourtWhenSportsCenterDeleted() {
+        UUID sportsCenterId = createSportsCenter(
+                "Center 1", "Moscow", "Lenina 1", "+79001234589");
+        UUID courtId = createCourt(sportsCenterId, "Court 1", 1, "INDOOR",
+                "TWO_HOOPS", "WOOD", true, 305, "PARTIAL");
+        deleteSportsCenter(sportsCenterId);
+
+        Integer countCourts = jdbcTemplate.queryForObject("""
+                SELECT COUNT(*)
+                FROM courts
+                WHERE id = ?
+                """, Integer.class, courtId);
+        assertEquals(0, countCourts);
+    }
+
+    @Test
+    public void shouldDeletePhotoWhenCourtDeleted() {
+        UUID sportsCenterId = createSportsCenter(
+                "Center 1", "Moscow", "Lenina 1", "+79001234589");
+        UUID courtId = createCourt(sportsCenterId, "Court 1", 1, "INDOOR",
+                "TWO_HOOPS", "WOOD", true, 305, "PARTIAL");
+        UUID photoId = createPhoto(courtId, UUID.randomUUID() + ".jpg", "image/jpeg", 1_024, 1);
+        deleteCourt(courtId);
+
+        Integer countPhotos = jdbcTemplate.queryForObject("""
+                SELECT COUNT(*)
+                FROM photos
+                WHERE id = ?
+                """, Integer.class, photoId);
+        assertEquals(0, countPhotos);
+    }
+
+    @Test
+    public void shouldRejectTimeRangeWithStartAfterEnd() {
+        UUID sportsCenterId = createSportsCenter(
+                "Center 1", "Moscow", "Lenina 1", "+79001234589");
+        UUID workDayId = createDaySchedule(sportsCenterId, "MONDAY", "WORK_DAY");
+
+        assertThrows(DataIntegrityViolationException.class, () -> createTimeRange(
+                workDayId, LocalTime.of(18, 0), LocalTime.of(9, 0)));
+    }
+
+    @Test
+    public void shouldRejectTimeRangeWithEqualStartAndEnd() {
+        UUID sportsCenterId = createSportsCenter(
+                "Center 1", "Moscow", "Lenina 1", "+79001234589");
+        UUID workDayId = createDaySchedule(sportsCenterId, "MONDAY", "WORK_DAY");
+
+        assertThrows(DataIntegrityViolationException.class, () -> createTimeRange(
+                workDayId, LocalTime.NOON, LocalTime.NOON));
+    }
+}
