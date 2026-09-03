@@ -1,0 +1,91 @@
+package com.example.opencourt.sportscenters.persistence;
+
+import com.example.opencourt.sportscenters.courts.persistence.CourtEntity;
+import jakarta.persistence.*;
+import org.hibernate.Hibernate;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+
+@Entity
+@Table(name = "sports_center")
+public class SportsCenterEntity {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.UUID)
+    private UUID id;
+
+    @Column(name = "name", nullable = false, length = 256)
+    private String name;
+
+    @Column(name = "city", nullable = false, length = 32)
+    private String city;
+
+    @Column(name = "address", nullable = false, length = 256)
+    private String address;
+
+    @Column(name = "phone", nullable = false, length = 12)
+    private String phone;
+
+    @OneToMany(
+            mappedBy = "sportsCenter",
+            cascade = CascadeType.ALL,
+            orphanRemoval = true
+    )
+    private List<DayScheduleEntity> weekSchedule = new ArrayList<>();
+
+    @OneToMany(
+            mappedBy = "sportsCenter",
+            cascade = CascadeType.ALL,
+            orphanRemoval = true
+    )
+    private List<CourtEntity> courts = new ArrayList<>();
+
+    public SportsCenterEntity() {}
+
+    public SportsCenterEntity(String name, String city, String address, String phone) {
+        this.name = name;
+        this.city = city;
+        this.address = address;
+        this.phone = phone;
+    }
+
+    public UUID getId() {
+        return id;
+    }
+
+    public String getName() {
+        return name;
+    }
+
+    public String getCity() {
+        return city;
+    }
+
+    public String getAddress() {
+        return address;
+    }
+
+    public String getPhone() {
+        return phone;
+    }
+
+    public List<DayScheduleEntity> getWeekSchedule() {
+        return List.copyOf(weekSchedule);
+    }
+
+    public List<CourtEntity> getCourts() {
+        return List.copyOf(courts);
+    }
+
+    public void addDaySchedule(DayScheduleEntity daySchedule) {
+        weekSchedule.add(daySchedule);
+        daySchedule.setSportsCenter(this);
+    }
+
+    public void addCourt(CourtEntity court) {
+        courts.add(court);
+        court.setSportsCenter(this);
+    }
+}
