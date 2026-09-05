@@ -96,13 +96,13 @@ public record SportsCenter(
             }
             courtsNameSet.add(normalizedName);
         }
-        HashSet<Integer> positions = new HashSet<>();
+        HashSet<Short> positions = new HashSet<>();
         for (Court court : checkCourts) {
             if (!positions.add(court.position())) {
                 throw new IllegalArgumentException("Court positions must be unique for sports center");
             }
         }
-        for (int position = 1; position <= checkCourts.size(); position++) {
+        for (short position = 1; position <= checkCourts.size(); position++) {
             if (!positions.contains(position)) {
                 throw new IllegalArgumentException("Court positions must be continuous starting from 1");
             }

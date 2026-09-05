@@ -56,29 +56,29 @@ public class CourtTest {
     @Test
     public void shouldThrowIllegalArgumentExceptionWhenPositionIsNull() {
         IllegalArgumentException exception = assertThrows(
-                IllegalArgumentException.class, () -> createCourt("court", null, 305, List.of()));
+                IllegalArgumentException.class, () -> createCourt("court", null, (short) 305, List.of()));
 
         assertEquals("Position must not be null", exception.getMessage());
     }
 
     @ParameterizedTest
-    @ValueSource(ints = {0, 21})
-    public void shouldThrowIllegalArgumentExceptionWhenPositionIsOutsideAllowedRange(int position) {
+    @ValueSource(shorts = {0, 21})
+    public void shouldThrowIllegalArgumentExceptionWhenPositionIsOutsideAllowedRange(short position) {
         IllegalArgumentException exception = assertThrows(
-                IllegalArgumentException.class, () -> createCourt("court", position, 305, List.of()));
+                IllegalArgumentException.class, () -> createCourt("court", position, (short) 305, List.of()));
 
         assertEquals("Position must be between 1 and 20", exception.getMessage());
     }
 
     @ParameterizedTest
-    @ValueSource(ints = {1, 20})
-    public void shouldCreateCourtWhenPositionIsOnAllowedBoundary(int position) {
-        assertDoesNotThrow(() -> createCourt("court", position, 305, List.of()));
+    @ValueSource(shorts = {1, 20})
+    public void shouldCreateCourtWhenPositionIsOnAllowedBoundary(short position) {
+        assertDoesNotThrow(() -> createCourt("court", position, (short) 305, List.of()));
     }
 
     @ParameterizedTest
-    @ValueSource(ints = {99, 501})
-    public void shouldThrowIllegalArgumentExceptionWhenHoopHeightIsOutsideAllowedRange(int height) {
+    @ValueSource(shorts = {99, 501})
+    public void shouldThrowIllegalArgumentExceptionWhenHoopHeightIsOutsideAllowedRange(short height) {
         IllegalArgumentException exception = assertThrows(
                 IllegalArgumentException.class, () -> createCourt("court", height, List.of()));
 
@@ -86,8 +86,8 @@ public class CourtTest {
     }
 
     @ParameterizedTest
-    @ValueSource(ints = {100, 500})
-    public void shouldCreateCourtWhenHoopHeightIsOnAllowedBoundary(int height) {
+    @ValueSource(shorts = {100, 500})
+    public void shouldCreateCourtWhenHoopHeightIsOnAllowedBoundary(short height) {
         assertDoesNotThrow(() -> createCourt("court", height, List.of()));
     }
 
@@ -111,8 +111,8 @@ public class CourtTest {
     @Test
     public void shouldThrowIllegalArgumentExceptionWhenMoreThan9Photos() {
         List<Photo> photos = new ArrayList<>();
-        for (int i = 0; i < 10; i++) {
-            photos.add(createPhoto("name" + i, i % 9 + 1));
+        for (short i = 0; i < 10; i++) {
+            photos.add(createPhoto("name" + i, (short) (i % 9 + 1)));
         }
 
         IllegalArgumentException exception = assertThrows(
@@ -123,8 +123,8 @@ public class CourtTest {
     @Test
     public void shouldNotChangePhotosWhenSourceListIsModified() {
         List<Photo> photos = new ArrayList<>(List.of(
-                createPhoto("photo1", 1),
-                createPhoto("photo2", 2)
+                createPhoto("photo1", (short) 1),
+                createPhoto("photo2", (short) 2)
         ));
         List<Photo> photosCopy = new ArrayList<>(photos);
         Court court = createCourt("court", photos);
@@ -135,13 +135,13 @@ public class CourtTest {
 
     @Test
     public void shouldThrowUnsupportedOperationExceptionWhenReturnedListIsModified() {
-        Court court = createCourt("court", List.of(createPhoto("photo", 1)));
+        Court court = createCourt("court", List.of(createPhoto("photo", (short) 1)));
         assertThrows(UnsupportedOperationException.class, () -> court.photos().clear());
     }
 
     @Test
     public void shouldCreateObjectWhen1Photo() {
-        List<Photo> photos = List.of(createPhoto("photo", 1));
+        List<Photo> photos = List.of(createPhoto("photo", (short) 1));
         Court court = assertDoesNotThrow(() -> createCourt("court", photos));
         assertEquals(photos, court.photos());
     }
@@ -150,7 +150,7 @@ public class CourtTest {
     public void shouldCreateObjectWhen9Photo() {
         List<Photo> photos = new ArrayList<>();
         for (int i = 0; i < 9; i++) {
-            photos.add(createPhoto("name" + i, i + 1));
+            photos.add(createPhoto("name" + i, (short) (i + 1)));
         }
         Court court = assertDoesNotThrow(() -> createCourt("court", photos));
         assertEquals(photos, court.photos());
@@ -159,8 +159,8 @@ public class CourtTest {
     @Test
     public void shouldThrowIllegalArgumentExceptionWhenPhotoPositionsAreEqual() {
         List<Photo> photos = List.of(
-                createPhoto("photo1", 1),
-                createPhoto("photo2", 1)
+                createPhoto("photo1", (short) 1),
+                createPhoto("photo2", (short) 1)
         );
 
         IllegalArgumentException exception = assertThrows(
@@ -175,7 +175,7 @@ public class CourtTest {
         assertDoesNotThrow(() -> new Court(
                 UUID.randomUUID(),
                 "court",
-                1,
+                (short) 1,
                 null,
                 null,
                 null,
@@ -187,14 +187,14 @@ public class CourtTest {
     }
 
     private Court createCourt(String name, List<Photo> photos) {
-        return createCourt(name, 1, 305, photos);
+        return createCourt(name, (short) 1, (short) 305, photos);
     }
 
-    private Court createCourt(String name, Integer height, List<Photo> photos) {
-        return createCourt(name, 1, height, photos);
+    private Court createCourt(String name, Short height, List<Photo> photos) {
+        return createCourt(name, (short) 1, height, photos);
     }
 
-    private Court createCourt(String name, Integer position, Integer height, List<Photo> photos) {
+    private Court createCourt(String name, Short position, Short height, List<Photo> photos) {
         return new Court(
                 UUID.randomUUID(),
                 name,
@@ -209,7 +209,7 @@ public class CourtTest {
         );
     }
 
-    private Photo createPhoto(String name, int position) {
+    private Photo createPhoto(String name, short position) {
         return new Photo(UUID.randomUUID(), name, "image/jpeg", 1024L, position);
     }
 }

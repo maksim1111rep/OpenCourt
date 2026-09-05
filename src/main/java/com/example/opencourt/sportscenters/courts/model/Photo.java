@@ -7,14 +7,14 @@ public record Photo(
         String name,
         String mimeType,
         Long sizeBytes,
-        Integer position
+        Short position
 ) {
     private static final int MAX_NAME_LENGTH = 256;
     private static final int MAX_MIME_TYPE_LENGTH = 32;
     private static final int MIN_POSITION = 1;
     private static final int MAX_POSITION = 9;
 
-    public Photo(UUID id, String name, String mimeType, Long sizeBytes, Integer position) {
+    public Photo(UUID id, String name, String mimeType, Long sizeBytes, Short position) {
         this.id = id;
         checkValidName(name);
         this.name = name;
@@ -59,7 +59,7 @@ public record Photo(
         }
     }
 
-    private void checkValidPosition(Integer checkPosition) {
+    private void checkValidPosition(Short checkPosition) {
         if (checkPosition == null) {
             throw new IllegalArgumentException("Position must not be null");
         }

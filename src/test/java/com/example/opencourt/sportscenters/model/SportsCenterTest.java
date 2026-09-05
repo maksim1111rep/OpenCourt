@@ -195,7 +195,8 @@ public class SportsCenterTest {
     @Test
     public void shouldThrowIllegalArgumentExceptionWhenCourtNamesAreEqual() {
         List<Court> courts = List.of(
-                createCourt(UUID.randomUUID(), "Central", 1), createCourt(UUID.randomUUID(), "Central", 2));
+                createCourt(UUID.randomUUID(), "Central", (short) 1),
+                createCourt(UUID.randomUUID(), "Central", (short) 2));
 
         IllegalArgumentException exception = assertThrows(
                 IllegalArgumentException.class,
@@ -207,8 +208,8 @@ public class SportsCenterTest {
     @Test
     public void shouldThrowIllegalArgumentExceptionWhenNormalizedCourtNamesAreEqual() {
         List<Court> courts = List.of(
-                createCourt(UUID.randomUUID(), "Central Court", 1),
-                createCourt(UUID.randomUUID(), "  central court  ", 2));
+                createCourt(UUID.randomUUID(), "Central Court", (short) 1),
+                createCourt(UUID.randomUUID(), "  central court  ", (short) 2));
 
         IllegalArgumentException exception = assertThrows(
                 IllegalArgumentException.class,
@@ -220,7 +221,8 @@ public class SportsCenterTest {
     @Test
     public void shouldNotChangeCourtsWhenSourceListIsModified() {
         List<Court> courts = new ArrayList<>(
-                List.of(createCourt(UUID.randomUUID(), "First", 1), createCourt(UUID.randomUUID(), "Second", 2)));
+                List.of(createCourt(UUID.randomUUID(), "First", (short) 1),
+                        createCourt(UUID.randomUUID(), "Second", (short) 2)));
         List<Court> courtsCopy = new ArrayList<>(courts);
         SportsCenter sportsCenter = createSportsCenter(
                 "Center", "Moscow", "Lenina 1", createWeekSchedule(), VALID_PHONE, courts);
@@ -238,7 +240,7 @@ public class SportsCenterTest {
                 "Lenina 1",
                 createWeekSchedule(),
                 VALID_PHONE,
-                List.of(createCourt(UUID.randomUUID(), "First", 1))
+                List.of(createCourt(UUID.randomUUID(), "First", (short) 1))
         );
 
         assertThrows(UnsupportedOperationException.class, () -> sportsCenter.courts().clear());
@@ -248,7 +250,8 @@ public class SportsCenterTest {
     public void shouldCreateObjectWhenAllDataIsValid() {
         WeekSchedule weekSchedule = createWeekSchedule();
         List<Court> courts = List.of(
-                createCourt(UUID.randomUUID(), "First", 1), createCourt(UUID.randomUUID(), "Second", 2));
+                createCourt(UUID.randomUUID(), "First", (short) 1),
+                createCourt(UUID.randomUUID(), "Second", (short) 2));
 
         SportsCenter sportsCenter = assertDoesNotThrow(() -> createSportsCenter(
                 "Center", "Moscow", "Lenina 1", weekSchedule, VALID_PHONE, courts));
@@ -270,8 +273,8 @@ public class SportsCenterTest {
     @Test
     public void shouldThrowIllegalArgumentExceptionWhenMoreThan20Courts() {
         List<Court> courts = new ArrayList<>();
-        for (int i = 0; i < 21; i++) {
-            courts.add(createCourt(UUID.randomUUID(), "Court " + i, i % 20 + 1));
+        for (short i = 0; i < 21; i++) {
+            courts.add(createCourt(UUID.randomUUID(), "Court " + i, (short) (i % 20 + 1)));
         }
 
         IllegalArgumentException exception = assertThrows(
@@ -284,7 +287,7 @@ public class SportsCenterTest {
     @Test
     public void shouldCreateSportsCenterWhenItHas20Courts() {
         List<Court> courts = new ArrayList<>();
-        for (int position = 1; position <= 20; position++) {
+        for (short position = 1; position <= 20; position++) {
             courts.add(createCourt(UUID.randomUUID(), "Court " + position, position));
         }
 
@@ -295,8 +298,8 @@ public class SportsCenterTest {
     @Test
     public void shouldThrowIllegalArgumentExceptionWhenCourtPositionsAreEqual() {
         List<Court> courts = List.of(
-                createCourt(UUID.randomUUID(), "First", 1),
-                createCourt(UUID.randomUUID(), "Second", 1)
+                createCourt(UUID.randomUUID(), "First", (short) 1),
+                createCourt(UUID.randomUUID(), "Second", (short) 1)
         );
 
         IllegalArgumentException exception = assertThrows(
@@ -309,8 +312,8 @@ public class SportsCenterTest {
     @Test
     public void shouldThrowIllegalArgumentExceptionWhenCourtPositionsHaveGaps() {
         List<Court> courts = List.of(
-                createCourt(UUID.randomUUID(), "First", 1),
-                createCourt(UUID.randomUUID(), "Second", 3)
+                createCourt(UUID.randomUUID(), "First", (short) 1),
+                createCourt(UUID.randomUUID(), "Second", (short) 3)
         );
 
         IllegalArgumentException exception = assertThrows(
@@ -322,8 +325,8 @@ public class SportsCenterTest {
 
     @Test
     public void shouldReturnCourtsOrderedByPosition() {
-        Court second = createCourt(UUID.randomUUID(), "Second", 2);
-        Court first = createCourt(UUID.randomUUID(), "First", 1);
+        Court second = createCourt(UUID.randomUUID(), "Second", (short) 2);
+        Court first = createCourt(UUID.randomUUID(), "First", (short) 1);
 
         SportsCenter sportsCenter = createSportsCenter(
                 "Center", "Moscow", "Lenina 1", createWeekSchedule(), VALID_PHONE, List.of(second, first));
@@ -350,7 +353,7 @@ public class SportsCenterTest {
         return new WeekSchedule(schedule);
     }
 
-    private Court createCourt(UUID id, String name, int position) {
+    private Court createCourt(UUID id, String name, short position) {
         return new Court(
                 id,
                 name,
@@ -359,7 +362,7 @@ public class SportsCenterTest {
                 CourtConfiguration.TWO_HOOPS,
                 CourtMaterial.WOOD,
                 true,
-                305,
+                (short) 305,
                 CourtMarking.BASKETBALL_ONLY,
                 List.of()
         );

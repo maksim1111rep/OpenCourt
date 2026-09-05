@@ -9,14 +9,14 @@ public record Court(
         UUID id,
 
         String name,
-        Integer position,
+        Short position,
 
         CourtType type,
         CourtConfiguration configuration,
         CourtMaterial material,
 
         Boolean lighting,
-        Integer height,
+        Short height,
         CourtMarking marking,
         List<Photo> photos
 ) {
@@ -26,8 +26,8 @@ public record Court(
     private static final int MIN_HOOP_HEIGHT_CM = 100;
     private static final int MAX_HOOP_HEIGHT_CM = 500;
 
-    public Court(UUID id, String name, Integer position, CourtType type, CourtConfiguration configuration,
-                 CourtMaterial material, Boolean lighting, Integer height, CourtMarking marking, List<Photo> photos) {
+    public Court(UUID id, String name, Short position, CourtType type, CourtConfiguration configuration,
+                 CourtMaterial material, Boolean lighting, Short height, CourtMarking marking, List<Photo> photos) {
         this.id = id;
         checkValidName(name);
         this.name = name;
@@ -60,13 +60,13 @@ public record Court(
         }
     }
 
-    private void checkValidHeight(Integer checkHeight) {
+    private void checkValidHeight(Short checkHeight) {
         if (checkHeight != null && (checkHeight < MIN_HOOP_HEIGHT_CM || checkHeight > MAX_HOOP_HEIGHT_CM)) {
             throw new IllegalArgumentException("Hoop height must be between 100 and 500 cm");
         }
     }
 
-    private void checkValidPosition(Integer checkPosition) {
+    private void checkValidPosition(Short checkPosition) {
         if (checkPosition == null) {
             throw new IllegalArgumentException("Position must not be null");
         }
@@ -87,7 +87,7 @@ public record Court(
         if (checkPhotos.size() > 9) {
             throw new IllegalArgumentException("The number of photos should not exceed 9");
         }
-        HashSet<Integer> positions = new HashSet<>();
+        HashSet<Short> positions = new HashSet<>();
         for (Photo photo : checkPhotos) {
             if (!positions.add(photo.position())) {
                 throw new IllegalArgumentException("Photo positions must be unique for court");
