@@ -24,7 +24,7 @@ public record CreateSportsCenterRequest (
     @Size(max = 256, message = "Address of center must not be longer than 256 characters")
     String address,
 
-    @NotNull(message = "Week schedule must no be null")
+    @NotNull(message = "Week schedule must not be null")
     @Valid
     List<CreateDayScheduleRequest> weekSchedule,
 
