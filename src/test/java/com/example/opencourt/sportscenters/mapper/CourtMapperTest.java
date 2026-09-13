@@ -35,10 +35,10 @@ public class CourtMapperTest {
         Long sizeBytes1 = 3L, sizeBytes2 = 2L;
         CreatePhotoRequest photoRequest1 = new CreatePhotoRequest(tempId1, photoPosition1);
         PreparedPhotoUpload photoUpload1 = new PreparedPhotoUpload(
-                tempId1, "name1", mimeType1, sizeBytes1, bytes1);
+                tempId1, photoName1, mimeType1, sizeBytes1, bytes1);
         CreatePhotoRequest photoRequest2 = new CreatePhotoRequest(tempId2, photoPosition2);
         PreparedPhotoUpload photoUpload2 = new PreparedPhotoUpload(
-                tempId2, "name2", mimeType2, sizeBytes2, bytes2);
+                tempId2, photoName2, mimeType2, sizeBytes2, bytes2);
         List<CreatePhotoRequest> photos = List.of(photoRequest1, photoRequest2);
         Map<CreatePhotoRequest, PreparedPhotoUpload> preparedUploadByPhotoRequest = Map.of(
                 photoRequest1, photoUpload1,
