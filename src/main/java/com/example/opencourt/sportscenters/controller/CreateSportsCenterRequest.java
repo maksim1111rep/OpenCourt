@@ -26,7 +26,7 @@ public record CreateSportsCenterRequest (
 
     @NotNull(message = "Week schedule must not be null")
     @Valid
-    List<CreateDayScheduleRequest> weekSchedule,
+    List<@NotNull(message = "Create day schedule request must not be null") CreateDayScheduleRequest> weekSchedule,
 
     @NotNull(message = "Phone of center must not be null")
     @Pattern(regexp = "\\+7\\d{10}", message = "Phone must be like +7XXXXXXXXXX")
@@ -34,7 +34,7 @@ public record CreateSportsCenterRequest (
 
     @NotNull(message = "List of courts must not be null")
     @Valid
-    List<CreateCourtRequest> courts
+    List<@NotNull(message = "Create court request must not be null") CreateCourtRequest> courts
 ) {
     @Override
     public List<CreateDayScheduleRequest> weekSchedule() {

@@ -36,7 +36,7 @@ public record CreateCourtRequest (
 
     @NotNull
     @Valid
-    List<CreatePhotoRequest> photos
+    List<@NotNull(message = "Create photo request must not be null") CreatePhotoRequest> photos
 ) {
     @Override
     public List<CreatePhotoRequest> photos() {

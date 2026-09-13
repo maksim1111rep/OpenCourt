@@ -15,8 +15,8 @@ public record CreateDayScheduleRequest (
     DayType dayType,
 
     @Valid
-    @NotNull
-    List<CreateTimeRangeRequest> ranges
+    @NotNull(message = "List of time range requests must not be null")
+    List<@NotNull(message = "Create time range request must not be null") CreateTimeRangeRequest> ranges
 ) {
     @Override
     public List<CreateTimeRangeRequest> ranges() {
