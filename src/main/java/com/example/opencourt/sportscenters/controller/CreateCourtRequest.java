@@ -1,9 +1,9 @@
 package com.example.opencourt.sportscenters.controller;
 
-import com.example.opencourt.sportscenters.courts.model.CourtConfiguration;
-import com.example.opencourt.sportscenters.courts.model.CourtMarking;
-import com.example.opencourt.sportscenters.courts.model.CourtMaterial;
-import com.example.opencourt.sportscenters.courts.model.CourtType;
+import com.example.opencourt.sportscenters.model.CourtConfiguration;
+import com.example.opencourt.sportscenters.model.CourtMarking;
+import com.example.opencourt.sportscenters.model.CourtMaterial;
+import com.example.opencourt.sportscenters.model.CourtType;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 

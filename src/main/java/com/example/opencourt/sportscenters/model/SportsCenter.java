@@ -1,7 +1,5 @@
 package com.example.opencourt.sportscenters.model;
 
-import com.example.opencourt.sportscenters.courts.model.Court;
-
 import java.util.*;
 import java.util.regex.Pattern;
 

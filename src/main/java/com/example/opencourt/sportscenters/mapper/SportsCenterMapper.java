@@ -4,8 +4,9 @@ import com.example.opencourt.sportscenters.controller.CreateCourtRequest;
 import com.example.opencourt.sportscenters.controller.CreateDayScheduleRequest;
 import com.example.opencourt.sportscenters.controller.CreatePhotoRequest;
 import com.example.opencourt.sportscenters.controller.CreateSportsCenterRequest;
-import com.example.opencourt.sportscenters.courts.model.Court;
+import com.example.opencourt.sportscenters.model.Court;
 import com.example.opencourt.sportscenters.model.*;
+import com.example.opencourt.sportscenters.persistence.SportsCenterEntity;
 import com.example.opencourt.sportscenters.upload.PreparedPhotoUpload;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
@@ -53,5 +54,10 @@ public class SportsCenterMapper {
         return new SportsCenter(
                 null, sportsCenterRequest.name(), sportsCenterRequest.city(), sportsCenterRequest.address(),
                 weekSchedule, sportsCenterRequest.phone(), courts);
+    }
+
+    public SportsCenterEntity toEntity(SportsCenter sportsCenter) {
+        return new SportsCenterEntity(sportsCenter.name(), sportsCenter.city(), sportsCenter.address(),
+                sportsCenter.phone());
     }
 }

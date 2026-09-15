@@ -1,10 +1,5 @@
 package com.example.opencourt.sportscenters.model;
 
-import com.example.opencourt.sportscenters.courts.model.Court;
-import com.example.opencourt.sportscenters.courts.model.CourtConfiguration;
-import com.example.opencourt.sportscenters.courts.model.CourtMarking;
-import com.example.opencourt.sportscenters.courts.model.CourtMaterial;
-import com.example.opencourt.sportscenters.courts.model.CourtType;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;

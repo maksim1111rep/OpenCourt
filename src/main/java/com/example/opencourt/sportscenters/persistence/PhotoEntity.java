@@ -1,8 +1,6 @@
-package com.example.opencourt.sportscenters.courts.persistence;
+package com.example.opencourt.sportscenters.persistence;
 
-import com.example.opencourt.sportscenters.persistence.SportsCenterEntity;
 import jakarta.persistence.*;
-import org.hibernate.Hibernate;
 
 import java.util.UUID;
 

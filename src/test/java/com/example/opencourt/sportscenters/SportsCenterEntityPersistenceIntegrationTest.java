@@ -1,11 +1,11 @@
 package com.example.opencourt.sportscenters;
 
-import com.example.opencourt.sportscenters.courts.model.CourtConfiguration;
-import com.example.opencourt.sportscenters.courts.model.CourtMarking;
-import com.example.opencourt.sportscenters.courts.model.CourtMaterial;
-import com.example.opencourt.sportscenters.courts.model.CourtType;
-import com.example.opencourt.sportscenters.courts.persistence.CourtEntity;
-import com.example.opencourt.sportscenters.courts.persistence.PhotoEntity;
+import com.example.opencourt.sportscenters.model.CourtConfiguration;
+import com.example.opencourt.sportscenters.model.CourtMarking;
+import com.example.opencourt.sportscenters.model.CourtMaterial;
+import com.example.opencourt.sportscenters.model.CourtType;
+import com.example.opencourt.sportscenters.persistence.CourtEntity;
+import com.example.opencourt.sportscenters.persistence.PhotoEntity;
 import com.example.opencourt.sportscenters.model.DayType;
 import com.example.opencourt.sportscenters.persistence.DayScheduleEntity;
 import com.example.opencourt.sportscenters.persistence.SportsCenterEntity;

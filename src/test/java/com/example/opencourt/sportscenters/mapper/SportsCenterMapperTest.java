@@ -1,7 +1,6 @@
 package com.example.opencourt.sportscenters.mapper;
 
 import com.example.opencourt.sportscenters.controller.*;
-import com.example.opencourt.sportscenters.courts.model.*;
 import com.example.opencourt.sportscenters.model.*;
 import com.example.opencourt.sportscenters.upload.PreparedPhotoUpload;
 import org.junit.jupiter.api.Test;

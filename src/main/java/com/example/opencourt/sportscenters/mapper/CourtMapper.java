@@ -2,8 +2,8 @@ package com.example.opencourt.sportscenters.mapper;
 
 import com.example.opencourt.sportscenters.controller.CreateCourtRequest;
 import com.example.opencourt.sportscenters.controller.CreatePhotoRequest;
-import com.example.opencourt.sportscenters.courts.model.Court;
-import com.example.opencourt.sportscenters.courts.model.Photo;
+import com.example.opencourt.sportscenters.model.Court;
+import com.example.opencourt.sportscenters.model.Photo;
 import com.example.opencourt.sportscenters.upload.PreparedPhotoUpload;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;

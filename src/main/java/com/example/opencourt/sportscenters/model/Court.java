@@ -1,4 +1,4 @@
-package com.example.opencourt.sportscenters.courts.model;
+package com.example.opencourt.sportscenters.model;
 
 import java.util.ArrayList;
 import java.util.HashSet;

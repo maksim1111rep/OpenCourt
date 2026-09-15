@@ -1,4 +1,4 @@
-package com.example.opencourt.sportscenters.courts.model;
+package com.example.opencourt.sportscenters.model;
 
 public enum CourtType {
     OUTDOOR,

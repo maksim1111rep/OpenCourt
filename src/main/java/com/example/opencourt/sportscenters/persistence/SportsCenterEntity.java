@@ -1,8 +1,6 @@
 package com.example.opencourt.sportscenters.persistence;
 
-import com.example.opencourt.sportscenters.courts.persistence.CourtEntity;
 import jakarta.persistence.*;
-import org.hibernate.Hibernate;
 
 import java.util.ArrayList;
 import java.util.List;

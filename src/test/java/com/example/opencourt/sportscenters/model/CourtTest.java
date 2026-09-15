@@ -1,4 +1,4 @@
-package com.example.opencourt.sportscenters.courts.model;
+package com.example.opencourt.sportscenters.model;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
