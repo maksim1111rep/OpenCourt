@@ -3,6 +3,9 @@ package com.example.opencourt.sportscenters.mapper;
 import com.example.opencourt.sportscenters.controller.CreateDayScheduleRequest;
 import com.example.opencourt.sportscenters.controller.CreateTimeRangeRequest;
 import com.example.opencourt.sportscenters.model.*;
+import com.example.opencourt.sportscenters.persistence.DayScheduleEntity;
+import com.example.opencourt.sportscenters.persistence.SportsCenterEntity;
+import com.example.opencourt.sportscenters.persistence.TimeRangeEntity;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -105,5 +108,72 @@ public class DayScheduleMapperTest {
         verify(timeRangeMapper).toModel(timeRangeRequest2);
         assertNull(workDay.id());
         assertEquals(List.of(timeRangeModel1, timeRangeModel2), workDay.ranges());
+    }
+
+    @Test
+    public void shouldMapDayOffToEntityWithoutRanges() {
+        SportsCenterEntity sportsCenterEntity = new SportsCenterEntity();
+        DayScheduleDayOff dayOffModel = new DayScheduleDayOff(null);
+        DayOfWeek dayOfWeek = DayOfWeek.MONDAY;
+        DayType dayType = DayType.DAY_OFF;
+
+        DayScheduleEntity dayScheduleEntity = dayScheduleMapper.toEntity(
+                dayOfWeek, dayOffModel, sportsCenterEntity);
+
+        verifyNoInteractions(timeRangeMapper);
+        assertNull(dayScheduleEntity.getId());
+        assertSame(sportsCenterEntity, dayScheduleEntity.getSportsCenter());
+        assertEquals(dayOfWeek, dayScheduleEntity.getDayOfWeek());
+        assertEquals(dayType, dayScheduleEntity.getDayType());
+        assertTrue(dayScheduleEntity.getTimeRanges().isEmpty());
+    }
+
+    @Test
+    public void shouldMapOpen24HoursToEntityWithoutRanges() {
+        SportsCenterEntity sportsCenterEntity = new SportsCenterEntity();
+        DayScheduleOpen24Hours open24HoursModel = new DayScheduleOpen24Hours(null);
+        DayOfWeek dayOfWeek = DayOfWeek.TUESDAY;
+        DayType dayType = DayType.OPEN_24_HOURS;
+
+        DayScheduleEntity dayScheduleEntity = dayScheduleMapper.toEntity(
+                dayOfWeek, open24HoursModel, sportsCenterEntity);
+
+        verifyNoInteractions(timeRangeMapper);
+        assertNull(dayScheduleEntity.getId());
+        assertSame(sportsCenterEntity, dayScheduleEntity.getSportsCenter());
+        assertEquals(dayOfWeek, dayScheduleEntity.getDayOfWeek());
+        assertEquals(dayType, dayScheduleEntity.getDayType());
+        assertTrue(dayScheduleEntity.getTimeRanges().isEmpty());
+    }
+
+    @Test
+    public void shouldMapWorkDayToEntityWithRanges() {
+        LocalTime startTime1 = LocalTime.of(9, 0), endTime1 = LocalTime.of(10, 0);
+        LocalTime startTime2 = LocalTime.of(11, 0), endTime2 = LocalTime.of(12, 0);
+        TimeRange timeRangeModel1 = new TimeRange(null, startTime1, endTime1);
+        TimeRange timeRangeModel2 = new TimeRange(null, startTime2, endTime2);
+        TimeRangeEntity timeRangeEntity1 = new TimeRangeEntity();
+        TimeRangeEntity timeRangeEntity2 = new TimeRangeEntity();
+        List<TimeRangeEntity> timeRangeEntityList = List.of(timeRangeEntity1, timeRangeEntity2);
+        DayScheduleWorkDay workDayModel = new DayScheduleWorkDay(
+                null, List.of(timeRangeModel1, timeRangeModel2));
+        SportsCenterEntity sportsCenterEntity = new SportsCenterEntity();
+        DayOfWeek dayOfWeek = DayOfWeek.FRIDAY;
+        DayType dayType = DayType.WORK_DAY;
+
+        when(timeRangeMapper.toEntity(same(timeRangeModel1), any(DayScheduleEntity.class))).thenReturn(timeRangeEntity1);
+        when(timeRangeMapper.toEntity(same(timeRangeModel2), any(DayScheduleEntity.class))).thenReturn(timeRangeEntity2);
+
+        DayScheduleEntity dayScheduleEntity = dayScheduleMapper.toEntity(dayOfWeek, workDayModel, sportsCenterEntity);
+
+        verify(timeRangeMapper).toEntity(same(timeRangeModel1), same(dayScheduleEntity));
+        verify(timeRangeMapper).toEntity(same(timeRangeModel2), same(dayScheduleEntity));
+        verifyNoMoreInteractions(timeRangeMapper);
+
+        assertNull(dayScheduleEntity.getId());
+        assertSame(sportsCenterEntity, dayScheduleEntity.getSportsCenter());
+        assertEquals(dayOfWeek, dayScheduleEntity.getDayOfWeek());
+        assertEquals(dayType, dayScheduleEntity.getDayType());
+        assertEquals(timeRangeEntityList, dayScheduleEntity.getTimeRanges());
     }
 }

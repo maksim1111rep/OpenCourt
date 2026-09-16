@@ -3,9 +3,13 @@ package com.example.opencourt.sportscenters.mapper;
 import com.example.opencourt.sportscenters.controller.CreateDayScheduleRequest;
 import com.example.opencourt.sportscenters.controller.CreateTimeRangeRequest;
 import com.example.opencourt.sportscenters.model.*;
+import com.example.opencourt.sportscenters.persistence.DayScheduleEntity;
+import com.example.opencourt.sportscenters.persistence.SportsCenterEntity;
+import com.example.opencourt.sportscenters.persistence.TimeRangeEntity;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
+import java.time.DayOfWeek;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -40,5 +44,16 @@ public class DayScheduleMapper {
                 yield new DayScheduleOpen24Hours(null);
         };
         return daySchedule;
+    }
+
+    public DayScheduleEntity toEntity(
+            DayOfWeek dayOfWeek, DaySchedule daySchedule, SportsCenterEntity sportsCenterEntity) {
+        DayScheduleEntity dayScheduleEntity = new DayScheduleEntity(
+                sportsCenterEntity, dayOfWeek, daySchedule.dayType());
+        for (TimeRange timeRange : daySchedule.ranges()) {
+            TimeRangeEntity timeRangeEntity = timeRangeMapper.toEntity(timeRange, dayScheduleEntity);
+            dayScheduleEntity.addTimeRange(timeRangeEntity);
+        }
+        return dayScheduleEntity;
     }
 }
