@@ -2,6 +2,8 @@ package com.example.opencourt.sportscenters.mapper;
 
 import com.example.opencourt.sportscenters.controller.CreatePhotoRequest;
 import com.example.opencourt.sportscenters.model.Photo;
+import com.example.opencourt.sportscenters.persistence.CourtEntity;
+import com.example.opencourt.sportscenters.persistence.PhotoEntity;
 import com.example.opencourt.sportscenters.upload.PreparedPhotoUpload;
 import org.junit.jupiter.api.Test;
 
@@ -9,6 +11,8 @@ import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 
 public class PhotoMapperTest {
     private final PhotoMapper photoMapper = new PhotoMapper();
@@ -29,5 +33,23 @@ public class PhotoMapperTest {
         assertEquals(mimeType, photo.mimeType());
         assertEquals(sizeBytes, photo.sizeBytes());
         assertEquals(position, photo.position());
+    }
+
+    @Test
+    public void shouldMapPhotoToEntity() {
+        String name = "photo1.png", mimeType = "image/png";
+        Long sizeBytes = 120L;
+        Short position = 2;
+        Photo photoModel = new Photo(null, name, mimeType, sizeBytes, position);
+        CourtEntity courtEntity = new CourtEntity();
+
+        PhotoEntity photoEntity = photoMapper.toEntity(photoModel, courtEntity);
+
+        assertNull(photoEntity.getId());
+        assertSame(courtEntity, photoEntity.getCourt());
+        assertEquals(name, photoEntity.getName());
+        assertEquals(mimeType, photoEntity.getMimeType());
+        assertEquals(sizeBytes, photoEntity.getSizeBytes());
+        assertEquals(position, photoEntity.getPosition());
     }
 }
