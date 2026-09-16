@@ -43,6 +43,11 @@ public record DayScheduleWorkDay (
     }
 
     @Override
+    public DayType dayType() {
+        return DayType.WORK_DAY;
+    }
+
+    @Override
     public List<TimeRange> ranges() {
         return List.copyOf(ranges);
     }

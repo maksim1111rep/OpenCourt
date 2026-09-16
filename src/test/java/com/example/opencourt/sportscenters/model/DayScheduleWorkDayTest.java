@@ -15,6 +15,14 @@ import static org.junit.jupiter.api.Assertions.*;
 
 public class DayScheduleWorkDayTest {
     @Test
+    public void shouldReturnWorkDayType() {
+        DaySchedule workDay = new DayScheduleWorkDay(null, List.of(
+                new TimeRange(null, LocalTime.of(10, 0), LocalTime.of(11, 0))));
+
+        assertEquals(DayType.WORK_DAY, workDay.dayType());
+    }
+
+    @Test
     public void shouldThrowIllegalArgumentExceptionWhenNullListRanges() {
         IllegalArgumentException exception = assertThrows(
                 IllegalArgumentException.class, () -> new DayScheduleWorkDay(UUID.randomUUID(), null));
