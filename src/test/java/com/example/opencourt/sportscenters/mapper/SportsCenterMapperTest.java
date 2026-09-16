@@ -2,6 +2,9 @@ package com.example.opencourt.sportscenters.mapper;
 
 import com.example.opencourt.sportscenters.controller.*;
 import com.example.opencourt.sportscenters.model.*;
+import com.example.opencourt.sportscenters.persistence.CourtEntity;
+import com.example.opencourt.sportscenters.persistence.DayScheduleEntity;
+import com.example.opencourt.sportscenters.persistence.SportsCenterEntity;
 import com.example.opencourt.sportscenters.upload.PreparedPhotoUpload;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -181,5 +184,70 @@ public class SportsCenterMapperTest {
         assertInstanceOf(DayScheduleDayOff.class, weekDayScheduleMap.get(DayOfWeek.FRIDAY));
         assertInstanceOf(DayScheduleDayOff.class, weekDayScheduleMap.get(DayOfWeek.SATURDAY));
         assertInstanceOf(DayScheduleDayOff.class, weekDayScheduleMap.get(DayOfWeek.SUNDAY));
+    }
+
+    @Test
+    public void shouldMapSportsCenterToEntityWithDaysAndCourts() {
+        Map<DayOfWeek, DaySchedule> dayScheduleModels = Map.of(
+                DayOfWeek.MONDAY, new DayScheduleDayOff(null),
+                DayOfWeek.TUESDAY, new DayScheduleDayOff(null),
+                DayOfWeek.WEDNESDAY, new DayScheduleDayOff(null),
+                DayOfWeek.THURSDAY, new DayScheduleDayOff(null),
+                DayOfWeek.FRIDAY, new DayScheduleDayOff(null),
+                DayOfWeek.SATURDAY, new DayScheduleDayOff(null),
+                DayOfWeek.SUNDAY, new DayScheduleDayOff(null));
+        Map<DayOfWeek, DayScheduleEntity> dayScheduleEntities = Map.of(
+                DayOfWeek.MONDAY, new DayScheduleEntity(),
+                DayOfWeek.TUESDAY, new DayScheduleEntity(),
+                DayOfWeek.WEDNESDAY, new DayScheduleEntity(),
+                DayOfWeek.THURSDAY, new DayScheduleEntity(),
+                DayOfWeek.FRIDAY, new DayScheduleEntity(),
+                DayOfWeek.SATURDAY, new DayScheduleEntity(),
+                DayOfWeek.SUNDAY, new DayScheduleEntity());
+        Court courtModel1 = new Court(null, "Court 1", (short) 1, null, null,
+                null, null, null, null, List.of());
+        Court courtModel2 = new Court(null, "Court 2", (short) 2, null, null,
+                null, null, null, null, List.of());
+        CourtEntity courtEntity1 = new CourtEntity();
+        CourtEntity courtEntity2 = new CourtEntity();
+        List<CourtEntity> courtEntityList = List.of(courtEntity1, courtEntity2);
+        String sportsCenterName = "Center", sportsCenterCity = "Moscow";
+        String sportsCenterAddress = "Lenina 1", sportsCenterPhone = "+79001234589";
+        SportsCenter sportsCenterModel = new SportsCenter(null, sportsCenterName, sportsCenterCity,
+                sportsCenterAddress, new WeekSchedule(dayScheduleModels), sportsCenterPhone,
+                List.of(courtModel1, courtModel2));
+
+        for (DayOfWeek dayOfWeek : DayOfWeek.values()) {
+            DaySchedule dayScheduleModel = dayScheduleModels.get(dayOfWeek);
+            DayScheduleEntity dayScheduleEntity = dayScheduleEntities.get(dayOfWeek);
+            when(dayScheduleMapper.toEntity(same(dayOfWeek), same(dayScheduleModel),
+                    any(SportsCenterEntity.class))).thenReturn(dayScheduleEntity);
+        }
+        when(courtMapper.toEntity(same(courtModel1), any(SportsCenterEntity.class))).thenReturn(courtEntity1);
+        when(courtMapper.toEntity(same(courtModel2), any(SportsCenterEntity.class))).thenReturn(courtEntity2);
+
+        SportsCenterEntity sportsCenterEntity = sportsCenterMapper.toEntity(sportsCenterModel);
+
+        for (DayOfWeek dayOfWeek : DayOfWeek.values()) {
+            verify(dayScheduleMapper).toEntity(same(dayOfWeek), same(dayScheduleModels.get(dayOfWeek)),
+                    same(sportsCenterEntity));
+        }
+        verify(courtMapper).toEntity(same(courtModel1), same(sportsCenterEntity));
+        verify(courtMapper).toEntity(same(courtModel2), same(sportsCenterEntity));
+        verifyNoMoreInteractions(dayScheduleMapper, courtMapper);
+
+        assertNull(sportsCenterEntity.getId());
+        assertEquals(sportsCenterName, sportsCenterEntity.getName());
+        assertEquals(sportsCenterCity, sportsCenterEntity.getCity());
+        assertEquals(sportsCenterAddress, sportsCenterEntity.getAddress());
+        assertEquals(sportsCenterPhone, sportsCenterEntity.getPhone());
+        assertEquals(DayOfWeek.values().length, sportsCenterEntity.getWeekSchedule().size());
+        for (DayScheduleEntity dayScheduleEntity : dayScheduleEntities.values()) {
+            assertTrue(sportsCenterEntity.getWeekSchedule().contains(dayScheduleEntity));
+            assertSame(sportsCenterEntity, dayScheduleEntity.getSportsCenter());
+        }
+        assertEquals(courtEntityList, sportsCenterEntity.getCourts());
+        assertSame(sportsCenterEntity, courtEntity1.getSportsCenter());
+        assertSame(sportsCenterEntity, courtEntity2.getSportsCenter());
     }
 }

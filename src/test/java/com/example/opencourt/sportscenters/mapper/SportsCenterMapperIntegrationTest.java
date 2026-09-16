@@ -2,6 +2,11 @@ package com.example.opencourt.sportscenters.mapper;
 
 import com.example.opencourt.sportscenters.controller.*;
 import com.example.opencourt.sportscenters.model.*;
+import com.example.opencourt.sportscenters.persistence.CourtEntity;
+import com.example.opencourt.sportscenters.persistence.DayScheduleEntity;
+import com.example.opencourt.sportscenters.persistence.PhotoEntity;
+import com.example.opencourt.sportscenters.persistence.SportsCenterEntity;
+import com.example.opencourt.sportscenters.persistence.TimeRangeEntity;
 import com.example.opencourt.sportscenters.upload.PreparedPhotoUpload;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -9,6 +14,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 
 import java.time.DayOfWeek;
 import java.time.LocalTime;
+import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -145,5 +151,86 @@ public class SportsCenterMapperIntegrationTest {
         SportsCenter expectedSportsCenter = sportsCenterData.sportsCenterModel;
 
         assertEquals(sportsCenter, expectedSportsCenter);
+    }
+
+    @Test
+    public void shouldMapCompleteModelToEntityGraph() {
+        String sportsCenterName = "Center", sportsCenterCity = "Moscow";
+        String sportsCenterAddress = "Lenina 1", sportsCenterPhone = "+79001234589";
+        DayOfWeek workDayOfWeek = DayOfWeek.MONDAY;
+        DayOfWeek open24HoursDayOfWeek = DayOfWeek.TUESDAY;
+        LocalTime startTime = LocalTime.of(9, 0), endTime = LocalTime.of(18, 0);
+        Map<DayOfWeek, DaySchedule> dayScheduleMap = new EnumMap<>(DayOfWeek.class);
+        for (DayOfWeek dayOfWeek : DayOfWeek.values()) {
+            dayScheduleMap.put(dayOfWeek, new DayScheduleDayOff(null));
+        }
+        dayScheduleMap.put(workDayOfWeek, new DayScheduleWorkDay(
+                null, List.of(new TimeRange(null, startTime, endTime))));
+        dayScheduleMap.put(open24HoursDayOfWeek, new DayScheduleOpen24Hours(null));
+
+        String courtName = "Central";
+        Short courtPosition = 1, courtHeight = 305;
+        CourtType courtType = CourtType.INDOOR;
+        CourtConfiguration courtConfiguration = CourtConfiguration.TWO_HOOPS;
+        CourtMaterial courtMaterial = CourtMaterial.WOOD;
+        Boolean courtLighting = true;
+        CourtMarking courtMarking = CourtMarking.BASKETBALL_ONLY;
+        String photoName = "photo1.jpg", mimeType = "image/jpeg";
+        Long sizeBytes = 30L;
+        Short photoPosition = 1;
+        Photo photoModel = new Photo(null, photoName, mimeType, sizeBytes, photoPosition);
+        Court courtModel = new Court(null, courtName, courtPosition, courtType, courtConfiguration,
+                courtMaterial, courtLighting, courtHeight, courtMarking, List.of(photoModel));
+        SportsCenter sportsCenterModel = new SportsCenter(null, sportsCenterName, sportsCenterCity,
+                sportsCenterAddress, new WeekSchedule(dayScheduleMap), sportsCenterPhone, List.of(courtModel));
+
+        SportsCenterEntity sportsCenterEntity = sportsCenterMapper.toEntity(sportsCenterModel);
+
+        assertEquals(sportsCenterName, sportsCenterEntity.getName());
+        assertEquals(sportsCenterCity, sportsCenterEntity.getCity());
+        assertEquals(sportsCenterAddress, sportsCenterEntity.getAddress());
+        assertEquals(sportsCenterPhone, sportsCenterEntity.getPhone());
+        assertEquals(DayOfWeek.values().length, sportsCenterEntity.getWeekSchedule().size());
+        for (DayScheduleEntity dayScheduleEntity : sportsCenterEntity.getWeekSchedule()) {
+            assertSame(sportsCenterEntity, dayScheduleEntity.getSportsCenter());
+        }
+        DayScheduleEntity workDayEntity = sportsCenterEntity.getWeekSchedule().stream()
+                .filter(day -> day.getDayOfWeek() == workDayOfWeek).findFirst().orElseThrow();
+        assertEquals(DayType.WORK_DAY, workDayEntity.getDayType());
+        assertEquals(1, workDayEntity.getTimeRanges().size());
+        TimeRangeEntity timeRangeEntity = workDayEntity.getTimeRanges().getFirst();
+        assertSame(workDayEntity, timeRangeEntity.getDaySchedule());
+        assertEquals(startTime, timeRangeEntity.getStartTime());
+        assertEquals(endTime, timeRangeEntity.getEndTime());
+
+        DayScheduleEntity open24HoursEntity = sportsCenterEntity.getWeekSchedule().stream()
+                .filter(day -> day.getDayOfWeek() == open24HoursDayOfWeek).findFirst().orElseThrow();
+        assertEquals(DayType.OPEN_24_HOURS, open24HoursEntity.getDayType());
+        assertTrue(open24HoursEntity.getTimeRanges().isEmpty());
+        for (DayScheduleEntity dayScheduleEntity : sportsCenterEntity.getWeekSchedule()) {
+            if (dayScheduleEntity != workDayEntity && dayScheduleEntity != open24HoursEntity) {
+                assertEquals(DayType.DAY_OFF, dayScheduleEntity.getDayType());
+                assertTrue(dayScheduleEntity.getTimeRanges().isEmpty());
+            }
+        }
+
+        assertEquals(1, sportsCenterEntity.getCourts().size());
+        CourtEntity courtEntity = sportsCenterEntity.getCourts().getFirst();
+        assertSame(sportsCenterEntity, courtEntity.getSportsCenter());
+        assertEquals(courtName, courtEntity.getName());
+        assertEquals(courtPosition, courtEntity.getPosition());
+        assertEquals(courtType, courtEntity.getCourtType());
+        assertEquals(courtConfiguration, courtEntity.getCourtConfiguration());
+        assertEquals(courtMaterial, courtEntity.getCourtMaterial());
+        assertEquals(courtLighting, courtEntity.getCourtLighting());
+        assertEquals(courtHeight, courtEntity.getCourtHoopHeightCm());
+        assertEquals(courtMarking, courtEntity.getCourtMarking());
+        assertEquals(1, courtEntity.getPhotos().size());
+        PhotoEntity photoEntity = courtEntity.getPhotos().getFirst();
+        assertSame(courtEntity, photoEntity.getCourt());
+        assertEquals(photoName, photoEntity.getName());
+        assertEquals(mimeType, photoEntity.getMimeType());
+        assertEquals(sizeBytes, photoEntity.getSizeBytes());
+        assertEquals(photoPosition, photoEntity.getPosition());
     }
 }

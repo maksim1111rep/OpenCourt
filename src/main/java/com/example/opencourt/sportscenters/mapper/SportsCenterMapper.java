@@ -6,6 +6,8 @@ import com.example.opencourt.sportscenters.controller.CreatePhotoRequest;
 import com.example.opencourt.sportscenters.controller.CreateSportsCenterRequest;
 import com.example.opencourt.sportscenters.model.Court;
 import com.example.opencourt.sportscenters.model.*;
+import com.example.opencourt.sportscenters.persistence.CourtEntity;
+import com.example.opencourt.sportscenters.persistence.DayScheduleEntity;
 import com.example.opencourt.sportscenters.persistence.SportsCenterEntity;
 import com.example.opencourt.sportscenters.upload.PreparedPhotoUpload;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -57,7 +59,24 @@ public class SportsCenterMapper {
     }
 
     public SportsCenterEntity toEntity(SportsCenter sportsCenter) {
-        return new SportsCenterEntity(sportsCenter.name(), sportsCenter.city(), sportsCenter.address(),
-                sportsCenter.phone());
+        SportsCenterEntity sportsCenterEntity = new SportsCenterEntity(sportsCenter.name(), sportsCenter.city(),
+                sportsCenter.address(), sportsCenter.phone());
+
+        WeekSchedule weekSchedule = sportsCenter.weekSchedule();
+        Map<DayOfWeek, DaySchedule> dayScheduleMap = weekSchedule.schedule();
+        for (Map.Entry<DayOfWeek, DaySchedule> entry : dayScheduleMap.entrySet()) {
+            DayOfWeek dayOfWeek = entry.getKey();
+            DaySchedule daySchedule = entry.getValue();
+            DayScheduleEntity dayScheduleEntity =
+                    dayScheduleMapper.toEntity(dayOfWeek, daySchedule, sportsCenterEntity);
+            sportsCenterEntity.addDaySchedule(dayScheduleEntity);
+        }
+
+        List<Court> courts = sportsCenter.courts();
+        for (Court court: courts) {
+            CourtEntity courtEntity = courtMapper.toEntity(court, sportsCenterEntity);
+            sportsCenterEntity.addCourt(courtEntity);
+        }
+        return sportsCenterEntity;
     }
 }
