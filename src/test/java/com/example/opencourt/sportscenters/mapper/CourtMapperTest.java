@@ -3,6 +3,9 @@ package com.example.opencourt.sportscenters.mapper;
 import com.example.opencourt.sportscenters.controller.CreateCourtRequest;
 import com.example.opencourt.sportscenters.controller.CreatePhotoRequest;
 import com.example.opencourt.sportscenters.model.*;
+import com.example.opencourt.sportscenters.persistence.CourtEntity;
+import com.example.opencourt.sportscenters.persistence.PhotoEntity;
+import com.example.opencourt.sportscenters.persistence.SportsCenterEntity;
 import com.example.opencourt.sportscenters.upload.PreparedPhotoUpload;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -76,5 +79,51 @@ public class CourtMapperTest {
         assertEquals(courtHeight, court.height());
         assertEquals(courtMarking, court.marking());
         assertEquals(photoModelList, court.photos());
+    }
+
+    @Test
+    public void shouldMapCourtToEntityWithPhotos() {
+        String photoName1 = "photo1.jpg", photoName2 = "photo2.png";
+        String mimeType1 = "image/jpeg", mimeType2 = "image/png";
+        Long sizeBytes1 = 30L, sizeBytes2 = 40L;
+        Short photoPosition1 = 1, photoPosition2 = 2;
+        Photo photoModel1 = new Photo(null, photoName1, mimeType1, sizeBytes1, photoPosition1);
+        Photo photoModel2 = new Photo(null, photoName2, mimeType2, sizeBytes2, photoPosition2);
+        String courtName = "Central";
+        Short courtPosition = 1, courtHeight = 305;
+        CourtType courtType = CourtType.INDOOR;
+        CourtConfiguration courtConfiguration = CourtConfiguration.TWO_HOOPS;
+        CourtMaterial courtMaterial = CourtMaterial.WOOD;
+        Boolean courtLighting = true;
+        CourtMarking courtMarking = CourtMarking.BASKETBALL_ONLY;
+        Court courtModel = new Court(null, courtName, courtPosition, courtType,
+                courtConfiguration, courtMaterial, courtLighting, courtHeight,
+                courtMarking, List.of(photoModel1, photoModel2));
+        PhotoEntity photoEntity1 = new PhotoEntity();
+        PhotoEntity photoEntity2 = new PhotoEntity();
+        List<PhotoEntity> photoEntityList = List.of(photoEntity1, photoEntity2);
+
+        SportsCenterEntity sportsCenterEntity = new SportsCenterEntity();
+
+        when(photoMapper.toEntity(same(photoModel1), any(CourtEntity.class))).thenReturn(photoEntity1);
+        when(photoMapper.toEntity(same(photoModel2), any(CourtEntity.class))).thenReturn(photoEntity2);
+
+        CourtEntity courtEntity = courtMapper.toEntity(courtModel, sportsCenterEntity);
+
+        verify(photoMapper).toEntity(same(photoModel1), same(courtEntity));
+        verify(photoMapper).toEntity(same(photoModel2), same(courtEntity));
+        verifyNoMoreInteractions(photoMapper);
+
+        assertNull(courtEntity.getId());
+        assertSame(sportsCenterEntity, courtEntity.getSportsCenter());
+        assertEquals(courtName, courtEntity.getName());
+        assertEquals(courtPosition, courtEntity.getPosition());
+        assertEquals(courtType, courtEntity.getCourtType());
+        assertEquals(courtConfiguration, courtEntity.getCourtConfiguration());
+        assertEquals(courtMaterial, courtEntity.getCourtMaterial());
+        assertEquals(courtLighting, courtEntity.getCourtLighting());
+        assertEquals(courtHeight, courtEntity.getCourtHoopHeightCm());
+        assertEquals(courtMarking, courtEntity.getCourtMarking());
+        assertEquals(photoEntityList, courtEntity.getPhotos());
     }
 }
