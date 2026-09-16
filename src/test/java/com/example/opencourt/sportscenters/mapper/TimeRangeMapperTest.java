@@ -2,6 +2,8 @@ package com.example.opencourt.sportscenters.mapper;
 
 import com.example.opencourt.sportscenters.controller.CreateTimeRangeRequest;
 import com.example.opencourt.sportscenters.model.TimeRange;
+import com.example.opencourt.sportscenters.persistence.DayScheduleEntity;
+import com.example.opencourt.sportscenters.persistence.TimeRangeEntity;
 import org.junit.jupiter.api.Test;
 
 import java.time.LocalTime;
@@ -19,6 +21,20 @@ public class TimeRangeMapperTest {
         assertEquals(null, timeRange.id());
         assertEquals(timeRangeRequest.startTime(), timeRange.startTime());
         assertEquals(timeRangeRequest.endTime(), timeRange.endTime());
+    }
+
+    @Test
+    public void shouldMapTimeRangeToEntity() {
+        LocalTime startTime = LocalTime.of(9, 30), endTime = LocalTime.of(11, 0);
+        TimeRange timeRangeModel = new TimeRange(null, startTime, endTime);
+        DayScheduleEntity dayScheduleEntity = new DayScheduleEntity();
+
+        TimeRangeEntity timeRangeEntity = timeRangeMapper.toEntity(timeRangeModel, dayScheduleEntity);
+
+        assertNull(timeRangeEntity.getId());
+        assertSame(dayScheduleEntity, timeRangeEntity.getDaySchedule());
+        assertEquals(startTime, timeRangeEntity.getStartTime());
+        assertEquals(endTime, timeRangeEntity.getEndTime());
     }
 
 }
