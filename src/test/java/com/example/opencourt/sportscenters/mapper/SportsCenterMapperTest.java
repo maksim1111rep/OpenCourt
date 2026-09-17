@@ -11,11 +11,14 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.DayOfWeek;
 import java.time.LocalTime;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -249,5 +252,51 @@ public class SportsCenterMapperTest {
         assertEquals(courtEntityList, sportsCenterEntity.getCourts());
         assertSame(sportsCenterEntity, courtEntity1.getSportsCenter());
         assertSame(sportsCenterEntity, courtEntity2.getSportsCenter());
+    }
+
+    @Test
+    public void shouldMapSportsCenterEntityToModelWithDaysCourtsAndId() {
+        UUID sportsCenterId = UUID.randomUUID();
+        String sportsCenterName = "Center", sportsCenterCity = "Moscow";
+        String sportsCenterAddress = "Lenina 1", sportsCenterPhone = "+79001234589";
+        SportsCenterEntity sportsCenterEntity = new SportsCenterEntity(
+                sportsCenterName, sportsCenterCity, sportsCenterAddress, sportsCenterPhone);
+        ReflectionTestUtils.setField(sportsCenterEntity, "id", sportsCenterId);
+
+        Map<DayOfWeek, DayScheduleEntity> dayScheduleEntities = new HashMap<>();
+        Map<DayOfWeek, DaySchedule> dayScheduleModels = new HashMap<>();
+        for (DayOfWeek dayOfWeek : DayOfWeek.values()) {
+            DayScheduleEntity dayScheduleEntity = new DayScheduleEntity(
+                    sportsCenterEntity, dayOfWeek, DayType.DAY_OFF);
+            sportsCenterEntity.addDaySchedule(dayScheduleEntity);
+            DaySchedule dayScheduleModel = new DayScheduleDayOff(UUID.randomUUID());
+            dayScheduleEntities.put(dayOfWeek, dayScheduleEntity);
+            dayScheduleModels.put(dayOfWeek, dayScheduleModel);
+            when(dayScheduleMapper.toModel(dayScheduleEntity)).thenReturn(dayScheduleModel);
+        }
+
+        CourtEntity courtEntity1 = new CourtEntity();
+        CourtEntity courtEntity2 = new CourtEntity();
+        sportsCenterEntity.addCourt(courtEntity1);
+        sportsCenterEntity.addCourt(courtEntity2);
+        Court courtModel1 = new Court(UUID.randomUUID(), "Court 1", (short) 1,
+                null, null, null, null, null, null, List.of());
+        Court courtModel2 = new Court(UUID.randomUUID(), "Court 2", (short) 2,
+                null, null, null, null, null, null, List.of());
+        when(courtMapper.toModel(courtEntity1)).thenReturn(courtModel1);
+        when(courtMapper.toModel(courtEntity2)).thenReturn(courtModel2);
+        SportsCenter expectedSportsCenter = new SportsCenter(sportsCenterId, sportsCenterName, sportsCenterCity,
+                sportsCenterAddress, new WeekSchedule(dayScheduleModels), sportsCenterPhone,
+                List.of(courtModel1, courtModel2));
+
+        SportsCenter actualSportsCenter = sportsCenterMapper.toModel(sportsCenterEntity);
+
+        for (DayScheduleEntity dayScheduleEntity : dayScheduleEntities.values()) {
+            verify(dayScheduleMapper).toModel(same(dayScheduleEntity));
+        }
+        verify(courtMapper).toModel(same(courtEntity1));
+        verify(courtMapper).toModel(same(courtEntity2));
+        verifyNoMoreInteractions(dayScheduleMapper, courtMapper);
+        assertEquals(expectedSportsCenter, actualSportsCenter);
     }
 }

@@ -79,4 +79,21 @@ public class SportsCenterMapper {
         }
         return sportsCenterEntity;
     }
+
+    public SportsCenter toModel(SportsCenterEntity sportsCenterEntity) {
+        Map<DayOfWeek, DaySchedule> dayScheduleMap = new HashMap<>();
+        for (DayScheduleEntity dayScheduleEntity : sportsCenterEntity.getWeekSchedule()) {
+            dayScheduleMap.put(dayScheduleEntity.getDayOfWeek(), dayScheduleMapper.toModel(dayScheduleEntity));
+        }
+        WeekSchedule weekSchedule = new WeekSchedule(dayScheduleMap);
+
+        List<Court> courts = new ArrayList<>();
+        for (CourtEntity courtEntity : sportsCenterEntity.getCourts()) {
+            courts.add(courtMapper.toModel(courtEntity));
+        }
+
+        return new SportsCenter(sportsCenterEntity.getId(), sportsCenterEntity.getName(),
+                sportsCenterEntity.getCity(), sportsCenterEntity.getAddress(), weekSchedule,
+                sportsCenterEntity.getPhone(), courts);
+    }
 }
