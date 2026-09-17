@@ -44,4 +44,15 @@ public class CourtMapper {
         }
         return courtEntity;
     }
+
+    public Court toModel(CourtEntity courtEntity) {
+        List<Photo> photos = new ArrayList<>();
+        for (PhotoEntity photoEntity : courtEntity.getPhotos()) {
+            photos.add(photoMapper.toModel(photoEntity));
+        }
+        return new Court(courtEntity.getId(), courtEntity.getName(), courtEntity.getPosition(),
+                courtEntity.getCourtType(), courtEntity.getCourtConfiguration(), courtEntity.getCourtMaterial(),
+                courtEntity.getCourtLighting(), courtEntity.getCourtHoopHeightCm(), courtEntity.getCourtMarking(),
+                photos);
+    }
 }

@@ -12,6 +12,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.util.List;
 import java.util.Map;
@@ -125,5 +126,38 @@ public class CourtMapperTest {
         assertEquals(courtHeight, courtEntity.getCourtHoopHeightCm());
         assertEquals(courtMarking, courtEntity.getCourtMarking());
         assertEquals(photoEntityList, courtEntity.getPhotos());
+    }
+
+    @Test
+    public void shouldMapCourtEntityToModelWithPhotosAndId() {
+        UUID courtId = UUID.randomUUID();
+        String courtName = "Court";
+        Short courtPosition = 1, courtHeight = 305;
+        CourtType courtType = CourtType.INDOOR;
+        CourtConfiguration courtConfiguration = CourtConfiguration.TWO_HOOPS;
+        CourtMaterial courtMaterial = CourtMaterial.WOOD;
+        Boolean courtLighting = true;
+        CourtMarking courtMarking = CourtMarking.BASKETBALL_ONLY;
+        CourtEntity courtEntity = new CourtEntity(new SportsCenterEntity(), courtName, courtPosition, courtType,
+                courtConfiguration, courtMaterial, courtLighting, courtHeight, courtMarking);
+        ReflectionTestUtils.setField(courtEntity, "id", courtId);
+        PhotoEntity photoEntity1 = new PhotoEntity();
+        PhotoEntity photoEntity2 = new PhotoEntity();
+        courtEntity.addPhoto(photoEntity1);
+        courtEntity.addPhoto(photoEntity2);
+
+        Photo photoModel1 = new Photo(UUID.randomUUID(), "photo1.jpg", "image/jpeg", 30L, (short) 1);
+        Photo photoModel2 = new Photo(UUID.randomUUID(), "photo2.png", "image/png", 40L, (short) 2);
+        Court expectedCourt = new Court(courtId, courtName, courtPosition, courtType, courtConfiguration,
+                courtMaterial, courtLighting, courtHeight, courtMarking, List.of(photoModel1, photoModel2));
+        when(photoMapper.toModel(photoEntity1)).thenReturn(photoModel1);
+        when(photoMapper.toModel(photoEntity2)).thenReturn(photoModel2);
+
+        Court actualCourt = courtMapper.toModel(courtEntity);
+
+        verify(photoMapper).toModel(same(photoEntity1));
+        verify(photoMapper).toModel(same(photoEntity2));
+        verifyNoMoreInteractions(photoMapper);
+        assertEquals(expectedCourt, actualCourt);
     }
 }
