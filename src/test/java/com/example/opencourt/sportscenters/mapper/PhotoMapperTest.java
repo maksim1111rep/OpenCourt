@@ -6,6 +6,7 @@ import com.example.opencourt.sportscenters.persistence.CourtEntity;
 import com.example.opencourt.sportscenters.persistence.PhotoEntity;
 import com.example.opencourt.sportscenters.upload.PreparedPhotoUpload;
 import org.junit.jupiter.api.Test;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.util.UUID;
 
@@ -37,7 +38,7 @@ public class PhotoMapperTest {
 
     @Test
     public void shouldMapPhotoToEntity() {
-        String name = "photo1.png", mimeType = "image/png";
+        String name = "photo.png", mimeType = "image/png";
         Long sizeBytes = 120L;
         Short position = 2;
         Photo photoModel = new Photo(null, name, mimeType, sizeBytes, position);
@@ -51,5 +52,20 @@ public class PhotoMapperTest {
         assertEquals(mimeType, photoEntity.getMimeType());
         assertEquals(sizeBytes, photoEntity.getSizeBytes());
         assertEquals(position, photoEntity.getPosition());
+    }
+
+    @Test
+    public void shouldMapPhotoEntityToModelWithId() {
+        UUID photoId = UUID.randomUUID();
+        String photoName = "photo.jpg", mimeType = "image/jpeg";
+        Long sizeBytes = 120L;
+        Short position = 2;
+        PhotoEntity photoEntity = new PhotoEntity(new CourtEntity(), photoName, mimeType, sizeBytes, position);
+        ReflectionTestUtils.setField(photoEntity, "id", photoId);
+        Photo expectedPhoto = new Photo(photoId, photoName, mimeType, sizeBytes, position);
+
+        Photo actualPhoto = photoMapper.toModel(photoEntity);
+
+        assertEquals(expectedPhoto, actualPhoto);
     }
 }

@@ -17,4 +17,9 @@ public class PhotoMapper {
     public PhotoEntity toEntity(Photo photo, CourtEntity courtEntity) {
         return new PhotoEntity(courtEntity, photo.name(), photo.mimeType(), photo.sizeBytes(), photo.position());
     }
+
+    public Photo toModel(PhotoEntity photoEntity) {
+        return new Photo(photoEntity.getId(), photoEntity.getName(), photoEntity.getMimeType(),
+                photoEntity.getSizeBytes(), photoEntity.getPosition());
+    }
 }
