@@ -11,10 +11,12 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.DayOfWeek;
 import java.time.LocalTime;
 import java.util.List;
+import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -175,5 +177,60 @@ public class DayScheduleMapperTest {
         assertEquals(dayOfWeek, dayScheduleEntity.getDayOfWeek());
         assertEquals(dayType, dayScheduleEntity.getDayType());
         assertEquals(timeRangeEntityList, dayScheduleEntity.getTimeRanges());
+    }
+
+    @Test
+    public void shouldMapDayOffEntityToModelWithId() {
+        UUID dayScheduleId = UUID.randomUUID();
+        DayScheduleEntity dayScheduleEntity = new DayScheduleEntity(
+                new SportsCenterEntity(), DayOfWeek.MONDAY, DayType.DAY_OFF);
+        ReflectionTestUtils.setField(dayScheduleEntity, "id", dayScheduleId);
+        DayScheduleDayOff expectedDayOff = new DayScheduleDayOff(dayScheduleId);
+
+        DaySchedule actualDaySchedule = dayScheduleMapper.toModel(dayScheduleEntity);
+
+        verifyNoInteractions(timeRangeMapper);
+        assertEquals(expectedDayOff, actualDaySchedule);
+    }
+
+    @Test
+    public void shouldMapOpen24HoursEntityToModelWithId() {
+        UUID dayScheduleId = UUID.randomUUID();
+        DayScheduleEntity dayScheduleEntity = new DayScheduleEntity(
+                new SportsCenterEntity(), DayOfWeek.TUESDAY, DayType.OPEN_24_HOURS);
+        ReflectionTestUtils.setField(dayScheduleEntity, "id", dayScheduleId);
+        DayScheduleOpen24Hours expectedOpen24Hours = new DayScheduleOpen24Hours(dayScheduleId);
+
+        DaySchedule actualDaySchedule = dayScheduleMapper.toModel(dayScheduleEntity);
+
+        verifyNoInteractions(timeRangeMapper);
+        assertEquals(expectedOpen24Hours, actualDaySchedule);
+    }
+
+    @Test
+    public void shouldMapWorkDayEntityToModelWithRangesAndId() {
+        UUID dayScheduleId = UUID.randomUUID();
+        DayScheduleEntity dayScheduleEntity = new DayScheduleEntity(
+                new SportsCenterEntity(), DayOfWeek.FRIDAY, DayType.WORK_DAY);
+        ReflectionTestUtils.setField(dayScheduleEntity, "id", dayScheduleId);
+        TimeRangeEntity timeRangeEntity1 = new TimeRangeEntity();
+        TimeRangeEntity timeRangeEntity2 = new TimeRangeEntity();
+        dayScheduleEntity.addTimeRange(timeRangeEntity1);
+        dayScheduleEntity.addTimeRange(timeRangeEntity2);
+        TimeRange timeRangeModel1 = new TimeRange(
+                UUID.randomUUID(), LocalTime.of(9, 0), LocalTime.of(10, 0));
+        TimeRange timeRangeModel2 = new TimeRange(
+                UUID.randomUUID(), LocalTime.of(11, 0), LocalTime.of(12, 0));
+        DayScheduleWorkDay expectedWorkDay = new DayScheduleWorkDay(
+                dayScheduleId, List.of(timeRangeModel1, timeRangeModel2));
+        when(timeRangeMapper.toModel(timeRangeEntity1)).thenReturn(timeRangeModel1);
+        when(timeRangeMapper.toModel(timeRangeEntity2)).thenReturn(timeRangeModel2);
+
+        DaySchedule actualDaySchedule = dayScheduleMapper.toModel(dayScheduleEntity);
+
+        verify(timeRangeMapper).toModel(same(timeRangeEntity1));
+        verify(timeRangeMapper).toModel(same(timeRangeEntity2));
+        verifyNoMoreInteractions(timeRangeMapper);
+        assertEquals(expectedWorkDay, actualDaySchedule);
     }
 }

@@ -25,7 +25,7 @@ public class DayScheduleMapper {
     public DaySchedule toModel(CreateDayScheduleRequest dayScheduleRequest) {
         DayType type = dayScheduleRequest.dayType();
         List<CreateTimeRangeRequest> timeRangeRequests = dayScheduleRequest.ranges();
-        DaySchedule daySchedule = switch (type) {
+        return switch (type) {
             case DAY_OFF:
                 if (!timeRangeRequests.isEmpty()) {
                     throw new IllegalArgumentException("Day off must not contain time ranges");
@@ -43,7 +43,6 @@ public class DayScheduleMapper {
                 }
                 yield new DayScheduleOpen24Hours(null);
         };
-        return daySchedule;
     }
 
     public DayScheduleEntity toEntity(
@@ -55,5 +54,19 @@ public class DayScheduleMapper {
             dayScheduleEntity.addTimeRange(timeRangeEntity);
         }
         return dayScheduleEntity;
+    }
+
+    public DaySchedule toModel(DayScheduleEntity dayScheduleEntity) {
+        return switch (dayScheduleEntity.getDayType()) {
+            case DAY_OFF -> new DayScheduleDayOff(dayScheduleEntity.getId());
+            case OPEN_24_HOURS -> new DayScheduleOpen24Hours(dayScheduleEntity.getId());
+            case WORK_DAY -> {
+                List<TimeRange> timeRanges = new ArrayList<>();
+                for (TimeRangeEntity timeRangeEntity : dayScheduleEntity.getTimeRanges()) {
+                    timeRanges.add(timeRangeMapper.toModel(timeRangeEntity));
+                }
+                yield new DayScheduleWorkDay(dayScheduleEntity.getId(), timeRanges);
+            }
+        };
     }
 }
