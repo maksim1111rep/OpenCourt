@@ -5,8 +5,10 @@ import com.example.opencourt.sportscenters.model.TimeRange;
 import com.example.opencourt.sportscenters.persistence.DayScheduleEntity;
 import com.example.opencourt.sportscenters.persistence.TimeRangeEntity;
 import org.junit.jupiter.api.Test;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.LocalTime;
+import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -37,4 +39,16 @@ public class TimeRangeMapperTest {
         assertEquals(endTime, timeRangeEntity.getEndTime());
     }
 
+    @Test
+    public void shouldMapTimeRangeEntityToModelWithId() {
+        UUID timeRangeId = UUID.randomUUID();
+        LocalTime startTime = LocalTime.of(9, 30), endTime = LocalTime.of(11, 0);
+        TimeRangeEntity timeRangeEntity = new TimeRangeEntity(new DayScheduleEntity(), startTime, endTime);
+        ReflectionTestUtils.setField(timeRangeEntity, "id", timeRangeId);
+        TimeRange expectedTimeRange = new TimeRange(timeRangeId, startTime, endTime);
+
+        TimeRange actualTimeRange = timeRangeMapper.toModel(timeRangeEntity);
+
+        assertEquals(expectedTimeRange, actualTimeRange);
+    }
 }

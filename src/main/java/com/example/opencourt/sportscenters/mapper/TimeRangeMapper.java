@@ -16,4 +16,8 @@ public class TimeRangeMapper {
     public TimeRangeEntity toEntity(TimeRange timeRange, DayScheduleEntity dayScheduleEntity) {
         return new TimeRangeEntity(dayScheduleEntity, timeRange.startTime(), timeRange.endTime());
     }
+
+    public TimeRange toModel(TimeRangeEntity timeRangeEntity) {
+        return new TimeRange(timeRangeEntity.getId(), timeRangeEntity.getStartTime(), timeRangeEntity.getEndTime());
+    }
 }
