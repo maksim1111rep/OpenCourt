@@ -1,0 +1,173 @@
+package com.example.opencourt.sportscenters.service;
+
+import com.example.opencourt.sportscenters.controller.*;
+import com.example.opencourt.sportscenters.model.*;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.core.io.Resource;
+import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.util.LinkedMultiValueMap;
+import org.springframework.util.MultiValueMap;
+import org.springframework.web.multipart.MultipartFile;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+
+import java.io.IOException;
+import java.time.DayOfWeek;
+import java.time.LocalTime;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+@SpringBootTest
+@Testcontainers
+public class SportsCenterServiceIntegrationTest {
+    @Autowired
+    private SportsCenterService sportsCenterService;
+
+    @Container
+    @ServiceConnection
+    private static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:18");
+
+    @PersistenceContext
+    EntityManager entityManager;
+
+    @Test
+    public void shouldCreateSportsCenterWhenValidData() throws IOException {
+        LocalTime startTime1 = LocalTime.of(9, 0), endTime1 = LocalTime.of(12, 0);
+        LocalTime startTime2 = LocalTime.of(13, 0), endTime2 = LocalTime.of(18, 0);
+        CreateTimeRangeRequest timeRangeRequest1 = new CreateTimeRangeRequest(startTime1, endTime1);
+        CreateTimeRangeRequest timeRangeRequest2 = new CreateTimeRangeRequest(startTime2, endTime2);
+        List<CreateDayScheduleRequest> weekScheduleRequests = List.of(
+                new CreateDayScheduleRequest(DayOfWeek.MONDAY, DayType.WORK_DAY,
+                        List.of(timeRangeRequest1, timeRangeRequest2)),
+                new CreateDayScheduleRequest(DayOfWeek.TUESDAY, DayType.DAY_OFF, List.of()),
+                new CreateDayScheduleRequest(DayOfWeek.WEDNESDAY, DayType.DAY_OFF, List.of()),
+                new CreateDayScheduleRequest(DayOfWeek.THURSDAY, DayType.OPEN_24_HOURS, List.of()),
+                new CreateDayScheduleRequest(DayOfWeek.FRIDAY, DayType.OPEN_24_HOURS, List.of()),
+                new CreateDayScheduleRequest(DayOfWeek.SATURDAY, DayType.DAY_OFF, List.of()),
+                new CreateDayScheduleRequest(DayOfWeek.SUNDAY, DayType.OPEN_24_HOURS, List.of()));
+
+        UUID tempId1 = UUID.randomUUID(), tempId2 = UUID.randomUUID();
+        Short photoPosition1 = 1, photoPosition2 = 2;
+        CreatePhotoRequest photoRequest1 = new CreatePhotoRequest(tempId1, photoPosition1);
+        CreatePhotoRequest photoRequest2 = new CreatePhotoRequest(tempId2, photoPosition2);
+        Resource photoResource1 = new ClassPathResource("images/image_bytes_validator_test.jpg");
+        Resource photoResource2 = new ClassPathResource("images/image_bytes_validator_test.png");
+        byte[] photoBytes1 = photoResource1.getContentAsByteArray();
+        byte[] photoBytes2 = photoResource2.getContentAsByteArray();
+        String mimeType1 = "image/jpeg", mimeType2 = "image/png";
+        MockMultipartFile photoFile1 = new MockMultipartFile(
+                tempId1.toString(), "photo1.jpg", mimeType1, photoBytes1);
+        MockMultipartFile photoFile2 = new MockMultipartFile(
+                tempId2.toString(), "photo2.png", mimeType2, photoBytes2);
+        MultiValueMap<String, MultipartFile> files = new LinkedMultiValueMap<>();
+        files.add(tempId1.toString(), photoFile1);
+        files.add(tempId2.toString(), photoFile2);
+
+        String courtName1 = "Court 1", courtName2 = "Court 2";
+        Short courtPosition1 = 1, courtPosition2 = 2, courtHeight1 = 305, courtHeight2 = 295;
+        CourtType courtType1 = CourtType.INDOOR;
+        CourtConfiguration courtConfiguration1 = CourtConfiguration.TWO_HOOPS;
+        CourtMaterial courtMaterial1 = CourtMaterial.WOOD;
+        Boolean courtLighting1 = true;
+        CourtMarking courtMarking1 = CourtMarking.BASKETBALL_ONLY;
+        CreateCourtRequest courtRequest1 = new CreateCourtRequest(
+                courtName1, courtPosition1, courtType1, courtConfiguration1, courtMaterial1,
+                courtLighting1, courtHeight1, courtMarking1, List.of(photoRequest1, photoRequest2));
+        CreateCourtRequest courtRequest2 = new CreateCourtRequest(
+                courtName2, courtPosition2, null, null, null, null, courtHeight2, null, List.of());
+        List<CreateCourtRequest> courtRequests = List.of(courtRequest1, courtRequest2);
+
+        String sportsCenterName = "Center", sportsCenterCity = "Moscow";
+        String sportsCenterAddress = "Lenina 1", sportsCenterPhone = "+79001234589";
+        CreateSportsCenterRequest sportsCenterRequest = new CreateSportsCenterRequest(
+                sportsCenterName, sportsCenterCity, sportsCenterAddress, weekScheduleRequests,
+                sportsCenterPhone, courtRequests);
+
+        SportsCenter sportsCenter = sportsCenterService.create(sportsCenterRequest, files);
+
+        assertEquals(2, sportsCenter.courts().size());
+        List<Photo> photos = sportsCenter.courts().getFirst().photos();
+        assertEquals(2, photos.size());
+        String generatedPhotoName1 = photos.get(0).name();
+        String generatedPhotoName2 = photos.get(1).name();
+        assertGeneratedPhotoName(generatedPhotoName1, "jpeg");
+        assertGeneratedPhotoName(generatedPhotoName2, "png");
+        assertNotEquals(generatedPhotoName1, generatedPhotoName2);
+
+        Map<DayOfWeek, DaySchedule> dayScheduleMap = sportsCenter.weekSchedule().schedule();
+        List<TimeRange> timeRangeList = dayScheduleMap.get(DayOfWeek.MONDAY).ranges();
+        UUID timeRangeId1 = timeRangeList.get(0).id(), timeRangeId2 = timeRangeList.get(1).id();
+        assertNotNull(timeRangeId1);
+        assertNotNull(timeRangeId2);
+        TimeRange timeRangeModel1 = new TimeRange(timeRangeId1, startTime1, endTime1);
+        TimeRange timeRangeModel2 = new TimeRange(timeRangeId2, startTime2, endTime2);
+        Map<DayOfWeek, UUID> dayOfWeekIdMap = new HashMap<>();
+        for (DayOfWeek dayOfWeek : DayOfWeek.values()) {
+            UUID id = dayScheduleMap.get(dayOfWeek).id();
+            assertNotNull(id);
+            dayOfWeekIdMap.put(dayOfWeek, id);
+        }
+        WeekSchedule weekScheduleModel = new WeekSchedule(Map.of(
+                DayOfWeek.MONDAY, new DayScheduleWorkDay(
+                        dayOfWeekIdMap.get(DayOfWeek.MONDAY), List.of(timeRangeModel1, timeRangeModel2)),
+                DayOfWeek.TUESDAY, new DayScheduleDayOff(dayOfWeekIdMap.get(DayOfWeek.TUESDAY)),
+                DayOfWeek.WEDNESDAY, new DayScheduleDayOff(dayOfWeekIdMap.get(DayOfWeek.WEDNESDAY)),
+                DayOfWeek.THURSDAY, new DayScheduleOpen24Hours(dayOfWeekIdMap.get(DayOfWeek.THURSDAY)),
+                DayOfWeek.FRIDAY, new DayScheduleOpen24Hours(dayOfWeekIdMap.get(DayOfWeek.FRIDAY)),
+                DayOfWeek.SATURDAY, new DayScheduleDayOff(dayOfWeekIdMap.get(DayOfWeek.SATURDAY)),
+                DayOfWeek.SUNDAY, new DayScheduleOpen24Hours(dayOfWeekIdMap.get(DayOfWeek.SUNDAY))));
+        List<Court> courtList = sportsCenter.courts();
+        UUID courtId1 = courtList.get(0).id(), courtId2 = courtList.get(1).id();
+        assertNotNull(courtId1);
+        assertNotNull(courtId2);
+        List<Photo> photoList = courtList.getFirst().photos();
+        UUID photoId1 = photoList.get(0).id(), photoId2 = photoList.get(1).id();
+        assertNotNull(photoId1);
+        assertNotNull(photoId2);
+        Photo photoModel1 = new Photo(
+                photoId1, generatedPhotoName1, mimeType1, (long) photoBytes1.length, photoPosition1);
+        Photo photoModel2 = new Photo(
+                photoId2, generatedPhotoName2, mimeType2, (long) photoBytes2.length, photoPosition2);
+        Court courtModel1 = new Court(
+                courtId1, courtName1, courtPosition1, courtType1, courtConfiguration1, courtMaterial1,
+                courtLighting1, courtHeight1, courtMarking1, List.of(photoModel1, photoModel2));
+        Court courtModel2 = new Court(
+                courtId2, courtName2, courtPosition2, null, null, null,
+                null, courtHeight2, null, List.of());
+        UUID sportsCenterId = sportsCenter.id();
+        assertNotNull(sportsCenterId);
+        SportsCenter expectedSportsCenter = new SportsCenter(
+                sportsCenterId, sportsCenterName, sportsCenterCity, sportsCenterAddress,
+                weekScheduleModel, sportsCenterPhone, List.of(courtModel1, courtModel2));
+
+        assertEquals(expectedSportsCenter, sportsCenter);
+
+        Long cnt = (Long) entityManager.createNativeQuery(
+                """
+                SELECT COUNT(*) FROM sports_center
+                WHERE id = :id
+                """, Long.class).setParameter("id", sportsCenter.id()).getSingleResult();
+        assertEquals(1, cnt);
+    }
+
+    private void assertGeneratedPhotoName(String name, String extension) {
+        assertNotNull(name);
+        int separatorIndex = name.lastIndexOf('.');
+        assertTrue(separatorIndex > 0);
+        assertEquals(extension, name.substring(separatorIndex + 1));
+        String uuidPart = name.substring(0, separatorIndex);
+        UUID parsedUuid = assertDoesNotThrow(() -> UUID.fromString(uuidPart));
+        assertEquals(uuidPart, parsedUuid.toString());
+    }
+}
