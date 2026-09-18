@@ -11,10 +11,12 @@ import com.example.opencourt.sportscenters.upload.PreparedPhotoUpload;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.DayOfWeek;
 import java.time.LocalTime;
 import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -232,5 +234,76 @@ public class SportsCenterMapperIntegrationTest {
         assertEquals(mimeType, photoEntity.getMimeType());
         assertEquals(sizeBytes, photoEntity.getSizeBytes());
         assertEquals(photoPosition, photoEntity.getPosition());
+    }
+
+    @Test
+    public void shouldMapCompleteEntityGraphToModel() {
+        UUID sportsCenterId = UUID.randomUUID();
+        String sportsCenterName = "Center", sportsCenterCity = "Moscow";
+        String sportsCenterAddress = "Lenina 1", sportsCenterPhone = "+79001234589";
+        SportsCenterEntity sportsCenterEntity = new SportsCenterEntity(
+                sportsCenterName, sportsCenterCity, sportsCenterAddress, sportsCenterPhone);
+        ReflectionTestUtils.setField(sportsCenterEntity, "id", sportsCenterId);
+
+        Map<DayOfWeek, DaySchedule> dayScheduleMap = new HashMap<>();
+        UUID workDayId = UUID.randomUUID(), timeRangeId = UUID.randomUUID();
+        LocalTime startTime = LocalTime.of(9, 0), endTime = LocalTime.of(18, 0);
+        DayScheduleEntity workDayEntity = new DayScheduleEntity(
+                sportsCenterEntity, DayOfWeek.MONDAY, DayType.WORK_DAY);
+        ReflectionTestUtils.setField(workDayEntity, "id", workDayId);
+        TimeRangeEntity timeRangeEntity = new TimeRangeEntity(workDayEntity, startTime, endTime);
+        ReflectionTestUtils.setField(timeRangeEntity, "id", timeRangeId);
+        workDayEntity.addTimeRange(timeRangeEntity);
+        sportsCenterEntity.addDaySchedule(workDayEntity);
+        dayScheduleMap.put(DayOfWeek.MONDAY, new DayScheduleWorkDay(
+                workDayId, List.of(new TimeRange(timeRangeId, startTime, endTime))));
+
+        UUID open24HoursDayId = UUID.randomUUID();
+        DayScheduleEntity open24HoursDayEntity = new DayScheduleEntity(
+                sportsCenterEntity, DayOfWeek.TUESDAY, DayType.OPEN_24_HOURS);
+        ReflectionTestUtils.setField(open24HoursDayEntity, "id", open24HoursDayId);
+        sportsCenterEntity.addDaySchedule(open24HoursDayEntity);
+        dayScheduleMap.put(DayOfWeek.TUESDAY, new DayScheduleOpen24Hours(open24HoursDayId));
+
+        for (DayOfWeek dayOfWeek : DayOfWeek.values()) {
+            if (dayOfWeek == DayOfWeek.MONDAY || dayOfWeek == DayOfWeek.TUESDAY) {
+                continue;
+            }
+            UUID dayOffId = UUID.randomUUID();
+            DayScheduleEntity dayOffEntity = new DayScheduleEntity(
+                    sportsCenterEntity, dayOfWeek, DayType.DAY_OFF);
+            ReflectionTestUtils.setField(dayOffEntity, "id", dayOffId);
+            sportsCenterEntity.addDaySchedule(dayOffEntity);
+            dayScheduleMap.put(dayOfWeek, new DayScheduleDayOff(dayOffId));
+        }
+
+        UUID courtId = UUID.randomUUID(), photoId = UUID.randomUUID();
+        String courtName = "Court";
+        Short courtPosition = 1, courtHeight = 305;
+        CourtType courtType = CourtType.INDOOR;
+        CourtConfiguration courtConfiguration = CourtConfiguration.TWO_HOOPS;
+        CourtMaterial courtMaterial = CourtMaterial.WOOD;
+        Boolean courtLighting = true;
+        CourtMarking courtMarking = CourtMarking.BASKETBALL_ONLY;
+        CourtEntity courtEntity = new CourtEntity(sportsCenterEntity, courtName, courtPosition, courtType,
+                courtConfiguration, courtMaterial, courtLighting, courtHeight, courtMarking);
+        ReflectionTestUtils.setField(courtEntity, "id", courtId);
+        sportsCenterEntity.addCourt(courtEntity);
+        String photoName = "photo.jpg", mimeType = "image/jpeg";
+        Long sizeBytes = 30L;
+        Short photoPosition = 1;
+        PhotoEntity photoEntity = new PhotoEntity(courtEntity, photoName, mimeType, sizeBytes, photoPosition);
+        ReflectionTestUtils.setField(photoEntity, "id", photoId);
+        courtEntity.addPhoto(photoEntity);
+
+        Photo expectedPhoto = new Photo(photoId, photoName, mimeType, sizeBytes, photoPosition);
+        Court expectedCourt = new Court(courtId, courtName, courtPosition, courtType, courtConfiguration,
+                courtMaterial, courtLighting, courtHeight, courtMarking, List.of(expectedPhoto));
+        SportsCenter expectedSportsCenter = new SportsCenter(sportsCenterId, sportsCenterName, sportsCenterCity,
+                sportsCenterAddress, new WeekSchedule(dayScheduleMap), sportsCenterPhone, List.of(expectedCourt));
+
+        SportsCenter actualSportsCenter = sportsCenterMapper.toModel(sportsCenterEntity);
+
+        assertEquals(expectedSportsCenter, actualSportsCenter);
     }
 }
