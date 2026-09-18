@@ -23,6 +23,15 @@ public class DayScheduleWorkDayTest {
     }
 
     @Test
+    public void shouldReturnId() {
+        UUID id = UUID.randomUUID();
+        DaySchedule workDay = new DayScheduleWorkDay(id, List.of(
+                new TimeRange(null, LocalTime.ofSecondOfDay(1 * 60), LocalTime.ofSecondOfDay(2 * 60))));
+
+        assertEquals(id, workDay.id());
+    }
+
+    @Test
     public void shouldThrowIllegalArgumentExceptionWhenNullListRanges() {
         IllegalArgumentException exception = assertThrows(
                 IllegalArgumentException.class, () -> new DayScheduleWorkDay(UUID.randomUUID(), null));

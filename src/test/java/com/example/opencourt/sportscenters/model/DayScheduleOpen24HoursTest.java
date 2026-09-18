@@ -2,6 +2,8 @@ package com.example.opencourt.sportscenters.model;
 
 import org.junit.jupiter.api.Test;
 
+import java.util.UUID;
+
 import static org.junit.jupiter.api.Assertions.*;
 
 public class DayScheduleOpen24HoursTest {
@@ -18,5 +20,13 @@ public class DayScheduleOpen24HoursTest {
 
         assertTrue(open24Hours.ranges().isEmpty());
         assertThrows(UnsupportedOperationException.class, () -> open24Hours.ranges().clear());
+    }
+
+    @Test
+    public void shouldReturnId() {
+        UUID id = UUID.randomUUID();
+        DaySchedule open24Hours = new DayScheduleOpen24Hours(id);
+
+        assertEquals(id, open24Hours.id());
     }
 }
