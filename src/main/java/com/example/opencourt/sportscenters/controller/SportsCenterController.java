@@ -1,0 +1,32 @@
+package com.example.opencourt.sportscenters.controller;
+
+import com.example.opencourt.sportscenters.service.SportsCenterService;
+import com.example.opencourt.sportscenters.model.SportsCenter;
+import jakarta.validation.Valid;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.*;
+import org.springframework.util.MultiValueMap;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
+
+import java.io.IOException;
+
+@RestController
+@RequestMapping(value = "/sports-centers", produces = "application/json")
+public class SportsCenterController {
+
+    private final SportsCenterService sportsCenterService;
+
+    @Autowired
+    public SportsCenterController(SportsCenterService sportsCenterService) {
+        this.sportsCenterService = sportsCenterService;
+    }
+
+    @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<SportsCenter> createSportsCenter(
+            @Valid @RequestPart("metadata") CreateSportsCenterRequest request,
+            @RequestParam MultiValueMap<String, MultipartFile> files
+    ) throws IOException {
+        return new ResponseEntity<>(sportsCenterService.create(request, files), HttpStatus.CREATED);
+    }
+}
