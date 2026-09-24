@@ -7,7 +7,7 @@ import com.example.opencourt.sportscenters.model.Photo;
 import com.example.opencourt.sportscenters.persistence.CourtEntity;
 import com.example.opencourt.sportscenters.persistence.PhotoEntity;
 import com.example.opencourt.sportscenters.persistence.SportsCenterEntity;
-import com.example.opencourt.sportscenters.upload.PreparedPhotoUpload;
+import com.example.opencourt.sportscenters.upload.PreparedPhotoMetadata;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
@@ -25,10 +25,10 @@ public class CourtMapper {
     }
 
     public Court toModel(
-            CreateCourtRequest courtRequest, Map<CreatePhotoRequest, PreparedPhotoUpload> preparedUploadByPhotoRequest) {
+            CreateCourtRequest courtRequest, Map<CreatePhotoRequest, PreparedPhotoMetadata> preparedMetadataByPhotoRequest) {
         List<Photo> photos = new ArrayList<>();
         for (CreatePhotoRequest photoRequest : courtRequest.photos()) {
-            photos.add(photoMapper.toModel(photoRequest, preparedUploadByPhotoRequest.get(photoRequest)));
+            photos.add(photoMapper.toModel(photoRequest, preparedMetadataByPhotoRequest.get(photoRequest)));
         }
         return new Court(null, courtRequest.name(), courtRequest.position(), courtRequest.type(),
                 courtRequest.configuration(), courtRequest.material(), courtRequest.lighting(), courtRequest.height(),

@@ -4,7 +4,7 @@ import com.example.opencourt.sportscenters.controller.CreatePhotoRequest;
 import com.example.opencourt.sportscenters.model.Photo;
 import com.example.opencourt.sportscenters.persistence.CourtEntity;
 import com.example.opencourt.sportscenters.persistence.PhotoEntity;
-import com.example.opencourt.sportscenters.upload.PreparedPhotoUpload;
+import com.example.opencourt.sportscenters.upload.PreparedPhotoMetadata;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -22,13 +22,12 @@ public class PhotoMapperTest {
     public void shouldMapPhotoRequestToPhotoModelWhenAllGood() {
         UUID tempId = UUID.randomUUID();
         String name = "photo_name", mimeType = "image/png";
-        byte[] bytes = new byte[] {1, 2, 3};
         Long sizeBytes = 3L;
         Short position = (short) 1;
         CreatePhotoRequest photoRequest = new CreatePhotoRequest(tempId, position);
-        PreparedPhotoUpload photoUpload = new PreparedPhotoUpload(tempId, name, mimeType, sizeBytes, bytes);
+        PreparedPhotoMetadata photoMetadata = new PreparedPhotoMetadata(name, mimeType, sizeBytes);
 
-        Photo photo = assertDoesNotThrow(() -> photoMapper.toModel(photoRequest, photoUpload));
+        Photo photo = assertDoesNotThrow(() -> photoMapper.toModel(photoRequest, photoMetadata));
         assertEquals(null, photo.id());
         assertEquals(name, photo.name());
         assertEquals(mimeType, photo.mimeType());

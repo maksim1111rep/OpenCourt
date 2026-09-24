@@ -9,7 +9,7 @@ import com.example.opencourt.sportscenters.model.*;
 import com.example.opencourt.sportscenters.persistence.CourtEntity;
 import com.example.opencourt.sportscenters.persistence.DayScheduleEntity;
 import com.example.opencourt.sportscenters.persistence.SportsCenterEntity;
-import com.example.opencourt.sportscenters.upload.PreparedPhotoUpload;
+import com.example.opencourt.sportscenters.upload.PreparedPhotoMetadata;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
@@ -34,7 +34,7 @@ public class SportsCenterMapper {
 
     public SportsCenter toModel(
             CreateSportsCenterRequest sportsCenterRequest,
-            Map<CreatePhotoRequest, PreparedPhotoUpload> preparedUploadByPhotoRequest) {
+            Map<CreatePhotoRequest, PreparedPhotoMetadata> preparedMetadataByPhotoRequest) {
 
         Map<DayOfWeek, DaySchedule> dayScheduleMap = new HashMap<>();
         for (CreateDayScheduleRequest dayScheduleRequest : sportsCenterRequest.weekSchedule()) {
@@ -50,7 +50,7 @@ public class SportsCenterMapper {
 
         List<Court> courts = new ArrayList<>();
         for (CreateCourtRequest courtRequest : sportsCenterRequest.courts()) {
-            courts.add(courtMapper.toModel(courtRequest, preparedUploadByPhotoRequest));
+            courts.add(courtMapper.toModel(courtRequest, preparedMetadataByPhotoRequest));
         }
 
         return new SportsCenter(

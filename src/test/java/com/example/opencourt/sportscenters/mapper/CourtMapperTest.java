@@ -6,7 +6,7 @@ import com.example.opencourt.sportscenters.model.*;
 import com.example.opencourt.sportscenters.persistence.CourtEntity;
 import com.example.opencourt.sportscenters.persistence.PhotoEntity;
 import com.example.opencourt.sportscenters.persistence.SportsCenterEntity;
-import com.example.opencourt.sportscenters.upload.PreparedPhotoUpload;
+import com.example.opencourt.sportscenters.upload.PreparedPhotoMetadata;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -35,18 +35,15 @@ public class CourtMapperTest {
         Short photoPosition1 = 1, photoPosition2 = 2;
         String mimeType1 = "image/jpeg", mimeType2 = "image/png";
         String photoName1 = "photo_name1.jpeg", photoName2 = "photo_name.png";
-        byte[] bytes1 = new byte[] {1, 2, 3}, bytes2 = new byte[] {1, 2};
         Long sizeBytes1 = 3L, sizeBytes2 = 2L;
         CreatePhotoRequest photoRequest1 = new CreatePhotoRequest(tempId1, photoPosition1);
-        PreparedPhotoUpload photoUpload1 = new PreparedPhotoUpload(
-                tempId1, photoName1, mimeType1, sizeBytes1, bytes1);
+        PreparedPhotoMetadata photoMetadata1 = new PreparedPhotoMetadata(photoName1, mimeType1, sizeBytes1);
         CreatePhotoRequest photoRequest2 = new CreatePhotoRequest(tempId2, photoPosition2);
-        PreparedPhotoUpload photoUpload2 = new PreparedPhotoUpload(
-                tempId2, photoName2, mimeType2, sizeBytes2, bytes2);
+        PreparedPhotoMetadata photoMetadata2 = new PreparedPhotoMetadata(photoName2, mimeType2, sizeBytes2);
         List<CreatePhotoRequest> photos = List.of(photoRequest1, photoRequest2);
-        Map<CreatePhotoRequest, PreparedPhotoUpload> preparedUploadByPhotoRequest = Map.of(
-                photoRequest1, photoUpload1,
-                photoRequest2, photoUpload2);
+        Map<CreatePhotoRequest, PreparedPhotoMetadata> preparedMetadataByPhotoRequest = Map.of(
+                photoRequest1, photoMetadata1,
+                photoRequest2, photoMetadata2);
         Photo photo1 = new Photo(null, photoName1, mimeType1, sizeBytes1, photoPosition1);
         Photo photo2 = new Photo(null, photoName2, mimeType2, sizeBytes2, photoPosition2);
         List<Photo> photoModelList = List.of(photo1, photo2);
@@ -60,15 +57,15 @@ public class CourtMapperTest {
         Short courtHeight = 305;
         CourtMarking courtMarking = CourtMarking.BASKETBALL_ONLY;
 
-        when(photoMapper.toModel(photoRequest1, photoUpload1)).thenReturn(photo1);
-        when(photoMapper.toModel(photoRequest2, photoUpload2)).thenReturn(photo2);
+        when(photoMapper.toModel(photoRequest1, photoMetadata1)).thenReturn(photo1);
+        when(photoMapper.toModel(photoRequest2, photoMetadata2)).thenReturn(photo2);
 
         CreateCourtRequest courtRequest = new CreateCourtRequest(courtName, courtPosition, courtType, courtConfiguration,
                 courtMaterial, courtLighting, courtHeight, courtMarking, photos);
 
-        Court court = assertDoesNotThrow(() -> courtMapper.toModel(courtRequest, preparedUploadByPhotoRequest));
-        verify(photoMapper).toModel(photoRequest1, photoUpload1);
-        verify(photoMapper).toModel(photoRequest2, photoUpload2);
+        Court court = assertDoesNotThrow(() -> courtMapper.toModel(courtRequest, preparedMetadataByPhotoRequest));
+        verify(photoMapper).toModel(photoRequest1, photoMetadata1);
+        verify(photoMapper).toModel(photoRequest2, photoMetadata2);
         verifyNoMoreInteractions(photoMapper);
         assertNull(court.id());
         assertEquals(courtName, court.name());

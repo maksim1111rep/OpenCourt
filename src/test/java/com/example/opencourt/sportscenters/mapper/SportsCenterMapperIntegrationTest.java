@@ -7,7 +7,7 @@ import com.example.opencourt.sportscenters.persistence.DayScheduleEntity;
 import com.example.opencourt.sportscenters.persistence.PhotoEntity;
 import com.example.opencourt.sportscenters.persistence.SportsCenterEntity;
 import com.example.opencourt.sportscenters.persistence.TimeRangeEntity;
-import com.example.opencourt.sportscenters.upload.PreparedPhotoUpload;
+import com.example.opencourt.sportscenters.upload.PreparedPhotoMetadata;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -52,7 +52,7 @@ public class SportsCenterMapperIntegrationTest {
     private record PhotoData(
             List<CreatePhotoRequest> photoRequests,
             List<Photo> photoModels,
-            Map<CreatePhotoRequest, PreparedPhotoUpload> preparedUploadByPhotoRequest
+            Map<CreatePhotoRequest, PreparedPhotoMetadata> preparedMetadataByPhotoRequest
     ) {
     }
 
@@ -98,20 +98,18 @@ public class SportsCenterMapperIntegrationTest {
         List<CreatePhotoRequest> photoRequests = List.of(
                 new CreatePhotoRequest(uuid1, (short) 1),
                 new CreatePhotoRequest(uuid2, (short) 2));
-        PreparedPhotoUpload preparedPhotoUpload1 = new PreparedPhotoUpload(
-                uuid1, "photo1.jpg", "image/jpeg", 1L, new byte[]{1});
-        PreparedPhotoUpload preparedPhotoUpload2 = new PreparedPhotoUpload(
-                uuid2, "photo2.png", "image/png", 3L, new byte[] {1, 2, 3});
-        Map<CreatePhotoRequest, PreparedPhotoUpload> preparedUploadByPhotoRequest = Map.of(
-                photoRequests.get(0), preparedPhotoUpload1,
-                photoRequests.get(1), preparedPhotoUpload2);
+        PreparedPhotoMetadata photoMetadata1 = new PreparedPhotoMetadata("photo1.jpg", "image/jpeg", 1L);
+        PreparedPhotoMetadata photoMetadata2 = new PreparedPhotoMetadata("photo2.png", "image/png", 3L);
+        Map<CreatePhotoRequest, PreparedPhotoMetadata> preparedMetadataByPhotoRequest = Map.of(
+                photoRequests.get(0), photoMetadata1,
+                photoRequests.get(1), photoMetadata2);
         List<Photo> photoModels = List.of(
-                new Photo(null, preparedPhotoUpload1.name(), preparedPhotoUpload1.mimeType(),
-                        preparedPhotoUpload1.sizeBytes(), photoRequests.get(0).position()),
-                new Photo(null, preparedPhotoUpload2.name(), preparedPhotoUpload2.mimeType(),
-                        preparedPhotoUpload2.sizeBytes(), photoRequests.get(1).position())
+                new Photo(null, photoMetadata1.name(), photoMetadata1.mimeType(),
+                        photoMetadata1.sizeBytes(), photoRequests.get(0).position()),
+                new Photo(null, photoMetadata2.name(), photoMetadata2.mimeType(),
+                        photoMetadata2.sizeBytes(), photoRequests.get(1).position())
         );
-        return new PhotoData(photoRequests, photoModels, preparedUploadByPhotoRequest);
+        return new PhotoData(photoRequests, photoModels, preparedMetadataByPhotoRequest);
     }
 
     private CourtsData createCourtsData(PhotoData photoData) {
@@ -149,7 +147,7 @@ public class SportsCenterMapperIntegrationTest {
 
         SportsCenter sportsCenter = assertDoesNotThrow(
                 () -> sportsCenterMapper.toModel(
-                        sportsCenterData.sportsCenterRequest, photoData.preparedUploadByPhotoRequest));
+                        sportsCenterData.sportsCenterRequest, photoData.preparedMetadataByPhotoRequest));
         SportsCenter expectedSportsCenter = sportsCenterData.sportsCenterModel;
 
         assertEquals(sportsCenter, expectedSportsCenter);
