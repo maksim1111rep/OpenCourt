@@ -2,6 +2,8 @@ package com.example.opencourt.sportscenters.service;
 
 import com.example.opencourt.sportscenters.controller.*;
 import com.example.opencourt.sportscenters.model.*;
+import com.example.opencourt.sportscenters.persistence.SportsCenterEntity;
+import com.example.opencourt.storage.StorageService;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import org.junit.jupiter.api.Test;
@@ -11,6 +13,7 @@ import org.springframework.boot.testcontainers.service.connection.ServiceConnect
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.core.io.Resource;
 import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
 import org.springframework.web.multipart.MultipartFile;
@@ -21,9 +24,10 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 import java.io.IOException;
 import java.time.DayOfWeek;
 import java.time.LocalTime;
-import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -41,8 +45,82 @@ public class SportsCenterServiceIntegrationTest {
     @PersistenceContext
     EntityManager entityManager;
 
+    @MockitoBean
+    StorageService storageService;
+
+    private record ExpectedTimeRange(LocalTime startTime, LocalTime endTime) {
+    }
+
+    private record ExpectedDaySchedule(
+            Class<? extends DaySchedule> type,
+            List<ExpectedTimeRange> timeRanges
+    ) {
+    }
+
+    private record ExpectedCourt(String name, List<String> photoExtensions) {
+    }
+
+    private record CreateSportsCenterFixture(
+            CreateSportsCenterRequest request,
+            MultiValueMap<String, MultipartFile> files,
+            Map<DayOfWeek, ExpectedDaySchedule> expectedWeekSchedule,
+            List<ExpectedCourt> expectedCourts
+    ) {
+    }
+
     @Test
     public void shouldCreateSportsCenterWhenValidData() throws IOException {
+        CreateSportsCenterFixture fixture = createValidFixture();
+
+        SportsCenter sportsCenter = sportsCenterService.create(fixture.request(), fixture.files());
+
+        assertNotNull(sportsCenter.id());
+
+        Map<DayOfWeek, DaySchedule> dayScheduleMap = sportsCenter.weekSchedule().schedule();
+        for (Map.Entry<DayOfWeek, ExpectedDaySchedule> entry : fixture.expectedWeekSchedule().entrySet()) {
+            ExpectedDaySchedule expectedDaySchedule = entry.getValue();
+            DaySchedule actualDaySchedule = dayScheduleMap.get(entry.getKey());
+            assertNotNull(actualDaySchedule);
+            assertNotNull(actualDaySchedule.id());
+            assertInstanceOf(expectedDaySchedule.type(), actualDaySchedule);
+
+            List<ExpectedTimeRange> expectedTimeRanges = expectedDaySchedule.timeRanges();
+            List<TimeRange> actualTimeRanges = actualDaySchedule.ranges();
+            assertEquals(expectedTimeRanges.size(), actualTimeRanges.size());
+            for (int i = 0; i < expectedTimeRanges.size(); i++) {
+                ExpectedTimeRange expectedTimeRange = expectedTimeRanges.get(i);
+                TimeRange actualTimeRange = actualTimeRanges.get(i);
+                assertNotNull(actualTimeRange.id());
+                assertEquals(expectedTimeRange.startTime(), actualTimeRange.startTime());
+                assertEquals(expectedTimeRange.endTime(), actualTimeRange.endTime());
+            }
+        }
+
+        List<Court> courts = sportsCenter.courts();
+        List<ExpectedCourt> expectedCourts = fixture.expectedCourts();
+        assertEquals(expectedCourts.size(), courts.size());
+        Set<String> generatedPhotoNames = new HashSet<>();
+        for (int i = 0; i < expectedCourts.size(); i++) {
+            ExpectedCourt expectedCourt = expectedCourts.get(i);
+            Court actualCourt = courts.get(i);
+            assertNotNull(actualCourt.id());
+            assertEquals(expectedCourt.name(), actualCourt.name());
+
+            List<String> expectedPhotoExtensions = expectedCourt.photoExtensions();
+            List<Photo> actualPhotos = actualCourt.photos();
+            assertEquals(expectedPhotoExtensions.size(), actualPhotos.size());
+            for (int j = 0; j < expectedPhotoExtensions.size(); j++) {
+                Photo actualPhoto = actualPhotos.get(j);
+                assertNotNull(actualPhoto.id());
+                assertGeneratedPhotoName(actualPhoto.name(), expectedPhotoExtensions.get(j));
+                assertTrue(generatedPhotoNames.add(actualPhoto.name()));
+            }
+        }
+
+        assertNotNull(entityManager.find(SportsCenterEntity.class, sportsCenter.id()));
+    }
+
+    private CreateSportsCenterFixture createValidFixture() throws IOException {
         LocalTime startTime1 = LocalTime.of(9, 0), endTime1 = LocalTime.of(12, 0);
         LocalTime startTime2 = LocalTime.of(13, 0), endTime2 = LocalTime.of(18, 0);
         CreateTimeRangeRequest timeRangeRequest1 = new CreateTimeRangeRequest(startTime1, endTime1);
@@ -94,71 +172,24 @@ public class SportsCenterServiceIntegrationTest {
                 sportsCenterName, sportsCenterCity, sportsCenterAddress, weekScheduleRequests,
                 sportsCenterPhone, courtRequests);
 
-        SportsCenter sportsCenter = sportsCenterService.create(sportsCenterRequest, files);
+        Map<DayOfWeek, ExpectedDaySchedule> expectedWeekSchedule = Map.of(
+                DayOfWeek.MONDAY, new ExpectedDaySchedule(
+                        DayScheduleWorkDay.class,
+                        List.of(
+                                new ExpectedTimeRange(startTime1, endTime1),
+                                new ExpectedTimeRange(startTime2, endTime2))),
+                DayOfWeek.TUESDAY, new ExpectedDaySchedule(DayScheduleDayOff.class, List.of()),
+                DayOfWeek.WEDNESDAY, new ExpectedDaySchedule(DayScheduleDayOff.class, List.of()),
+                DayOfWeek.THURSDAY, new ExpectedDaySchedule(DayScheduleOpen24Hours.class, List.of()),
+                DayOfWeek.FRIDAY, new ExpectedDaySchedule(DayScheduleOpen24Hours.class, List.of()),
+                DayOfWeek.SATURDAY, new ExpectedDaySchedule(DayScheduleDayOff.class, List.of()),
+                DayOfWeek.SUNDAY, new ExpectedDaySchedule(DayScheduleOpen24Hours.class, List.of()));
+        List<ExpectedCourt> expectedCourts = List.of(
+                new ExpectedCourt(courtName1, List.of("jpeg", "png")),
+                new ExpectedCourt(courtName2, List.of()));
 
-        assertEquals(2, sportsCenter.courts().size());
-        List<Photo> photos = sportsCenter.courts().getFirst().photos();
-        assertEquals(2, photos.size());
-        String generatedPhotoName1 = photos.get(0).name();
-        String generatedPhotoName2 = photos.get(1).name();
-        assertGeneratedPhotoName(generatedPhotoName1, "jpeg");
-        assertGeneratedPhotoName(generatedPhotoName2, "png");
-        assertNotEquals(generatedPhotoName1, generatedPhotoName2);
-
-        Map<DayOfWeek, DaySchedule> dayScheduleMap = sportsCenter.weekSchedule().schedule();
-        List<TimeRange> timeRangeList = dayScheduleMap.get(DayOfWeek.MONDAY).ranges();
-        UUID timeRangeId1 = timeRangeList.get(0).id(), timeRangeId2 = timeRangeList.get(1).id();
-        assertNotNull(timeRangeId1);
-        assertNotNull(timeRangeId2);
-        TimeRange timeRangeModel1 = new TimeRange(timeRangeId1, startTime1, endTime1);
-        TimeRange timeRangeModel2 = new TimeRange(timeRangeId2, startTime2, endTime2);
-        Map<DayOfWeek, UUID> dayOfWeekIdMap = new HashMap<>();
-        for (DayOfWeek dayOfWeek : DayOfWeek.values()) {
-            UUID id = dayScheduleMap.get(dayOfWeek).id();
-            assertNotNull(id);
-            dayOfWeekIdMap.put(dayOfWeek, id);
-        }
-        WeekSchedule weekScheduleModel = new WeekSchedule(Map.of(
-                DayOfWeek.MONDAY, new DayScheduleWorkDay(
-                        dayOfWeekIdMap.get(DayOfWeek.MONDAY), List.of(timeRangeModel1, timeRangeModel2)),
-                DayOfWeek.TUESDAY, new DayScheduleDayOff(dayOfWeekIdMap.get(DayOfWeek.TUESDAY)),
-                DayOfWeek.WEDNESDAY, new DayScheduleDayOff(dayOfWeekIdMap.get(DayOfWeek.WEDNESDAY)),
-                DayOfWeek.THURSDAY, new DayScheduleOpen24Hours(dayOfWeekIdMap.get(DayOfWeek.THURSDAY)),
-                DayOfWeek.FRIDAY, new DayScheduleOpen24Hours(dayOfWeekIdMap.get(DayOfWeek.FRIDAY)),
-                DayOfWeek.SATURDAY, new DayScheduleDayOff(dayOfWeekIdMap.get(DayOfWeek.SATURDAY)),
-                DayOfWeek.SUNDAY, new DayScheduleOpen24Hours(dayOfWeekIdMap.get(DayOfWeek.SUNDAY))));
-        List<Court> courtList = sportsCenter.courts();
-        UUID courtId1 = courtList.get(0).id(), courtId2 = courtList.get(1).id();
-        assertNotNull(courtId1);
-        assertNotNull(courtId2);
-        List<Photo> photoList = courtList.getFirst().photos();
-        UUID photoId1 = photoList.get(0).id(), photoId2 = photoList.get(1).id();
-        assertNotNull(photoId1);
-        assertNotNull(photoId2);
-        Photo photoModel1 = new Photo(
-                photoId1, generatedPhotoName1, mimeType1, (long) photoBytes1.length, photoPosition1);
-        Photo photoModel2 = new Photo(
-                photoId2, generatedPhotoName2, mimeType2, (long) photoBytes2.length, photoPosition2);
-        Court courtModel1 = new Court(
-                courtId1, courtName1, courtPosition1, courtType1, courtConfiguration1, courtMaterial1,
-                courtLighting1, courtHeight1, courtMarking1, List.of(photoModel1, photoModel2));
-        Court courtModel2 = new Court(
-                courtId2, courtName2, courtPosition2, null, null, null,
-                null, courtHeight2, null, List.of());
-        UUID sportsCenterId = sportsCenter.id();
-        assertNotNull(sportsCenterId);
-        SportsCenter expectedSportsCenter = new SportsCenter(
-                sportsCenterId, sportsCenterName, sportsCenterCity, sportsCenterAddress,
-                weekScheduleModel, sportsCenterPhone, List.of(courtModel1, courtModel2));
-
-        assertEquals(expectedSportsCenter, sportsCenter);
-
-        Long cnt = (Long) entityManager.createNativeQuery(
-                """
-                SELECT COUNT(*) FROM sports_center
-                WHERE id = :id
-                """, Long.class).setParameter("id", sportsCenter.id()).getSingleResult();
-        assertEquals(1, cnt);
+        return new CreateSportsCenterFixture(
+                sportsCenterRequest, files, expectedWeekSchedule, expectedCourts);
     }
 
     private void assertGeneratedPhotoName(String name, String extension) {

@@ -7,8 +7,10 @@ import com.example.opencourt.sportscenters.mapper.SportsCenterMapper;
 import com.example.opencourt.sportscenters.model.SportsCenter;
 import com.example.opencourt.sportscenters.persistence.SportsCenterEntity;
 import com.example.opencourt.sportscenters.repository.SportsCenterRepository;
+import com.example.opencourt.sportscenters.upload.PhotoUpload;
 import com.example.opencourt.sportscenters.upload.PreparedPhotoMetadata;
 import com.example.opencourt.sportscenters.validation.CreateSportsCenterUploadValidator;
+import com.example.opencourt.sportscenters.validation.ImageValidator;
 import com.example.opencourt.sportscenters.validation.UniqueDayOfWeekValidator;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -16,9 +18,7 @@ import org.springframework.util.MultiValueMap;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
-import java.util.HashMap;
-import java.util.Map;
-import java.util.UUID;
+import java.util.*;
 
 @Service
 public class SportsCenterService {
@@ -32,15 +32,18 @@ public class SportsCenterService {
     private final SportsCenterMapper sportsCenterMapper;
     private final CreateSportsCenterUploadValidator uploadValidator;
     private final UniqueDayOfWeekValidator uniqueDayOfWeekValidator;
+    private final ImageService imageService;
     private final SportsCenterRepository sportsCenterRepository;
 
     @Autowired
     public SportsCenterService(
             SportsCenterMapper sportsCenterMapper, CreateSportsCenterUploadValidator uploadValidator,
-            UniqueDayOfWeekValidator uniqueDayOfWeekValidator, SportsCenterRepository sportsCenterRepository) {
+            UniqueDayOfWeekValidator uniqueDayOfWeekValidator, ImageService imageService,
+            SportsCenterRepository sportsCenterRepository) {
         this.sportsCenterMapper = sportsCenterMapper;
         this.uploadValidator = uploadValidator;
         this.uniqueDayOfWeekValidator = uniqueDayOfWeekValidator;
+        this.imageService = imageService;
         this.sportsCenterRepository = sportsCenterRepository;
     }
 
@@ -62,10 +65,25 @@ public class SportsCenterService {
         }
         SportsCenter sportsCenter = sportsCenterMapper.toModel(request, preparedMetadataByPhotoRequest);
 
-        SportsCenterEntity sportsCenterEntity = sportsCenterMapper.toEntity(sportsCenter);
-        sportsCenterRepository.save(sportsCenterEntity);
+        List<String> attemptedImageKeys = new ArrayList<>();
+        try {
+            for (Map.Entry<CreatePhotoRequest, PreparedPhotoMetadata> entry : preparedMetadataByPhotoRequest.entrySet()) {
+                CreatePhotoRequest photoRequest = entry.getKey();
+                PreparedPhotoMetadata photoMetadata = entry.getValue();
+                MultipartFile file = files.get(photoRequest.tempId());
+                PhotoUpload photoUpload = preparePhotoUpload(file, photoMetadata);
+                attemptedImageKeys.add(photoUpload.name());
+                imageService.upload(photoUpload);
+            }
 
-        return sportsCenterMapper.toModel(sportsCenterEntity);
+            SportsCenterEntity sportsCenterEntity = sportsCenterMapper.toEntity(sportsCenter);
+            sportsCenterRepository.save(sportsCenterEntity);
+
+            return sportsCenterMapper.toModel(sportsCenterEntity);
+        } catch (Exception originalException) {
+            compensateImageUploads(attemptedImageKeys, originalException);
+            throw originalException;
+        }
     }
 
     private PreparedPhotoMetadata preparePhotoMetadata(MultipartFile file) throws IOException {
@@ -76,5 +94,19 @@ public class SportsCenterService {
         String name = String.format("%s.%s", UUID.randomUUID().toString(), EXTENSION_BY_IMAGE_TYPE.get(mimeType));
         Long sizeBytes = file.getSize();
         return new PreparedPhotoMetadata(name, mimeType, sizeBytes);
+    }
+
+    private PhotoUpload preparePhotoUpload(MultipartFile file, PreparedPhotoMetadata preparedPhotoMetadata) throws IOException {
+        return new PhotoUpload(preparedPhotoMetadata.name(), preparedPhotoMetadata.mimeType(), file.getBytes());
+    }
+
+    private void compensateImageUploads(List<String> attemptedImageKeys, Exception originalException) {
+        for (String imageKey : attemptedImageKeys) {
+            try {
+                imageService.delete(imageKey);
+            } catch (RuntimeException e) {
+                originalException.addSuppressed(e);
+            }
+        }
     }
 }
