@@ -1,3 +1,6 @@
+app:
+  images:
+    max-file-size: 5MB
 spring:
   application:
     name: OpenCourt
@@ -11,7 +14,7 @@ spring:
     enabled: true
   servlet:
     multipart:
-      max-file-size: 5MB
+      max-file-size: "${app.images.max-file-size}"
       max-request-size: 50MB
 storage:
   s3:
