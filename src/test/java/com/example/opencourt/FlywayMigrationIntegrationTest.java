@@ -90,25 +90,35 @@ public class FlywayMigrationIntegrationTest {
         return id;
     }
 
+    private void createPendingImageUpload(String imageKey) {
+        jdbcTemplate.update(
+                """
+                        INSERT INTO pending_image_upload (loading_image_key)
+                        VALUES (?)
+                        """,
+                imageKey
+        );
+    }
+
     private void deleteSportsCenter(UUID id) {
         jdbcTemplate.update("""
-                        DELETE FROM sports_center
-                        WHERE id = ?
-                        """, id);
+                DELETE FROM sports_center
+                WHERE id = ?
+                """, id);
     }
 
     private void deleteDaySchedule(UUID id) {
         jdbcTemplate.update("""
-                        DELETE FROM day_schedule
-                        WHERE id = ?
-                        """, id);
+                DELETE FROM day_schedule
+                WHERE id = ?
+                """, id);
     }
 
     private void deleteCourt(UUID id) {
         jdbcTemplate.update("""
-                        DELETE FROM courts
-                        WHERE id = ?
-                        """, id);
+                DELETE FROM courts
+                WHERE id = ?
+                """, id);
     }
 
     @Test
@@ -127,7 +137,7 @@ public class FlywayMigrationIntegrationTest {
                 String.class
         );
         assertNotNull(lastSuccessMigration);
-        assertEquals("1", lastSuccessMigration);
+        assertEquals("2", lastSuccessMigration);
     }
 
     @Test
@@ -242,10 +252,10 @@ public class FlywayMigrationIntegrationTest {
 
         Integer countRanges = jdbcTemplate.queryForObject(
                 """
-                SELECT COUNT(*)
-                FROM time_ranges
-                WHERE id = ?
-                """, Integer.class, timeRangeId);
+                        SELECT COUNT(*)
+                        FROM time_ranges
+                        WHERE id = ?
+                        """, Integer.class, timeRangeId);
         assertEquals(0, countRanges);
     }
 
@@ -259,10 +269,10 @@ public class FlywayMigrationIntegrationTest {
 
         Integer countRanges = jdbcTemplate.queryForObject(
                 """
-                SELECT COUNT(*)
-                FROM time_ranges
-                WHERE id = ?
-                """, Integer.class, timeRangeId);
+                        SELECT COUNT(*)
+                        FROM time_ranges
+                        WHERE id = ?
+                        """, Integer.class, timeRangeId);
         assertEquals(0, countRanges);
     }
 
@@ -317,5 +327,13 @@ public class FlywayMigrationIntegrationTest {
 
         assertThrows(DataIntegrityViolationException.class, () -> createTimeRange(
                 workDayId, LocalTime.NOON, LocalTime.NOON));
+    }
+
+    @Test
+    public void shouldRejectDuplicatePendingImageUpload() {
+        String imageKey = UUID.randomUUID().toString() + ".jpeg";
+        createPendingImageUpload(imageKey);
+
+        assertThrows(DataIntegrityViolationException.class, () -> createPendingImageUpload(imageKey));
     }
 }
