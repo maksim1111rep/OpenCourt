@@ -5,13 +5,17 @@ import com.example.opencourt.sportscenters.controller.CreatePhotoRequest;
 import com.example.opencourt.sportscenters.controller.CreateSportsCenterRequest;
 import com.example.opencourt.sportscenters.mapper.SportsCenterMapper;
 import com.example.opencourt.sportscenters.model.SportsCenter;
+import com.example.opencourt.sportscenters.persistence.PendingImageUploadEntity;
 import com.example.opencourt.sportscenters.persistence.SportsCenterEntity;
+import com.example.opencourt.sportscenters.repository.PendingImageUploadRepository;
 import com.example.opencourt.sportscenters.repository.SportsCenterRepository;
 import com.example.opencourt.sportscenters.upload.PhotoUpload;
 import com.example.opencourt.sportscenters.upload.PreparedPhotoMetadata;
 import com.example.opencourt.sportscenters.validation.CreateSportsCenterUploadValidator;
 import com.example.opencourt.sportscenters.validation.ImageValidator;
 import com.example.opencourt.sportscenters.validation.UniqueDayOfWeekValidator;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.util.MultiValueMap;
@@ -22,6 +26,8 @@ import java.util.*;
 
 @Service
 public class SportsCenterService {
+
+    private static final Logger logger = LoggerFactory.getLogger(SportsCenterService.class);
 
     private static final Map<String, String> EXTENSION_BY_IMAGE_TYPE = Map.of(
             "image/png", "png",
@@ -34,17 +40,19 @@ public class SportsCenterService {
     private final UniqueDayOfWeekValidator uniqueDayOfWeekValidator;
     private final ImageService imageService;
     private final SportsCenterRepository sportsCenterRepository;
+    private final PendingImageUploadRepository pendingImageUploadRepository;
 
     @Autowired
     public SportsCenterService(
             SportsCenterMapper sportsCenterMapper, CreateSportsCenterUploadValidator uploadValidator,
             UniqueDayOfWeekValidator uniqueDayOfWeekValidator, ImageService imageService,
-            SportsCenterRepository sportsCenterRepository) {
+            SportsCenterRepository sportsCenterRepository, PendingImageUploadRepository pendingImageUploadRepository) {
         this.sportsCenterMapper = sportsCenterMapper;
         this.uploadValidator = uploadValidator;
         this.uniqueDayOfWeekValidator = uniqueDayOfWeekValidator;
         this.imageService = imageService;
         this.sportsCenterRepository = sportsCenterRepository;
+        this.pendingImageUploadRepository = pendingImageUploadRepository;
     }
 
     public SportsCenter create(CreateSportsCenterRequest request, MultiValueMap<String, MultipartFile> filesString) throws IOException {
@@ -64,6 +72,7 @@ public class SportsCenterService {
             }
         }
         SportsCenter sportsCenter = sportsCenterMapper.toModel(request, preparedMetadataByPhotoRequest);
+        SportsCenter returnedSportsCenter = null;
 
         List<String> attemptedImageKeys = new ArrayList<>();
         try {
@@ -73,17 +82,26 @@ public class SportsCenterService {
                 MultipartFile file = files.get(photoRequest.tempId());
                 PhotoUpload photoUpload = preparePhotoUpload(file, photoMetadata);
                 attemptedImageKeys.add(photoUpload.name());
+                pendingImageUploadRepository.save(new PendingImageUploadEntity(photoUpload.name()));
                 imageService.upload(photoUpload);
             }
 
             SportsCenterEntity sportsCenterEntity = sportsCenterMapper.toEntity(sportsCenter);
             sportsCenterRepository.save(sportsCenterEntity);
 
-            return sportsCenterMapper.toModel(sportsCenterEntity);
+            returnedSportsCenter = sportsCenterMapper.toModel(sportsCenterEntity);
         } catch (Exception originalException) {
             compensateImageUploads(attemptedImageKeys, originalException);
             throw originalException;
         }
+        for (String imageKey : attemptedImageKeys) {
+            try {
+                pendingImageUploadRepository.deleteByLoadingImageKey(imageKey);
+            } catch (Exception e) {
+                logger.warn("Could not delete pending image key {}", imageKey, e);
+            }
+        }
+        return returnedSportsCenter;
     }
 
     private PreparedPhotoMetadata preparePhotoMetadata(MultipartFile file) throws IOException {
@@ -104,6 +122,7 @@ public class SportsCenterService {
         for (String imageKey : attemptedImageKeys) {
             try {
                 imageService.delete(imageKey);
+                pendingImageUploadRepository.deleteByLoadingImageKey(imageKey);
             } catch (RuntimeException e) {
                 originalException.addSuppressed(e);
             }
