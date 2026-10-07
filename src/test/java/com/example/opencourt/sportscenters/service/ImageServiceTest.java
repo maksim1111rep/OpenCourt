@@ -10,6 +10,9 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.time.Instant;
+import java.util.Optional;
+
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.*;
@@ -107,5 +110,44 @@ public class ImageServiceTest {
         verify(imageValidator).validate(same(file));
         verify(storageService).upload(same(file), same(name), same(mimeType));
         verifyNoMoreInteractions(imageValidator, storageService);
+    }
+
+    @Test
+    public void shouldReturnLastModificationTimeWhenStorageReturnsTime() {
+        String imageKey = "key";
+        Instant lastModificationTime = Instant.ofEpochMilli(1000);
+
+        when(storageService.getLastModificationTime(imageKey)).thenReturn(Optional.of(lastModificationTime));
+
+        Optional<Instant> returnedLastModificationTime =
+                assertDoesNotThrow(() -> imageService.getLastModificationTime(imageKey));
+
+        verify(storageService).getLastModificationTime(imageKey);
+
+        assertTrue(returnedLastModificationTime.isPresent());
+        assertEquals(lastModificationTime, returnedLastModificationTime.get());
+    }
+
+    @Test
+    public void shouldReturnEmptyOptionalWhenStorageReturnsEmpty() {
+        String imageKey = "key";
+
+        when(storageService.getLastModificationTime(imageKey)).thenReturn(Optional.empty());
+
+        Optional<Instant> returnedLastModificationTime = assertDoesNotThrow(
+                () -> imageService.getLastModificationTime(imageKey));
+
+        verify(storageService).getLastModificationTime(imageKey);
+
+        assertTrue(returnedLastModificationTime.isEmpty());
+    }
+
+    @Test
+    public void shouldThrowIllegalArgumentExceptionWhenNullKey() {
+        String imageKey = null;
+
+        IllegalArgumentException exception = assertThrows(
+                IllegalArgumentException.class, () -> imageService.getLastModificationTime(imageKey));
+        assertEquals("Image object key must not be null", exception.getMessage());
     }
 }

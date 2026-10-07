@@ -5,6 +5,9 @@ import com.example.opencourt.sportscenters.validation.ImageValidator;
 import com.example.opencourt.storage.StorageService;
 import org.springframework.stereotype.Service;
 
+import java.time.Instant;
+import java.util.Optional;
+
 @Service
 public class ImageService {
     private final StorageService storageService;
@@ -29,5 +32,12 @@ public class ImageService {
             throw new IllegalArgumentException("Image object key must not be null");
         }
         storageService.delete(imageKey);
+    }
+
+    public Optional<Instant> getLastModificationTime(String imageKey) {
+        if (imageKey == null) {
+            throw new IllegalArgumentException("Image object key must not be null");
+        }
+        return storageService.getLastModificationTime(imageKey);
     }
 }
