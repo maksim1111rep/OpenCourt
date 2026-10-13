@@ -1,6 +1,8 @@
 app:
   images:
     max-file-size: 5MB
+  scheduling:
+    enabled: true
 spring:
   application:
     name: OpenCourt
@@ -30,3 +32,11 @@ spring:
     url: jdbc:postgresql://${POSTGRES_HOST:localhost}:${POSTGRES_PORT_HOST:5432}/${POSTGRES_DB:opencourtdb}
     username: ${POSTGRES_USER:opencourtuser}
     password: ${POSTGRES_PASSWORD:password}
+---
+spring:
+  config:
+    activate:
+      on-profile: test
+app:
+  scheduling:
+    enabled: false
