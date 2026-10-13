@@ -31,4 +31,8 @@ public class PendingImageUploadEntity {
     public Instant getCreatedAt() {
         return createdAt;
     }
+
+    public Integer getId() {
+        return id;
+    }
 }
