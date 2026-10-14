@@ -6,7 +6,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 
-public interface PendingImageUploadRepository extends CrudRepository<PendingImageUploadEntity, Integer> {
+public interface PendingImageUploadRepository extends CrudRepository<PendingImageUploadEntity, Long> {
 
     @Transactional
     void deleteByLoadingImageKey(String loadingImageKey);

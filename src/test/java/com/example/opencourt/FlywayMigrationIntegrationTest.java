@@ -1,7 +1,9 @@
 package com.example.opencourt;
 
 import com.example.opencourt.sportscenters.persistence.PendingImageDeletionEntity;
+import com.example.opencourt.sportscenters.persistence.PendingImageUploadEntity;
 import com.example.opencourt.sportscenters.repository.PendingImageDeletionRepository;
+import com.example.opencourt.sportscenters.repository.PendingImageUploadRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -32,6 +34,9 @@ public class FlywayMigrationIntegrationTest {
 
     @Autowired
     PendingImageDeletionRepository pendingImageDeletionRepository;
+
+    @Autowired
+    PendingImageUploadRepository pendingImageUploadRepository;
 
     private UUID createSportsCenter(String name, String city, String address, String phone) {
         UUID id = UUID.randomUUID();
@@ -144,7 +149,7 @@ public class FlywayMigrationIntegrationTest {
                 String.class
         );
         assertNotNull(lastSuccessMigration);
-        assertEquals("3", lastSuccessMigration);
+        assertEquals("4", lastSuccessMigration);
     }
 
     @Test
@@ -365,5 +370,17 @@ public class FlywayMigrationIntegrationTest {
                 .findById(pendingImageDeletionEntity.getId()).orElseThrow();
         assertEquals(expectedImageKey, remainingDeletion.getImageKey());
         assertNotNull(remainingDeletion.getCreatedAt());
+    }
+
+    @Test
+    public void shouldGenerateLongPendingImageUploadIdWhenIntegerRangeExceeded() {
+        Long expectedPendingUploadId = 2_147_483_648L;
+        String imageKey = UUID.randomUUID() + ".jpg";
+        jdbcTemplate.execute("ALTER TABLE pending_image_upload ALTER COLUMN id RESTART WITH 2147483648");
+
+        PendingImageUploadEntity pendingImageUploadEntity =
+                pendingImageUploadRepository.save(new PendingImageUploadEntity(imageKey));
+
+        assertEquals(expectedPendingUploadId, pendingImageUploadEntity.getId());
     }
 }

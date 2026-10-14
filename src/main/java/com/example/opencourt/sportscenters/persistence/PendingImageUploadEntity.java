@@ -10,7 +10,7 @@ public class PendingImageUploadEntity {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
-    private Integer id;
+    private Long id;
 
     @Column(name = "loading_image_key", nullable = false, length = 256, unique = true)
     private String loadingImageKey;
@@ -32,7 +32,7 @@ public class PendingImageUploadEntity {
         return createdAt;
     }
 
-    public Integer getId() {
+    public Long getId() {
         return id;
     }
 }
