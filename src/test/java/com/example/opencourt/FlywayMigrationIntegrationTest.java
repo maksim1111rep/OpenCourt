@@ -1,5 +1,7 @@
 package com.example.opencourt;
 
+import com.example.opencourt.sportscenters.persistence.PendingImageDeletionEntity;
+import com.example.opencourt.sportscenters.repository.PendingImageDeletionRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -27,6 +29,9 @@ public class FlywayMigrationIntegrationTest {
 
     @Autowired
     JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    PendingImageDeletionRepository pendingImageDeletionRepository;
 
     private UUID createSportsCenter(String name, String city, String address, String phone) {
         UUID id = UUID.randomUUID();
@@ -139,7 +144,7 @@ public class FlywayMigrationIntegrationTest {
                 String.class
         );
         assertNotNull(lastSuccessMigration);
-        assertEquals("2", lastSuccessMigration);
+        assertEquals("3", lastSuccessMigration);
     }
 
     @Test
@@ -337,5 +342,28 @@ public class FlywayMigrationIntegrationTest {
         createPendingImageUpload(imageKey);
 
         assertThrows(DataIntegrityViolationException.class, () -> createPendingImageUpload(imageKey));
+    }
+
+    @Test
+    public void shouldKeepPendingImageDeletionWhenSportsCenterDeleted() {
+        UUID sportsCenterId = createSportsCenter(
+                "Center 1", "Moscow", "Lenina 1", "+79001234589");
+        UUID courtId = createCourt(sportsCenterId, "Court 1", 1, "INDOOR",
+                "TWO_HOOPS", "WOOD", true, 305, "PARTIAL");
+        String expectedImageKey = UUID.randomUUID() + ".jpg";
+        UUID photoId = createPhoto(courtId, expectedImageKey, "image/jpeg", 1_024, 1);
+        PendingImageDeletionEntity pendingImageDeletionEntity =
+                pendingImageDeletionRepository.save(new PendingImageDeletionEntity(expectedImageKey));
+
+        deleteSportsCenter(sportsCenterId);
+
+        Integer expectedPhotoCount = 0;
+        Integer photoCount = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM photos WHERE id = ?", Integer.class, photoId);
+        assertEquals(expectedPhotoCount, photoCount);
+        PendingImageDeletionEntity remainingDeletion = pendingImageDeletionRepository
+                .findById(pendingImageDeletionEntity.getId()).orElseThrow();
+        assertEquals(expectedImageKey, remainingDeletion.getImageKey());
+        assertNotNull(remainingDeletion.getCreatedAt());
     }
 }
