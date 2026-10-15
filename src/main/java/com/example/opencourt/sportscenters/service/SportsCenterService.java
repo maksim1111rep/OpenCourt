@@ -7,6 +7,7 @@ import com.example.opencourt.sportscenters.mapper.SportsCenterMapper;
 import com.example.opencourt.sportscenters.model.SportsCenter;
 import com.example.opencourt.sportscenters.persistence.PendingImageUploadEntity;
 import com.example.opencourt.sportscenters.persistence.SportsCenterEntity;
+import com.example.opencourt.sportscenters.repository.PendingImageDeletionRepository;
 import com.example.opencourt.sportscenters.repository.PendingImageUploadRepository;
 import com.example.opencourt.sportscenters.repository.SportsCenterRepository;
 import com.example.opencourt.sportscenters.upload.PhotoUpload;
@@ -40,18 +41,24 @@ public class SportsCenterService {
     private final UniqueDayOfWeekValidator uniqueDayOfWeekValidator;
     private final ImageService imageService;
     private final SportsCenterRepository sportsCenterRepository;
+    private final SportsCenterDeletionTransaction sportsCenterDeletionTransaction;
+    private final PendingImageDeletionRepository pendingImageDeletionRepository;
     private final PendingImageUploadRepository pendingImageUploadRepository;
 
     @Autowired
     public SportsCenterService(
             SportsCenterMapper sportsCenterMapper, CreateSportsCenterUploadValidator uploadValidator,
             UniqueDayOfWeekValidator uniqueDayOfWeekValidator, ImageService imageService,
-            SportsCenterRepository sportsCenterRepository, PendingImageUploadRepository pendingImageUploadRepository) {
+            SportsCenterRepository sportsCenterRepository, SportsCenterDeletionTransaction sportsCenterDeletionTransaction,
+            PendingImageDeletionRepository pendingImageDeletionRepository,
+            PendingImageUploadRepository pendingImageUploadRepository) {
         this.sportsCenterMapper = sportsCenterMapper;
         this.uploadValidator = uploadValidator;
         this.uniqueDayOfWeekValidator = uniqueDayOfWeekValidator;
         this.imageService = imageService;
         this.sportsCenterRepository = sportsCenterRepository;
+        this.sportsCenterDeletionTransaction = sportsCenterDeletionTransaction;
+        this.pendingImageDeletionRepository = pendingImageDeletionRepository;
         this.pendingImageUploadRepository = pendingImageUploadRepository;
     }
 
@@ -102,6 +109,18 @@ public class SportsCenterService {
             }
         }
         return returnedSportsCenter;
+    }
+
+    public void delete(UUID sportsCenterId) {
+        List<String> imageKeys = sportsCenterDeletionTransaction.delete(sportsCenterId);
+        for (String imageKey : imageKeys) {
+            try {
+                imageService.delete(imageKey);
+                pendingImageDeletionRepository.deleteByImageKey(imageKey);
+            } catch (Exception e) {
+                logger.warn("Could not complete image deletion for key {}", imageKey, e);
+            }
+        }
     }
 
     private PreparedPhotoMetadata preparePhotoMetadata(MultipartFile file) throws IOException {

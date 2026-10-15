@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
+import java.util.UUID;
 
 @RestController
 @RequestMapping(value = "/sports-centers", produces = "application/json")
@@ -28,5 +29,11 @@ public class SportsCenterController {
             @RequestParam MultiValueMap<String, MultipartFile> files
     ) throws IOException {
         return new ResponseEntity<>(sportsCenterService.create(request, files), HttpStatus.CREATED);
+    }
+
+    @DeleteMapping("/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void deleteSportsCenter(@PathVariable UUID id) {
+        sportsCenterService.delete(id);
     }
 }
