@@ -2,7 +2,10 @@ package com.example.opencourt.sportscenters.service;
 
 import com.example.opencourt.sportscenters.controller.*;
 import com.example.opencourt.sportscenters.model.*;
+import com.example.opencourt.sportscenters.persistence.CourtEntity;
+import com.example.opencourt.sportscenters.persistence.PhotoEntity;
 import com.example.opencourt.sportscenters.persistence.SportsCenterEntity;
+import com.example.opencourt.sportscenters.repository.SportsCenterRepository;
 import com.example.opencourt.storage.StorageService;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
@@ -12,6 +15,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.core.io.Resource;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -32,6 +36,8 @@ import java.util.Set;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.verify;
 
 @SpringBootTest
 @Testcontainers
@@ -39,6 +45,12 @@ import static org.junit.jupiter.api.Assertions.*;
 public class SportsCenterServiceIntegrationTest {
     @Autowired
     private SportsCenterService sportsCenterService;
+
+    @Autowired
+    private SportsCenterRepository sportsCenterRepository;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
 
     @Container
     @ServiceConnection
@@ -120,6 +132,73 @@ public class SportsCenterServiceIntegrationTest {
         }
 
         assertNotNull(entityManager.find(SportsCenterEntity.class, sportsCenter.id()));
+    }
+
+    @Test
+    public void shouldDeleteSportsCenterImagesAndTasksWhenStorageDeletionSucceeds() {
+        String imageKey1 = "photo1.jpg", imageKey2 = "photo2.png";
+        SportsCenterEntity sportsCenterEntity = createSportsCenterWithPhotos(imageKey1, imageKey2);
+        UUID sportsCenterId = sportsCenterEntity.getId();
+        Integer expectedSportsCenterCount = 0;
+        List<String> expectedPendingImageKeys = List.of();
+
+        assertDoesNotThrow(() -> sportsCenterService.delete(sportsCenterId));
+
+        Integer sportsCenterCount = jdbcTemplate.queryForObject("""
+                SELECT COUNT(*)
+                FROM sports_center
+                WHERE id = ?
+                """, Integer.class, sportsCenterId);
+        List<String> pendingImageKeys = jdbcTemplate.queryForList("""
+                SELECT image_key
+                FROM pending_image_deletion
+                WHERE image_key IN (?, ?)
+                """, String.class, imageKey1, imageKey2);
+        assertEquals(expectedSportsCenterCount, sportsCenterCount);
+        assertEquals(expectedPendingImageKeys, pendingImageKeys);
+        verify(storageService).delete(imageKey1);
+        verify(storageService).delete(imageKey2);
+    }
+
+    @Test
+    public void shouldKeepFailedImageDeletionTaskWhenStorageDeletionFails() {
+        String failedImageKey = "failed-photo.jpg", deletedImageKey = "photo.png";
+        SportsCenterEntity sportsCenterEntity = createSportsCenterWithPhotos(failedImageKey, deletedImageKey);
+        UUID sportsCenterId = sportsCenterEntity.getId();
+        Integer expectedSportsCenterCount = 0;
+        List<String> expectedPendingImageKeys = List.of(failedImageKey);
+        RuntimeException deletionException = new RuntimeException("Image deletion failed");
+        doThrow(deletionException).when(storageService).delete(failedImageKey);
+
+        assertDoesNotThrow(() -> sportsCenterService.delete(sportsCenterId));
+
+        Integer sportsCenterCount = jdbcTemplate.queryForObject("""
+                SELECT COUNT(*)
+                FROM sports_center
+                WHERE id = ?
+                """, Integer.class, sportsCenterId);
+        List<String> pendingImageKeys = jdbcTemplate.queryForList("""
+                SELECT image_key
+                FROM pending_image_deletion
+                WHERE image_key IN (?, ?)
+                """, String.class, failedImageKey, deletedImageKey);
+        assertEquals(expectedSportsCenterCount, sportsCenterCount);
+        assertEquals(expectedPendingImageKeys, pendingImageKeys);
+        verify(storageService).delete(failedImageKey);
+        verify(storageService).delete(deletedImageKey);
+    }
+
+    private SportsCenterEntity createSportsCenterWithPhotos(String imageKey1, String imageKey2) {
+        SportsCenterEntity sportsCenterEntity = new SportsCenterEntity("Center", "Moscow", "Lenina 1", "+79001234567");
+        CourtEntity courtEntity = new CourtEntity(sportsCenterEntity, "Court", (short) 1,
+                CourtType.INDOOR, CourtConfiguration.TWO_HOOPS, CourtMaterial.WOOD, true,
+                (short) 305, CourtMarking.BASKETBALL_ONLY);
+        PhotoEntity photoEntity1 = new PhotoEntity(courtEntity, imageKey1, "image/jpeg", 1_024L, (short) 1);
+        PhotoEntity photoEntity2 = new PhotoEntity(courtEntity, imageKey2, "image/png", 2_048L, (short) 2);
+        courtEntity.addPhoto(photoEntity1);
+        courtEntity.addPhoto(photoEntity2);
+        sportsCenterEntity.addCourt(courtEntity);
+        return sportsCenterRepository.save(sportsCenterEntity);
     }
 
     private CreateSportsCenterFixture createValidFixture() throws IOException {
