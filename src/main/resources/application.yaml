@@ -2,6 +2,7 @@ app:
   images:
     max-file-size: 5MB
     pending-upload-max-age: 10m
+    pending-deletion-max-age: 10m
     pending-upload-cleanup:
       initial-delay: 1m
       fixed-delay: 10m
