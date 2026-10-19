@@ -19,6 +19,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.MultiValueMap;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -109,6 +110,15 @@ public class SportsCenterService {
             }
         }
         return returnedSportsCenter;
+    }
+
+    @Transactional(readOnly = true)
+    public Optional<SportsCenter> get(UUID sportsCenterId) {
+        Optional<SportsCenterEntity> optionalSportsCenterEntity = sportsCenterRepository.findById(sportsCenterId);
+        if (optionalSportsCenterEntity.isEmpty()) {
+            return Optional.empty();
+        }
+        return Optional.of(sportsCenterMapper.toModel(optionalSportsCenterEntity.get()));
     }
 
     public void delete(UUID sportsCenterId) {

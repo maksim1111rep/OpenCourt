@@ -30,6 +30,7 @@ import java.io.IOException;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
@@ -72,6 +73,34 @@ public class SportsCenterServiceTest {
             MultiValueMap<String, MultipartFile> files,
             List<CreatePhotoRequest> photoRequests
     ) {
+    }
+
+    @Test
+    public void shouldReturnSportsCenterWhenIdExists() {
+        UUID sportsCenterId = UUID.randomUUID();
+        SportsCenterEntity sportsCenterEntity = new SportsCenterEntity();
+        SportsCenter expectedSportsCenter = mock(SportsCenter.class);
+        when(sportsCenterRepository.findById(sportsCenterId)).thenReturn(Optional.of(sportsCenterEntity));
+        when(sportsCenterMapper.toModel(same(sportsCenterEntity))).thenReturn(expectedSportsCenter);
+
+        Optional<SportsCenter> result = sportsCenterService.get(sportsCenterId);
+
+        assertTrue(result.isPresent());
+        assertSame(expectedSportsCenter, result.get());
+        verify(sportsCenterRepository).findById(sportsCenterId);
+        verify(sportsCenterMapper).toModel(same(sportsCenterEntity));
+    }
+
+    @Test
+    public void shouldReturnEmptyWhenSportsCenterIdDoesNotExist() {
+        UUID sportsCenterId = UUID.randomUUID();
+        when(sportsCenterRepository.findById(sportsCenterId)).thenReturn(Optional.empty());
+
+        Optional<SportsCenter> result = sportsCenterService.get(sportsCenterId);
+
+        assertTrue(result.isEmpty());
+        verify(sportsCenterRepository).findById(sportsCenterId);
+        verifyNoInteractions(sportsCenterMapper);
     }
 
     @Test

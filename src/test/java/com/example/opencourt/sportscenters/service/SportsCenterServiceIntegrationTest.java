@@ -3,8 +3,10 @@ package com.example.opencourt.sportscenters.service;
 import com.example.opencourt.sportscenters.controller.*;
 import com.example.opencourt.sportscenters.model.*;
 import com.example.opencourt.sportscenters.persistence.CourtEntity;
+import com.example.opencourt.sportscenters.persistence.DayScheduleEntity;
 import com.example.opencourt.sportscenters.persistence.PhotoEntity;
 import com.example.opencourt.sportscenters.persistence.SportsCenterEntity;
+import com.example.opencourt.sportscenters.persistence.TimeRangeEntity;
 import com.example.opencourt.sportscenters.repository.SportsCenterRepository;
 import com.example.opencourt.storage.StorageService;
 import jakarta.persistence.EntityManager;
@@ -32,6 +34,7 @@ import java.time.LocalTime;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
@@ -135,6 +138,26 @@ public class SportsCenterServiceIntegrationTest {
     }
 
     @Test
+    public void shouldReturnSportsCenterWhenIdExists() {
+        String imageKey1 = "get-photo1.jpg", imageKey2 = "get-photo2.png";
+        SportsCenterEntity sportsCenterEntity = createSportsCenterWithPhotos(imageKey1, imageKey2);
+        UUID sportsCenterId = sportsCenterEntity.getId();
+
+        Optional<SportsCenter> optionalSportsCenter =
+                assertDoesNotThrow(() -> sportsCenterService.get(sportsCenterId));
+        assertTrue(optionalSportsCenter.isPresent());
+        SportsCenter sportsCenter = optionalSportsCenter.get();
+        assertEquals(sportsCenterId, sportsCenter.id());
+        assertEquals(sportsCenterEntity.getName(), sportsCenter.name());
+        assertEquals(DayOfWeek.values().length, sportsCenter.weekSchedule().schedule().size());
+        DaySchedule mondaySchedule = sportsCenter.weekSchedule().schedule().get(DayOfWeek.MONDAY);
+        assertInstanceOf(DayScheduleWorkDay.class, mondaySchedule);
+        assertEquals(1, mondaySchedule.ranges().size());
+        assertEquals(1, sportsCenter.courts().size());
+        assertEquals(2, sportsCenter.courts().getFirst().photos().size());
+    }
+
+    @Test
     public void shouldDeleteSportsCenterImagesAndTasksWhenStorageDeletionSucceeds() {
         String imageKey1 = "photo1.jpg", imageKey2 = "photo2.png";
         SportsCenterEntity sportsCenterEntity = createSportsCenterWithPhotos(imageKey1, imageKey2);
@@ -190,6 +213,17 @@ public class SportsCenterServiceIntegrationTest {
 
     private SportsCenterEntity createSportsCenterWithPhotos(String imageKey1, String imageKey2) {
         SportsCenterEntity sportsCenterEntity = new SportsCenterEntity("Center", "Moscow", "Lenina 1", "+79001234567");
+        for (DayOfWeek dayOfWeek : DayOfWeek.values()) {
+            DayType dayType = dayOfWeek == DayOfWeek.MONDAY ? DayType.WORK_DAY : DayType.DAY_OFF;
+            DayScheduleEntity dayScheduleEntity =
+                    new DayScheduleEntity(sportsCenterEntity, dayOfWeek, dayType);
+            if (dayType == DayType.WORK_DAY) {
+                TimeRangeEntity timeRangeEntity = new TimeRangeEntity(
+                        dayScheduleEntity, LocalTime.of(9, 0), LocalTime.of(18, 0));
+                dayScheduleEntity.addTimeRange(timeRangeEntity);
+            }
+            sportsCenterEntity.addDaySchedule(dayScheduleEntity);
+        }
         CourtEntity courtEntity = new CourtEntity(sportsCenterEntity, "Court", (short) 1,
                 CourtType.INDOOR, CourtConfiguration.TWO_HOOPS, CourtMaterial.WOOD, true,
                 (short) 305, CourtMarking.BASKETBALL_ONLY);
