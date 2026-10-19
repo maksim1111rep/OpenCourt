@@ -6,6 +6,9 @@ app:
     pending-upload-cleanup:
       initial-delay: 1m
       fixed-delay: 10m
+    pending-deletion-cleanup:
+      initial-delay: 1m
+      fixed-delay: 10m
   scheduling:
     enabled: true
 spring:
