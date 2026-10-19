@@ -23,6 +23,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -62,7 +63,7 @@ public class PendingImageCleanupSchedulerIntegrationTest {
         when(storageService.getLastModificationTime(imageKey))
                 .thenReturn(Optional.of(lastModificationTime));
 
-        pendingImageCleanupScheduler.run();
+        assertDoesNotThrow(() -> pendingImageCleanupScheduler.run());
 
         assertFalse(pendingImageUploadRepository.existsById(pendingImageUploadEntity.getId()));
         verify(storageService).getLastModificationTime(imageKey);
@@ -80,7 +81,7 @@ public class PendingImageCleanupSchedulerIntegrationTest {
         when(storageService.getLastModificationTime(imageKey))
                 .thenReturn(Optional.of(lastModificationTime));
 
-        pendingImageCleanupScheduler.run();
+        assertDoesNotThrow(() -> pendingImageCleanupScheduler.run());
 
         verify(storageService).delete(imageKey);
         assertFalse(pendingImageUploadRepository.existsById(pendingImageUploadEntity.getId()));
@@ -97,7 +98,7 @@ public class PendingImageCleanupSchedulerIntegrationTest {
         when(storageService.getLastModificationTime(imageKey))
                 .thenReturn(Optional.of(lastModificationTime));
 
-        pendingImageCleanupScheduler.run();
+        assertDoesNotThrow(() -> pendingImageCleanupScheduler.run());
 
         verify(storageService, never()).delete(anyString());
         assertTrue(pendingImageUploadRepository.existsById(pendingImageUploadEntity.getId()));
