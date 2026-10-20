@@ -1,56 +1,171 @@
 package com.example.opencourt.sportscenters.controller;
 
+import com.example.opencourt.sportscenters.model.CourtConfiguration;
+import com.example.opencourt.sportscenters.model.CourtMarking;
+import com.example.opencourt.sportscenters.model.CourtMaterial;
+import com.example.opencourt.sportscenters.model.CourtType;
+import com.example.opencourt.sportscenters.model.DayType;
 import com.example.opencourt.sportscenters.model.SportsCenter;
 import com.example.opencourt.sportscenters.service.SportsCenterService;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
-import org.mockito.Mock;
-import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
+import org.mockito.ArgumentCaptor;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.mock.web.MockPart;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.util.MultiValueMap;
+import org.springframework.web.multipart.MultipartFile;
+import tools.jackson.databind.ObjectMapper;
 
+import java.time.DayOfWeek;
+import java.time.LocalTime;
+import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-@ExtendWith(MockitoExtension.class)
+@WebMvcTest(SportsCenterController.class)
 public class SportsCenterControllerTest {
 
-    @Mock
+    @Autowired
+    private MockMvc mockMvc;
+
+    @Autowired
+    private ObjectMapper objectMapper;
+
+    @MockitoBean
     private SportsCenterService sportsCenterService;
 
-    @InjectMocks
-    private SportsCenterController sportsCenterController;
+    @Test
+    @SuppressWarnings("unchecked")
+    public void shouldCreateSportsCenterWhenValidData() throws Exception {
+        UUID temporaryPhotoId1 = UUID.randomUUID();
+        UUID temporaryPhotoId2 = UUID.randomUUID();
+        LocalTime openingTime = LocalTime.of(9, 0);
+        LocalTime closingTime = LocalTime.of(21, 0);
+        List<CreateDayScheduleRequest> weekSchedule = List.of(
+                new CreateDayScheduleRequest(
+                        DayOfWeek.MONDAY, DayType.WORK_DAY,
+                        List.of(new CreateTimeRangeRequest(openingTime, closingTime))),
+                new CreateDayScheduleRequest(DayOfWeek.TUESDAY, DayType.DAY_OFF, List.of()),
+                new CreateDayScheduleRequest(DayOfWeek.WEDNESDAY, DayType.DAY_OFF, List.of()),
+                new CreateDayScheduleRequest(DayOfWeek.THURSDAY, DayType.OPEN_24_HOURS, List.of()),
+                new CreateDayScheduleRequest(
+                        DayOfWeek.FRIDAY, DayType.WORK_DAY,
+                        List.of(new CreateTimeRangeRequest(openingTime, closingTime))),
+                new CreateDayScheduleRequest(DayOfWeek.SATURDAY, DayType.OPEN_24_HOURS, List.of()),
+                new CreateDayScheduleRequest(DayOfWeek.SUNDAY, DayType.DAY_OFF, List.of()));
+        CreateCourtRequest courtRequest = new CreateCourtRequest(
+                "Court", (short) 1, CourtType.INDOOR, CourtConfiguration.TWO_HOOPS,
+                CourtMaterial.WOOD, true, (short) 305, CourtMarking.BASKETBALL_ONLY,
+                List.of(
+                        new CreatePhotoRequest(temporaryPhotoId1, (short) 1),
+                        new CreatePhotoRequest(temporaryPhotoId2, (short) 2)));
+        CreateSportsCenterRequest request = new CreateSportsCenterRequest(
+                "Center", "Moscow", "Lenina 1", weekSchedule, "+79001234567", List.of(courtRequest));
+
+        byte[] photoBytes1 = new byte[]{1, 2, 3};
+        byte[] photoBytes2 = new byte[]{4, 5, 6};
+        String photoFileName1 = "photo1.jpg";
+        String photoFileName2 = "photo2.png";
+        MockPart metadataPart = new MockPart("metadata", objectMapper.writeValueAsBytes(request));
+        metadataPart.getHeaders().setContentType(MediaType.APPLICATION_JSON);
+        MockMultipartFile photoFile1 = new MockMultipartFile(
+                temporaryPhotoId1.toString(), photoFileName1, MediaType.IMAGE_JPEG_VALUE, photoBytes1);
+        MockMultipartFile photoFile2 = new MockMultipartFile(
+                temporaryPhotoId2.toString(), photoFileName2, MediaType.IMAGE_PNG_VALUE, photoBytes2);
+
+        UUID createdSportsCenterId = UUID.randomUUID();
+        SportsCenter createdSportsCenter = mock(SportsCenter.class);
+        when(createdSportsCenter.id()).thenReturn(createdSportsCenterId);
+        when(sportsCenterService.create(any(CreateSportsCenterRequest.class), any(MultiValueMap.class)))
+                .thenReturn(createdSportsCenter);
+
+        mockMvc.perform(multipart("/sports-centers")
+                        .part(metadataPart)
+                        .file(photoFile1)
+                        .file(photoFile2)
+                        .accept(MediaType.APPLICATION_JSON))
+                .andExpectAll(
+                        status().isCreated(),
+                        content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON),
+                        jsonPath("$.id").value(createdSportsCenterId.toString())
+                );
+
+        ArgumentCaptor<CreateSportsCenterRequest> requestCaptor =
+                ArgumentCaptor.forClass(CreateSportsCenterRequest.class);
+        ArgumentCaptor<MultiValueMap<String, MultipartFile>> filesCaptor =
+                ArgumentCaptor.forClass(MultiValueMap.class);
+        verify(sportsCenterService).create(requestCaptor.capture(), filesCaptor.capture());
+        assertEquals(request, requestCaptor.getValue());
+
+        MultiValueMap<String, MultipartFile> capturedFiles = filesCaptor.getValue();
+        assertEquals(Set.of(temporaryPhotoId1.toString(), temporaryPhotoId2.toString()), capturedFiles.keySet());
+        assertMultipartFile(photoFileName1, MediaType.IMAGE_JPEG_VALUE, photoBytes1,
+                capturedFiles.getFirst(temporaryPhotoId1.toString()));
+        assertMultipartFile(photoFileName2, MediaType.IMAGE_PNG_VALUE, photoBytes2,
+                capturedFiles.getFirst(temporaryPhotoId2.toString()));
+    }
 
     @Test
-    public void shouldReturnSportsCenterWhenIdExists() {
+    public void shouldReturnSportsCenterWhenIdExists() throws Exception {
         UUID sportsCenterId = UUID.randomUUID();
         SportsCenter expectedSportsCenter = mock(SportsCenter.class);
+
         when(sportsCenterService.get(sportsCenterId)).thenReturn(Optional.of(expectedSportsCenter));
+        when(expectedSportsCenter.id()).thenReturn(sportsCenterId);
 
-        ResponseEntity<SportsCenter> response = sportsCenterController.getSportsCenter(sportsCenterId);
-
-        assertEquals(HttpStatus.OK, response.getStatusCode());
-        assertSame(expectedSportsCenter, response.getBody());
+        mockMvc.perform(get("/sports-centers/{id}", sportsCenterId)
+                        .accept(MediaType.APPLICATION_JSON))
+                .andExpectAll(
+                        status().isOk(),
+                        content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON),
+                        jsonPath("$.id").value(sportsCenterId.toString())
+                );
         verify(sportsCenterService).get(sportsCenterId);
     }
 
     @Test
-    public void shouldReturnNotFoundWhenSportsCenterIdDoesNotExist() {
+    public void shouldReturnNotFoundWhenSportsCenterIdDoesNotExist() throws Exception {
         UUID sportsCenterId = UUID.randomUUID();
         when(sportsCenterService.get(sportsCenterId)).thenReturn(Optional.empty());
 
-        ResponseEntity<SportsCenter> response = sportsCenterController.getSportsCenter(sportsCenterId);
+        mockMvc.perform(get("/sports-centers/{id}", sportsCenterId))
+                .andExpectAll(status().isNotFound(),
+                        content().string(""));
 
-        assertEquals(HttpStatus.NOT_FOUND, response.getStatusCode());
-        assertNull(response.getBody());
         verify(sportsCenterService).get(sportsCenterId);
+    }
+
+    @Test
+    public void shouldDeleteSportsCenterWhenIdExistWithStatusNoContent() throws Exception {
+        UUID sportsCenterId = UUID.randomUUID();
+
+        mockMvc.perform(delete("/sports-centers/{id}", sportsCenterId))
+                .andExpectAll(status().isNoContent(),
+                        content().string(""));
+        verify(sportsCenterService).delete(sportsCenterId);
+    }
+
+    private void assertMultipartFile(
+            String expectedFileName, String expectedContentType, byte[] expectedBytes, MultipartFile actualFile)
+            throws Exception {
+        assertEquals(expectedFileName, actualFile.getOriginalFilename());
+        assertEquals(expectedContentType, actualFile.getContentType());
+        assertArrayEquals(expectedBytes, actualFile.getBytes());
     }
 }
