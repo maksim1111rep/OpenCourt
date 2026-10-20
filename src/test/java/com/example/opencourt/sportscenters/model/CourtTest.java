@@ -169,6 +169,28 @@ public class CourtTest {
         assertEquals("Photo positions must be unique for court", exception.getMessage());
     }
 
+    @Test
+    public void shouldThrowIllegalArgumentExceptionWhenPhotoPositionsHaveGap() {
+        List<Photo> photos = List.of(
+                createPhoto("photo1", (short) 1),
+                createPhoto("photo2", (short) 3)
+        );
+
+        IllegalArgumentException exception = assertThrows(
+                IllegalArgumentException.class, () -> createCourt("court", photos));
+
+        assertEquals("Photo positions must be continuous starting from 1", exception.getMessage());
+    }
+
+    @Test
+    public void shouldThrowIllegalArgumentExceptionWhenFirstPhotoPositionIsNotOne() {
+        List<Photo> photos = List.of(createPhoto("photo", (short) 2));
+
+        IllegalArgumentException exception = assertThrows(
+                IllegalArgumentException.class, () -> createCourt("court", photos));
+
+        assertEquals("Photo positions must be continuous starting from 1", exception.getMessage());
+    }
 
     @Test
     public void shouldCreateObjectWhenOptionalCharacteristicsAreNull() {

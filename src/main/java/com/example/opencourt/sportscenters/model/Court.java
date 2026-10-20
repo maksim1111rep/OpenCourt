@@ -93,5 +93,10 @@ public record Court(
                 throw new IllegalArgumentException("Photo positions must be unique for court");
             }
         }
+        for (short position = 1; position <= checkPhotos.size(); position++) {
+            if (!positions.contains(position)) {
+                throw new IllegalArgumentException("Photo positions must be continuous starting from 1");
+            }
+        }
     }
 }
