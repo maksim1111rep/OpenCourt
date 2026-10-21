@@ -1,6 +1,6 @@
 package com.example.opencourt.sportscenters.service;
 
-import com.example.opencourt.sportscenters.controller.*;
+import com.example.opencourt.sportscenters.controller.request.create.*;
 import com.example.opencourt.sportscenters.model.*;
 import com.example.opencourt.sportscenters.persistence.CourtEntity;
 import com.example.opencourt.sportscenters.persistence.DayScheduleEntity;

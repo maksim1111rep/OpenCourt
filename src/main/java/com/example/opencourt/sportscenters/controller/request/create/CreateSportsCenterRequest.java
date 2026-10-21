@@ -1,4 +1,4 @@
-package com.example.opencourt.sportscenters.controller;
+package com.example.opencourt.sportscenters.controller.request.create;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;

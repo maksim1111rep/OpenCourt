@@ -1,6 +1,6 @@
 package com.example.opencourt.sportscenters.validation;
 
-import com.example.opencourt.sportscenters.controller.CreateDayScheduleRequest;
+import com.example.opencourt.sportscenters.controller.request.create.CreateDayScheduleRequest;
 import com.example.opencourt.sportscenters.model.DayType;
 import org.junit.jupiter.api.Test;
 

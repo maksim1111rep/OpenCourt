@@ -1,9 +1,9 @@
 package com.example.opencourt.sportscenters.mapper;
 
-import com.example.opencourt.sportscenters.controller.CreateCourtRequest;
-import com.example.opencourt.sportscenters.controller.CreateDayScheduleRequest;
-import com.example.opencourt.sportscenters.controller.CreatePhotoRequest;
-import com.example.opencourt.sportscenters.controller.CreateSportsCenterRequest;
+import com.example.opencourt.sportscenters.controller.request.create.CreateCourtRequest;
+import com.example.opencourt.sportscenters.controller.request.create.CreateDayScheduleRequest;
+import com.example.opencourt.sportscenters.controller.request.create.CreatePhotoRequest;
+import com.example.opencourt.sportscenters.controller.request.create.CreateSportsCenterRequest;
 import com.example.opencourt.sportscenters.model.Court;
 import com.example.opencourt.sportscenters.model.*;
 import com.example.opencourt.sportscenters.persistence.CourtEntity;

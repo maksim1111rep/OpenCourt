@@ -1,9 +1,9 @@
 package com.example.opencourt.sportscenters.validation;
 
-import com.example.opencourt.sportscenters.controller.CreateCourtRequest;
-import com.example.opencourt.sportscenters.controller.CreateDayScheduleRequest;
-import com.example.opencourt.sportscenters.controller.CreatePhotoRequest;
-import com.example.opencourt.sportscenters.controller.CreateSportsCenterRequest;
+import com.example.opencourt.sportscenters.controller.request.create.CreateCourtRequest;
+import com.example.opencourt.sportscenters.controller.request.create.CreateDayScheduleRequest;
+import com.example.opencourt.sportscenters.controller.request.create.CreatePhotoRequest;
+import com.example.opencourt.sportscenters.controller.request.create.CreateSportsCenterRequest;
 import com.example.opencourt.sportscenters.model.CourtConfiguration;
 import com.example.opencourt.sportscenters.model.CourtMarking;
 import com.example.opencourt.sportscenters.model.CourtMaterial;

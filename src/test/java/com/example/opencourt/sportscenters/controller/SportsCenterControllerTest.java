@@ -1,5 +1,6 @@
 package com.example.opencourt.sportscenters.controller;
 
+import com.example.opencourt.sportscenters.controller.request.create.*;
 import com.example.opencourt.sportscenters.model.CourtConfiguration;
 import com.example.opencourt.sportscenters.model.CourtMarking;
 import com.example.opencourt.sportscenters.model.CourtMaterial;

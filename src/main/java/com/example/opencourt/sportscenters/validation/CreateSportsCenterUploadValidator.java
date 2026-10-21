@@ -1,8 +1,8 @@
 package com.example.opencourt.sportscenters.validation;
 
-import com.example.opencourt.sportscenters.controller.CreateCourtRequest;
-import com.example.opencourt.sportscenters.controller.CreatePhotoRequest;
-import com.example.opencourt.sportscenters.controller.CreateSportsCenterRequest;
+import com.example.opencourt.sportscenters.controller.request.create.CreateCourtRequest;
+import com.example.opencourt.sportscenters.controller.request.create.CreatePhotoRequest;
+import com.example.opencourt.sportscenters.controller.request.create.CreateSportsCenterRequest;
 import org.springframework.stereotype.Component;
 import org.springframework.util.MultiValueMap;
 import org.springframework.web.multipart.MultipartFile;

@@ -1,8 +1,8 @@
 package com.example.opencourt.sportscenters.service;
 
-import com.example.opencourt.sportscenters.controller.CreateCourtRequest;
-import com.example.opencourt.sportscenters.controller.CreatePhotoRequest;
-import com.example.opencourt.sportscenters.controller.CreateSportsCenterRequest;
+import com.example.opencourt.sportscenters.controller.request.create.CreateCourtRequest;
+import com.example.opencourt.sportscenters.controller.request.create.CreatePhotoRequest;
+import com.example.opencourt.sportscenters.controller.request.create.CreateSportsCenterRequest;
 import com.example.opencourt.sportscenters.mapper.SportsCenterMapper;
 import com.example.opencourt.sportscenters.model.SportsCenter;
 import com.example.opencourt.sportscenters.persistence.PendingImageUploadEntity;

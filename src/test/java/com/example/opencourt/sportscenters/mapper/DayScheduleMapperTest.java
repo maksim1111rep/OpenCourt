@@ -1,7 +1,7 @@
 package com.example.opencourt.sportscenters.mapper;
 
-import com.example.opencourt.sportscenters.controller.CreateDayScheduleRequest;
-import com.example.opencourt.sportscenters.controller.CreateTimeRangeRequest;
+import com.example.opencourt.sportscenters.controller.request.create.CreateDayScheduleRequest;
+import com.example.opencourt.sportscenters.controller.request.create.CreateTimeRangeRequest;
 import com.example.opencourt.sportscenters.model.*;
 import com.example.opencourt.sportscenters.persistence.DayScheduleEntity;
 import com.example.opencourt.sportscenters.persistence.SportsCenterEntity;

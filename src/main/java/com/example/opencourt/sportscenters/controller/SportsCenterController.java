@@ -1,5 +1,6 @@
 package com.example.opencourt.sportscenters.controller;
 
+import com.example.opencourt.sportscenters.controller.request.create.CreateSportsCenterRequest;
 import com.example.opencourt.sportscenters.service.SportsCenterService;
 import com.example.opencourt.sportscenters.model.SportsCenter;
 import jakarta.validation.Valid;

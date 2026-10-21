@@ -1,4 +1,4 @@
-package com.example.opencourt.sportscenters.controller;
+package com.example.opencourt.sportscenters.controller.request.create;
 
 import com.example.opencourt.sportscenters.model.DayType;
 import jakarta.validation.Valid;
