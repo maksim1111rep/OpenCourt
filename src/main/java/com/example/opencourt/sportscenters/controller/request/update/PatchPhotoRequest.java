@@ -1,0 +1,41 @@
+package com.example.opencourt.sportscenters.controller.request.update;
+
+import com.example.opencourt.sportscenters.controller.PatchField;
+import jakarta.validation.constraints.AssertTrue;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotNull;
+
+import java.util.UUID;
+
+public class PatchPhotoRequest {
+    private PatchField<UUID> id = PatchField.empty();
+
+    private PatchField<UUID> tempId = PatchField.empty();
+
+    @NotNull(message = "Position of photo must not be null")
+    @Min(value = 1, message = "Position of photo must be at least 1")
+    @Max(value = 9, message = "Position of photo must must not exceed 9")
+    private Short position;
+
+    public void setId(UUID id) {
+        this.id = PatchField.of(id);
+    }
+
+    public void setTempId(UUID tempId) {
+        this.tempId = PatchField.of(tempId);
+    }
+
+    public void setPosition(Short position) {
+        this.position = position;
+    }
+
+    @AssertTrue(message = "Exactly one of ID and Temporary ID must be present and not null")
+    public boolean isExactlyOneIdentifierSpecified() {
+        if (id.isPresent() == tempId.isPresent()) {
+            return false;
+        }
+        PatchField<UUID> identifier = id.isPresent() ? id : tempId;
+        return identifier.getValue() != null;
+    }
+}
