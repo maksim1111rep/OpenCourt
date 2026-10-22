@@ -6,6 +6,8 @@ import com.example.opencourt.sportscenters.repository.CourtRepository;
 import com.example.opencourt.sportscenters.repository.PendingImageDeletionRepository;
 import com.example.opencourt.sportscenters.repository.PhotoRepository;
 import com.example.opencourt.sportscenters.repository.SportsCenterRepository;
+import com.example.opencourt.sportscenters.service.exception.SportsCenterVersionConflictException;
+import com.example.opencourt.sportscenters.service.exception.SportsCenterVersionRequiredException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -32,11 +34,17 @@ public class SportsCenterDeletionTransaction {
     }
 
     @Transactional
-    public List<String> delete(UUID sportsCenterId) {
+    public List<String> delete(UUID sportsCenterId, Long expectedVersion) {
         Optional<SportsCenterEntity> sportsCenter =
                 sportsCenterRepository.findLockedById(sportsCenterId);
         if (sportsCenter.isEmpty()) {
             return List.of();
+        }
+        if (expectedVersion == null) {
+            throw new SportsCenterVersionRequiredException();
+        }
+        if (!expectedVersion.equals(sportsCenter.get().getVersion())) {
+            throw new SportsCenterVersionConflictException();
         }
 
         List<String> imageKeys = new ArrayList<>();

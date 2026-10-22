@@ -310,13 +310,14 @@ public class SportsCenterServiceTest {
         UUID sportsCenterId = UUID.randomUUID();
         String imageKey1 = "photo1.jpg";
         String imageKey2 = "photo2.png";
-        when(sportsCenterDeletionTransaction.delete(sportsCenterId))
+        Long version = 1L;
+        when(sportsCenterDeletionTransaction.delete(sportsCenterId, version))
                 .thenReturn(List.of(imageKey1, imageKey2));
 
-        assertDoesNotThrow(() -> sportsCenterService.delete(sportsCenterId));
+        assertDoesNotThrow(() -> sportsCenterService.delete(sportsCenterId, version));
 
         InOrder inOrder = inOrder(sportsCenterDeletionTransaction, imageService, pendingImageDeletionRepository);
-        inOrder.verify(sportsCenterDeletionTransaction).delete(sportsCenterId);
+        inOrder.verify(sportsCenterDeletionTransaction).delete(sportsCenterId, version);
         inOrder.verify(imageService).delete(imageKey1);
         inOrder.verify(pendingImageDeletionRepository).deleteByImageKey(imageKey1);
         inOrder.verify(imageService).delete(imageKey2);
@@ -328,11 +329,12 @@ public class SportsCenterServiceTest {
     public void shouldKeepDeletionTaskWhenImageDeletionFails() {
         UUID sportsCenterId = UUID.randomUUID();
         String imageKey = "photo.jpg";
+        Long version = 1L;
         RuntimeException deletionException = new RuntimeException("Image deletion failed");
-        when(sportsCenterDeletionTransaction.delete(sportsCenterId)).thenReturn(List.of(imageKey));
+        when(sportsCenterDeletionTransaction.delete(sportsCenterId, version)).thenReturn(List.of(imageKey));
         doThrow(deletionException).when(imageService).delete(imageKey);
 
-        assertDoesNotThrow(() -> sportsCenterService.delete(sportsCenterId));
+        assertDoesNotThrow(() -> sportsCenterService.delete(sportsCenterId, version));
 
         verify(imageService).delete(imageKey);
         verifyNoInteractions(pendingImageDeletionRepository);
@@ -342,11 +344,12 @@ public class SportsCenterServiceTest {
     public void shouldSuppressExceptionWhenPendingImageDeletionFails() {
         UUID sportsCenterId = UUID.randomUUID();
         String imageKey = "photo.jpg";
+        Long version = 1L;
         RuntimeException deletionException = new RuntimeException("Pending image deletion failed");
-        when(sportsCenterDeletionTransaction.delete(sportsCenterId)).thenReturn(List.of(imageKey));
+        when(sportsCenterDeletionTransaction.delete(sportsCenterId, version)).thenReturn(List.of(imageKey));
         doThrow(deletionException).when(pendingImageDeletionRepository).deleteByImageKey(imageKey);
 
-        assertDoesNotThrow(() -> sportsCenterService.delete(sportsCenterId));
+        assertDoesNotThrow(() -> sportsCenterService.delete(sportsCenterId, version));
 
         InOrder inOrder = inOrder(imageService, pendingImageDeletionRepository);
         inOrder.verify(imageService).delete(imageKey);
@@ -358,12 +361,13 @@ public class SportsCenterServiceTest {
         UUID sportsCenterId = UUID.randomUUID();
         String imageKey1 = "photo1.jpg";
         String imageKey2 = "photo2.png";
+        Long version = 1L;
         RuntimeException deletionException = new RuntimeException("Image deletion failed");
-        when(sportsCenterDeletionTransaction.delete(sportsCenterId))
+        when(sportsCenterDeletionTransaction.delete(sportsCenterId, version))
                 .thenReturn(List.of(imageKey1, imageKey2));
         doThrow(deletionException).when(imageService).delete(imageKey1);
 
-        assertDoesNotThrow(() -> sportsCenterService.delete(sportsCenterId));
+        assertDoesNotThrow(() -> sportsCenterService.delete(sportsCenterId, version));
 
         InOrder inOrder = inOrder(imageService, pendingImageDeletionRepository);
         inOrder.verify(imageService).delete(imageKey1);
@@ -377,12 +381,13 @@ public class SportsCenterServiceTest {
         UUID sportsCenterId = UUID.randomUUID();
         String imageKey1 = "photo1.jpg";
         String imageKey2 = "photo2.png";
+        Long version = 1L;
         RuntimeException deletionException = new RuntimeException("Pending image deletion failed");
-        when(sportsCenterDeletionTransaction.delete(sportsCenterId))
+        when(sportsCenterDeletionTransaction.delete(sportsCenterId, version))
                 .thenReturn(List.of(imageKey1, imageKey2));
         doThrow(deletionException).when(pendingImageDeletionRepository).deleteByImageKey(imageKey1);
 
-        assertDoesNotThrow(() -> sportsCenterService.delete(sportsCenterId));
+        assertDoesNotThrow(() -> sportsCenterService.delete(sportsCenterId, version));
 
         InOrder inOrder = inOrder(imageService, pendingImageDeletionRepository);
         inOrder.verify(imageService).delete(imageKey1);
@@ -394,11 +399,12 @@ public class SportsCenterServiceTest {
     @Test
     public void shouldPropagateExceptionWhenSportsCenterDeletionFails() {
         UUID sportsCenterId = UUID.randomUUID();
+        Long version = 1L;
         RuntimeException expectedException = new RuntimeException("Sports center deletion failed");
-        when(sportsCenterDeletionTransaction.delete(sportsCenterId)).thenThrow(expectedException);
+        when(sportsCenterDeletionTransaction.delete(sportsCenterId, version)).thenThrow(expectedException);
 
         RuntimeException actualException = assertThrows(RuntimeException.class,
-                () -> sportsCenterService.delete(sportsCenterId));
+                () -> sportsCenterService.delete(sportsCenterId, version));
 
         assertSame(expectedException, actualException);
         verifyNoInteractions(imageService, pendingImageDeletionRepository);

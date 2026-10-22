@@ -120,8 +120,8 @@ public class SportsCenterService {
         return Optional.of(sportsCenterMapper.toModel(optionalSportsCenterEntity.get()));
     }
 
-    public void delete(UUID sportsCenterId) {
-        List<String> imageKeys = sportsCenterDeletionTransaction.delete(sportsCenterId);
+    public void delete(UUID sportsCenterId, Long expectedVersion) {
+        List<String> imageKeys = sportsCenterDeletionTransaction.delete(sportsCenterId, expectedVersion);
         for (String imageKey : imageKeys) {
             try {
                 imageService.delete(imageKey);

@@ -61,8 +61,9 @@ public class SportsCenterDeletionTransactionIntegrationTest {
         String name = "Center", city = "Moscow", address = "Lenina 1", phone = "+79001234567";
         SportsCenterEntity sportsCenterEntity = new SportsCenterEntity(name, city, address, phone);
         UUID id = sportsCenterRepository.save(sportsCenterEntity).getId();
+        Long expectedVersion = sportsCenterEntity.getVersion();
 
-        assertDoesNotThrow(() -> sportsCenterDeletionTransaction.delete(id));
+        assertDoesNotThrow(() -> sportsCenterDeletionTransaction.delete(id, expectedVersion));
         assertEquals(0, jdbcTemplate.queryForObject("""
                 SELECT COUNT(*)
                 FROM sports_center
@@ -76,6 +77,7 @@ public class SportsCenterDeletionTransactionIntegrationTest {
         SportsCenterEntity sportsCenterEntity = new SportsCenterEntity(name, city, address, phone);
         CourtEntity courtEntity = new CourtEntity();
         UUID id = sportsCenterRepository.save(sportsCenterEntity).getId();
+        Long expectedVersion = sportsCenterEntity.getVersion();
 
         CountDownLatch lockAcquired = new CountDownLatch(1);
         CountDownLatch finishTransaction = new CountDownLatch(1);
@@ -103,7 +105,8 @@ public class SportsCenterDeletionTransactionIntegrationTest {
 
         try {
             // T1
-            Future<?> future = executorService.submit(() -> sportsCenterDeletionTransaction.delete(id));
+            Future<?> future = executorService.submit(
+                    () -> sportsCenterDeletionTransaction.delete(id, expectedVersion));
             assertTrue(lockAcquired.await(5, TimeUnit.SECONDS));
 
             // T2
@@ -158,6 +161,7 @@ public class SportsCenterDeletionTransactionIntegrationTest {
         sportsCenterEntity.addCourt(courtEntity1);
         sportsCenterEntity.addCourt(courtEntity2);
         UUID sportsCenterId = sportsCenterRepository.save(sportsCenterEntity).getId();
+        Long expectedVersion = sportsCenterEntity.getVersion();
         UUID courtId1 = courtEntity1.getId(), courtId2 = courtEntity2.getId();
         UUID photoId1 = photoEntity1.getId(), photoId2 = photoEntity2.getId();
         Integer expectedSportsCenterCount = 1;
@@ -182,7 +186,7 @@ public class SportsCenterDeletionTransactionIntegrationTest {
         }).when(sportsCenterRepository).delete(any(SportsCenterEntity.class));
 
         RuntimeException actualException = assertThrows(RuntimeException.class,
-                () -> sportsCenterDeletionTransaction.delete(sportsCenterId));
+                () -> sportsCenterDeletionTransaction.delete(sportsCenterId, expectedVersion));
 
         assertSame(expectedException, actualException);
         Integer sportsCenterCount = jdbcTemplate.queryForObject("""

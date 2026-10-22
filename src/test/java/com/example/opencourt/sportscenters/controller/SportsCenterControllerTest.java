@@ -1,5 +1,6 @@
 package com.example.opencourt.sportscenters.controller;
 
+import com.example.opencourt.sportscenters.controller.etag.VersionEntityTagCodec;
 import com.example.opencourt.sportscenters.controller.request.create.*;
 import com.example.opencourt.sportscenters.model.CourtConfiguration;
 import com.example.opencourt.sportscenters.model.CourtMarking;
@@ -12,6 +13,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.mock.web.MockPart;
@@ -50,6 +52,9 @@ public class SportsCenterControllerTest {
 
     @MockitoBean
     private SportsCenterService sportsCenterService;
+
+    @MockitoBean
+    private VersionEntityTagCodec versionEntityTagCodec;
 
     @Test
     @SuppressWarnings("unchecked")
@@ -155,11 +160,29 @@ public class SportsCenterControllerTest {
     @Test
     public void shouldDeleteSportsCenterWhenIdExistWithStatusNoContent() throws Exception {
         UUID sportsCenterId = UUID.randomUUID();
+        String entityTag = "\"5\"";
+        Long expectedVersion = 5L;
+        when(versionEntityTagCodec.parseVersion(entityTag)).thenReturn(expectedVersion);
+
+        mockMvc.perform(delete("/sports-centers/{id}", sportsCenterId)
+                        .header(HttpHeaders.IF_MATCH, entityTag))
+                .andExpectAll(status().isNoContent(),
+                        content().string(""));
+        verify(versionEntityTagCodec).parseVersion(entityTag);
+        verify(sportsCenterService).delete(sportsCenterId, expectedVersion);
+    }
+
+    @Test
+    public void shouldPassMissingEntityTagToServiceWhenDeletingSportsCenter() throws Exception {
+        UUID sportsCenterId = UUID.randomUUID();
+        when(versionEntityTagCodec.parseVersion(null)).thenReturn(null);
 
         mockMvc.perform(delete("/sports-centers/{id}", sportsCenterId))
                 .andExpectAll(status().isNoContent(),
                         content().string(""));
-        verify(sportsCenterService).delete(sportsCenterId);
+
+        verify(versionEntityTagCodec).parseVersion(null);
+        verify(sportsCenterService).delete(sportsCenterId, null);
     }
 
     private void assertMultipartFile(

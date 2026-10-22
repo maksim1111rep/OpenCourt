@@ -1,5 +1,6 @@
 package com.example.opencourt.sportscenters.controller;
 
+import com.example.opencourt.sportscenters.controller.etag.VersionEntityTagCodec;
 import com.example.opencourt.sportscenters.controller.request.create.CreateSportsCenterRequest;
 import com.example.opencourt.sportscenters.service.SportsCenterService;
 import com.example.opencourt.sportscenters.model.SportsCenter;
@@ -19,10 +20,13 @@ import java.util.UUID;
 public class SportsCenterController {
 
     private final SportsCenterService sportsCenterService;
+    private final VersionEntityTagCodec versionEntityTagCodec;
 
     @Autowired
-    public SportsCenterController(SportsCenterService sportsCenterService) {
+    public SportsCenterController(SportsCenterService sportsCenterService,
+                                  VersionEntityTagCodec versionEntityTagCodec) {
         this.sportsCenterService = sportsCenterService;
+        this.versionEntityTagCodec = versionEntityTagCodec;
     }
 
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
@@ -44,7 +48,9 @@ public class SportsCenterController {
 
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void deleteSportsCenter(@PathVariable UUID id) {
-        sportsCenterService.delete(id);
+    public void deleteSportsCenter(@PathVariable UUID id,
+                                   @RequestHeader(value = HttpHeaders.IF_MATCH, required = false) String ifMatch) {
+        Long expectedVersion = versionEntityTagCodec.parseVersion(ifMatch);
+        sportsCenterService.delete(id, expectedVersion);
     }
 }
