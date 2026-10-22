@@ -216,7 +216,7 @@ public class SportsCenterMapperTest {
         List<CourtEntity> courtEntityList = List.of(courtEntity1, courtEntity2);
         String sportsCenterName = "Center", sportsCenterCity = "Moscow";
         String sportsCenterAddress = "Lenina 1", sportsCenterPhone = "+79001234589";
-        SportsCenter sportsCenterModel = new SportsCenter(null, sportsCenterName, sportsCenterCity,
+        SportsCenter sportsCenterModel = new SportsCenter(null, null, sportsCenterName, sportsCenterCity,
                 sportsCenterAddress, new WeekSchedule(dayScheduleModels), sportsCenterPhone,
                 List.of(courtModel1, courtModel2));
 
@@ -257,11 +257,13 @@ public class SportsCenterMapperTest {
     @Test
     public void shouldMapSportsCenterEntityToModelWithDaysCourtsAndId() {
         UUID sportsCenterId = UUID.randomUUID();
+        Long sportsCenterVersion = 1L;
         String sportsCenterName = "Center", sportsCenterCity = "Moscow";
         String sportsCenterAddress = "Lenina 1", sportsCenterPhone = "+79001234589";
         SportsCenterEntity sportsCenterEntity = new SportsCenterEntity(
                 sportsCenterName, sportsCenterCity, sportsCenterAddress, sportsCenterPhone);
         ReflectionTestUtils.setField(sportsCenterEntity, "id", sportsCenterId);
+        ReflectionTestUtils.setField(sportsCenterEntity, "version", sportsCenterVersion);
 
         Map<DayOfWeek, DayScheduleEntity> dayScheduleEntities = new HashMap<>();
         Map<DayOfWeek, DaySchedule> dayScheduleModels = new HashMap<>();
@@ -285,8 +287,8 @@ public class SportsCenterMapperTest {
                 null, null, null, null, null, null, List.of());
         when(courtMapper.toModel(courtEntity1)).thenReturn(courtModel1);
         when(courtMapper.toModel(courtEntity2)).thenReturn(courtModel2);
-        SportsCenter expectedSportsCenter = new SportsCenter(sportsCenterId, sportsCenterName, sportsCenterCity,
-                sportsCenterAddress, new WeekSchedule(dayScheduleModels), sportsCenterPhone,
+        SportsCenter expectedSportsCenter = new SportsCenter(sportsCenterId, sportsCenterVersion, sportsCenterName,
+                sportsCenterCity, sportsCenterAddress, new WeekSchedule(dayScheduleModels), sportsCenterPhone,
                 List.of(courtModel1, courtModel2));
 
         SportsCenter actualSportsCenter = sportsCenterMapper.toModel(sportsCenterEntity);

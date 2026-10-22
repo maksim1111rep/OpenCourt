@@ -40,6 +40,9 @@ public class SportsCenterEntity {
     )
     private List<CourtEntity> courts = new ArrayList<>();
 
+    @Version
+    private Long version;
+
     public SportsCenterEntity() {}
 
     public SportsCenterEntity(String name, String city, String address, String phone) {
@@ -75,6 +78,10 @@ public class SportsCenterEntity {
 
     public List<CourtEntity> getCourts() {
         return List.copyOf(courts);
+    }
+
+    public Long getVersion() {
+        return version;
     }
 
     public void addDaySchedule(DayScheduleEntity daySchedule) {

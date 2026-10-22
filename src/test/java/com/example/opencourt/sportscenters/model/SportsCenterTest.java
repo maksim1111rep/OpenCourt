@@ -337,7 +337,7 @@ public class SportsCenterTest {
             String phone,
             List<Court> courts
     ) {
-        return new SportsCenter(UUID.randomUUID(), name, city, address, weekSchedule, phone, courts);
+        return new SportsCenter(UUID.randomUUID(), 1L, name, city, address, weekSchedule, phone, courts);
     }
 
     private WeekSchedule createWeekSchedule() {

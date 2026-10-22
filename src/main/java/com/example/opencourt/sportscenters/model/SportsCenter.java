@@ -6,6 +6,8 @@ import java.util.regex.Pattern;
 public record SportsCenter(
         UUID id,
 
+        Long version,
+
         String name,
 
         String city,
@@ -24,9 +26,10 @@ public record SportsCenter(
     private static final int MAX_COURTS = 20;
     private static final Pattern PATTERN_PHONE = Pattern.compile("\\+7\\d{10}");
 
-    public SportsCenter(UUID id, String name, String city, String address, WeekSchedule weekSchedule,
+    public SportsCenter(UUID id, Long version, String name, String city, String address, WeekSchedule weekSchedule,
                         String phone, List<Court> courts) {
         this.id = id;
+        this.version = version;
         checkValidString(name, "Name", MAX_NAME_LENGTH);
         this.name = name;
         checkValidString(city, "City", MAX_CITY_LENGTH);

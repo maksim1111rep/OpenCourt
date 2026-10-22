@@ -138,8 +138,9 @@ public class SportsCenterMapperIntegrationTest {
         CreateSportsCenterRequest sportsCenterRequest = new CreateSportsCenterRequest(
                 "Center", "Moscow", "Lenina 1", dayScheduleData.dayScheduleRequests,
                 "+79001234589", courtsData.courtRequests);
-        SportsCenter sportsCenterModel = new SportsCenter(null, "Center", "Moscow", "Lenina 1",
-                new WeekSchedule(dayScheduleData.dayScheduleMap), "+79001234589", courtsData.courtModels);
+        SportsCenter sportsCenterModel = new SportsCenter(null, null, "Center", "Moscow",
+                "Lenina 1", new WeekSchedule(dayScheduleData.dayScheduleMap), "+79001234589",
+                courtsData.courtModels);
         return new SportsCenterData(sportsCenterRequest, sportsCenterModel);
     }
 
@@ -187,7 +188,7 @@ public class SportsCenterMapperIntegrationTest {
         Photo photoModel = new Photo(null, photoName, mimeType, sizeBytes, photoPosition);
         Court courtModel = new Court(null, courtName, courtPosition, courtType, courtConfiguration,
                 courtMaterial, courtLighting, courtHeight, courtMarking, List.of(photoModel));
-        SportsCenter sportsCenterModel = new SportsCenter(null, sportsCenterName, sportsCenterCity,
+        SportsCenter sportsCenterModel = new SportsCenter(null, null, sportsCenterName, sportsCenterCity,
                 sportsCenterAddress, new WeekSchedule(dayScheduleMap), sportsCenterPhone, List.of(courtModel));
 
         SportsCenterEntity sportsCenterEntity = sportsCenterMapper.toEntity(sportsCenterModel);
@@ -243,11 +244,13 @@ public class SportsCenterMapperIntegrationTest {
     @Test
     public void shouldMapCompleteEntityGraphToModel() {
         UUID sportsCenterId = UUID.randomUUID();
+        Long sportsCenterVersion = 1L;
         String sportsCenterName = "Center", sportsCenterCity = "Moscow";
         String sportsCenterAddress = "Lenina 1", sportsCenterPhone = "+79001234589";
         SportsCenterEntity sportsCenterEntity = new SportsCenterEntity(
                 sportsCenterName, sportsCenterCity, sportsCenterAddress, sportsCenterPhone);
         ReflectionTestUtils.setField(sportsCenterEntity, "id", sportsCenterId);
+        ReflectionTestUtils.setField(sportsCenterEntity, "version", sportsCenterVersion);
 
         Map<DayOfWeek, DaySchedule> dayScheduleMap = new HashMap<>();
         UUID workDayId = UUID.randomUUID(), timeRangeId = UUID.randomUUID();
@@ -303,8 +306,9 @@ public class SportsCenterMapperIntegrationTest {
         Photo expectedPhoto = new Photo(photoId, photoName, mimeType, sizeBytes, photoPosition);
         Court expectedCourt = new Court(courtId, courtName, courtPosition, courtType, courtConfiguration,
                 courtMaterial, courtLighting, courtHeight, courtMarking, List.of(expectedPhoto));
-        SportsCenter expectedSportsCenter = new SportsCenter(sportsCenterId, sportsCenterName, sportsCenterCity,
-                sportsCenterAddress, new WeekSchedule(dayScheduleMap), sportsCenterPhone, List.of(expectedCourt));
+        SportsCenter expectedSportsCenter = new SportsCenter(sportsCenterId, sportsCenterVersion, sportsCenterName,
+                sportsCenterCity, sportsCenterAddress, new WeekSchedule(dayScheduleMap), sportsCenterPhone,
+                List.of(expectedCourt));
 
         SportsCenter actualSportsCenter = sportsCenterMapper.toModel(sportsCenterEntity);
 
