@@ -1,0 +1,43 @@
+package com.example.opencourt.sportscenters.controller.advice;
+
+import com.example.opencourt.sportscenters.controller.etag.InvalidEntityTagException;
+import com.example.opencourt.sportscenters.service.exception.SportsCenterVersionConflictException;
+import com.example.opencourt.sportscenters.service.exception.SportsCenterVersionRequiredException;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ProblemDetail;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+
+@RestControllerAdvice
+public class SportsCenterExceptionHandler {
+
+    @ExceptionHandler(InvalidEntityTagException.class)
+    public ProblemDetail handleInvalidEntityTagException(InvalidEntityTagException exception) {
+        ProblemDetail problemDetail = ProblemDetail.forStatusAndDetail(
+                HttpStatus.BAD_REQUEST,
+                exception.getMessage()
+        );
+        problemDetail.setTitle("Invalid entity tag");
+        return problemDetail;
+    }
+
+    @ExceptionHandler(SportsCenterVersionConflictException.class)
+    public ProblemDetail handleSportsCenterVersionConflictException(SportsCenterVersionConflictException exception) {
+        ProblemDetail problemDetail = ProblemDetail.forStatusAndDetail(
+                HttpStatus.PRECONDITION_FAILED,
+                exception.getMessage()
+        );
+        problemDetail.setTitle("Sport center version conflict");
+        return problemDetail;
+    }
+
+    @ExceptionHandler(SportsCenterVersionRequiredException.class)
+    public ProblemDetail handleSportsCenterVersionRequiredException(SportsCenterVersionRequiredException exception) {
+        ProblemDetail problemDetail = ProblemDetail.forStatusAndDetail(
+                HttpStatus.PRECONDITION_REQUIRED,
+                exception.getMessage()
+        );
+        problemDetail.setTitle("Sport center version required");
+        return problemDetail;
+    }
+}

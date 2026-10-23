@@ -1,5 +1,6 @@
 package com.example.opencourt.sportscenters.controller;
 
+import com.example.opencourt.sportscenters.controller.etag.InvalidEntityTagException;
 import com.example.opencourt.sportscenters.controller.etag.VersionEntityTagCodec;
 import com.example.opencourt.sportscenters.controller.request.create.*;
 import com.example.opencourt.sportscenters.model.CourtConfiguration;
@@ -9,6 +10,8 @@ import com.example.opencourt.sportscenters.model.CourtType;
 import com.example.opencourt.sportscenters.model.DayType;
 import com.example.opencourt.sportscenters.model.SportsCenter;
 import com.example.opencourt.sportscenters.service.SportsCenterService;
+import com.example.opencourt.sportscenters.service.exception.SportsCenterVersionConflictException;
+import com.example.opencourt.sportscenters.service.exception.SportsCenterVersionRequiredException;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -33,9 +36,7 @@ import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
@@ -183,6 +184,62 @@ public class SportsCenterControllerTest {
 
         verify(versionEntityTagCodec).parseVersion(null);
         verify(sportsCenterService).delete(sportsCenterId, null);
+    }
+
+    @Test
+    public void shouldReturnBadRequestWhenHaveInvalidEntityTag() throws Exception {
+        UUID sportsCenterId = UUID.randomUUID();
+        String entityTag = "invalid";
+        when(versionEntityTagCodec.parseVersion(entityTag)).thenThrow(new InvalidEntityTagException());
+
+        mockMvc.perform(delete("/sports-centers/{id}", sportsCenterId)
+                        .header(HttpHeaders.IF_MATCH, entityTag))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.detail").value(
+                        "Entity tag must contain one quoted non-negative version"));
+
+        verify(versionEntityTagCodec).parseVersion(entityTag);
+        verifyNoInteractions(sportsCenterService);
+    }
+
+    @Test
+    public void shouldReturnPreconditionRequiredWhenVersionIsMissing() throws Exception {
+        UUID sportsCenterId = UUID.randomUUID();
+        when(versionEntityTagCodec.parseVersion(null)).thenReturn(null);
+        doThrow(new SportsCenterVersionRequiredException())
+                .when(sportsCenterService).delete(sportsCenterId, null);
+
+        mockMvc.perform(delete("/sports-centers/{id}", sportsCenterId))
+                .andExpect(status().isPreconditionRequired())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.status").value(428))
+                .andExpect(jsonPath("$.detail").value("Sports center version is required"));
+
+        verify(versionEntityTagCodec).parseVersion(null);
+        verify(sportsCenterService).delete(sportsCenterId, null);
+    }
+
+    @Test
+    public void shouldReturnPreconditionFailedWhenVersionsDoNotMatch() throws Exception {
+        UUID sportsCenterId = UUID.randomUUID();
+        String entityTag = "\"1\"";
+        Long expectedVersion = 1L;
+        when(versionEntityTagCodec.parseVersion(entityTag)).thenReturn(expectedVersion);
+        doThrow(new SportsCenterVersionConflictException())
+                .when(sportsCenterService).delete(sportsCenterId, expectedVersion);
+
+        mockMvc.perform(delete("/sports-centers/{id}", sportsCenterId)
+                        .header(HttpHeaders.IF_MATCH, entityTag))
+                .andExpect(status().isPreconditionFailed())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.status").value(412))
+                .andExpect(jsonPath("$.detail").value(
+                        "Sports center was changed while you were editing it"));
+
+        verify(versionEntityTagCodec).parseVersion(entityTag);
+        verify(sportsCenterService).delete(sportsCenterId, expectedVersion);
     }
 
     private void assertMultipartFile(
