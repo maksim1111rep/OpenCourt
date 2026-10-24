@@ -5,7 +5,8 @@ import com.example.opencourt.sportscenters.model.CourtConfiguration;
 import com.example.opencourt.sportscenters.model.CourtMarking;
 import com.example.opencourt.sportscenters.model.CourtMaterial;
 import com.example.opencourt.sportscenters.model.CourtType;
-import jakarta.validation.constraints.NotNull;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.*;
 
 import java.util.List;
 import java.util.UUID;
@@ -14,9 +15,13 @@ public class UpdateCourtRequest {
     @NotNull(message = "ID must not be null")
     private UUID id;
 
-    private PatchField<String> name = PatchField.empty();
+    private PatchField<@NotNull(message = "Name must not be null")
+    @NotBlank(message = "Name must not be blank")
+    @Size(max = 256, message = "Name must not be longer than 256 characters") String> name = PatchField.empty();
 
-    private PatchField<Short> position = PatchField.empty();
+    private PatchField<@NotNull(message = "Position must not be null")
+    @Min(value = 1, message = "Position must be at least 1")
+    @Max(value = 20, message = "Position must must not exceed 20") Short> position = PatchField.empty();
 
     private PatchField<CourtType> type = PatchField.empty();
 
@@ -26,11 +31,12 @@ public class UpdateCourtRequest {
 
     private PatchField<Boolean> lighting = PatchField.empty();
 
-    private PatchField<Short> height = PatchField.empty();
+    private PatchField<@Min(value = 100, message = "Height of hoop must be at least 100")
+    @Max(value = 500, message = "Height must must not exceed 500") Short> height = PatchField.empty();
 
     private PatchField<CourtMarking> marking = PatchField.empty();
 
-    private PatchField<List<PatchPhotoRequest>> photos = PatchField.empty();
+    private PatchField<@NotNull List<@NotNull @Valid PatchPhotoRequest>> photos = PatchField.empty();
 
     public void setId(UUID id) {
         this.id = id;
