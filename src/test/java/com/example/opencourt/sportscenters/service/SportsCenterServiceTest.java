@@ -128,7 +128,7 @@ public class SportsCenterServiceTest {
         assertSame(savedSportsCenter, result);
         InOrder inOrder = inOrder(sportsCenterRepository, imageService, pendingImageUploadRepository);
         verify(uploadValidator).validate(same(fixture.request()), same(fixture.files()));
-        verify(uniqueDayOfWeekValidator).validate(eq(fixture.request().weekSchedule()));
+        verify(uniqueDayOfWeekValidator).validate(same(fixture.request()));
         verify(sportsCenterMapper).toModel(same(fixture.request()), metadataCaptor.capture());
         inOrder.verify(pendingImageUploadRepository).save(pendingImageUploadCaptor.capture());
         inOrder.verify(imageService).upload(photoUploadCaptor.capture());

@@ -65,7 +65,7 @@ public class SportsCenterService {
     public SportsCenter create(CreateSportsCenterRequest request, MultiValueMap<String, MultipartFile> filesString) throws IOException {
         uploadValidator.validate(request, filesString);
 
-        uniqueDayOfWeekValidator.validate(request.weekSchedule());
+        uniqueDayOfWeekValidator.validate(request);
 
         Map<UUID, MultipartFile> files = new HashMap<>();
         for (String tempId : filesString.keySet()) {
