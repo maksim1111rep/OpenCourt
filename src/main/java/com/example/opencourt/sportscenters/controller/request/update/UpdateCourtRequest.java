@@ -38,6 +38,10 @@ public class UpdateCourtRequest {
 
     private PatchField<@NotNull List<@NotNull @Valid PatchPhotoRequest>> photos = PatchField.empty();
 
+    public PatchField<List<PatchPhotoRequest>> getPhotos() {
+        return photos;
+    }
+
     public void setId(UUID id) {
         this.id = id;
     }

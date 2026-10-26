@@ -21,11 +21,13 @@ import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
-public class CreateSportsCenterUploadValidatorTest {
-    private final CreateSportsCenterUploadValidator createSportsCenterUploadValidator =
-            new CreateSportsCenterUploadValidator();
+public class PhotoUploadRequestValidatorCreateTest {
+    private final PhotoUploadRequestValidator photoUploadRequestValidator =
+            new PhotoUploadRequestValidator();
 
     private CreateDayScheduleRequest createDayScheduleRequest(DayOfWeek dayOfWeek) {
         return new CreateDayScheduleRequest(dayOfWeek, DayType.OPEN_24_HOURS, List.of());
@@ -77,7 +79,7 @@ public class CreateSportsCenterUploadValidatorTest {
         MultiValueMap<String, MultipartFile> files = createMapOfFiles(tempFileIds);
 
         IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
-                () -> createSportsCenterUploadValidator.checkValidTemporaryIds(createSportsCenterRequest, files));
+                () -> photoUploadRequestValidator.validate(createSportsCenterRequest, files));
         assertEquals("Temporary IDs must be unique in metadata", exception.getMessage());
     }
 
@@ -96,7 +98,7 @@ public class CreateSportsCenterUploadValidatorTest {
         MultiValueMap<String, MultipartFile> files = createMapOfFiles(tempFileIds);
 
         IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
-                () -> createSportsCenterUploadValidator.checkValidTemporaryIds(createSportsCenterRequest, files));
+                () -> photoUploadRequestValidator.validate(createSportsCenterRequest, files));
         assertEquals("Temporary IDs must be unique in metadata", exception.getMessage());
     }
 
@@ -112,7 +114,7 @@ public class CreateSportsCenterUploadValidatorTest {
         MultiValueMap<String, MultipartFile> files = createMapOfFiles(tempFileIds);
 
         IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
-                () -> createSportsCenterUploadValidator.checkValidTemporaryIds(createSportsCenterRequest, files));
+                () -> photoUploadRequestValidator.validate(createSportsCenterRequest, files));
         assertEquals("Temporary IDs in files must be unique", exception.getMessage());
     }
 
@@ -126,7 +128,7 @@ public class CreateSportsCenterUploadValidatorTest {
         MultiValueMap<String, MultipartFile> files = createMapOfFiles(tempFileIds);
 
         IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
-                () -> createSportsCenterUploadValidator.checkValidTemporaryIds(createSportsCenterRequest, files));
+                () -> photoUploadRequestValidator.validate(createSportsCenterRequest, files));
         assertEquals("Temporary ID must have exactly 1 file", exception.getMessage());
     }
 
@@ -140,7 +142,7 @@ public class CreateSportsCenterUploadValidatorTest {
         MultiValueMap<String, MultipartFile> files = createMapOfFiles(tempFileIds);
 
         IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
-                () -> createSportsCenterUploadValidator.checkValidTemporaryIds(createSportsCenterRequest, files));
+                () -> photoUploadRequestValidator.validate(createSportsCenterRequest, files));
         assertEquals("Files must contain all and only temporary IDs from metadata", exception.getMessage());
     }
 
@@ -154,7 +156,7 @@ public class CreateSportsCenterUploadValidatorTest {
         MultiValueMap<String, MultipartFile> files = createMapOfFiles(tempFileIds);
 
         IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
-                () -> createSportsCenterUploadValidator.checkValidTemporaryIds(createSportsCenterRequest, files));
+                () -> photoUploadRequestValidator.validate(createSportsCenterRequest, files));
         assertEquals("Files must contain all and only temporary IDs from metadata", exception.getMessage());
     }
 
@@ -167,7 +169,6 @@ public class CreateSportsCenterUploadValidatorTest {
         List<String> tempFileIds = List.of(tempId1.toString(), tempId2.toString(), tempId3.toString());
         MultiValueMap<String, MultipartFile> files = createMapOfFiles(tempFileIds);
 
-        assertDoesNotThrow(
-                () -> createSportsCenterUploadValidator.checkValidTemporaryIds(createSportsCenterRequest, files));
+        assertDoesNotThrow(() -> photoUploadRequestValidator.validate(createSportsCenterRequest, files));
     }
 }

@@ -12,7 +12,7 @@ import com.example.opencourt.sportscenters.repository.PendingImageUploadReposito
 import com.example.opencourt.sportscenters.repository.SportsCenterRepository;
 import com.example.opencourt.sportscenters.upload.PhotoUpload;
 import com.example.opencourt.sportscenters.upload.PreparedPhotoMetadata;
-import com.example.opencourt.sportscenters.validation.CreateSportsCenterUploadValidator;
+import com.example.opencourt.sportscenters.validation.PhotoUploadRequestValidator;
 import com.example.opencourt.sportscenters.validation.UniqueDayOfWeekValidator;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -37,7 +37,7 @@ public class SportsCenterService {
     );
 
     private final SportsCenterMapper sportsCenterMapper;
-    private final CreateSportsCenterUploadValidator uploadValidator;
+    private final PhotoUploadRequestValidator uploadValidator;
     private final UniqueDayOfWeekValidator uniqueDayOfWeekValidator;
     private final ImageService imageService;
     private final SportsCenterRepository sportsCenterRepository;
@@ -47,7 +47,7 @@ public class SportsCenterService {
 
     @Autowired
     public SportsCenterService(
-            SportsCenterMapper sportsCenterMapper, CreateSportsCenterUploadValidator uploadValidator,
+            SportsCenterMapper sportsCenterMapper, PhotoUploadRequestValidator uploadValidator,
             UniqueDayOfWeekValidator uniqueDayOfWeekValidator, ImageService imageService,
             SportsCenterRepository sportsCenterRepository, SportsCenterDeletionTransaction sportsCenterDeletionTransaction,
             PendingImageDeletionRepository pendingImageDeletionRepository,
@@ -63,7 +63,7 @@ public class SportsCenterService {
     }
 
     public SportsCenter create(CreateSportsCenterRequest request, MultiValueMap<String, MultipartFile> filesString) throws IOException {
-        uploadValidator.checkValidTemporaryIds(request, filesString);
+        uploadValidator.validate(request, filesString);
 
         uniqueDayOfWeekValidator.validate(request.weekSchedule());
 

@@ -18,6 +18,10 @@ public class PatchPhotoRequest {
     @Max(value = 9, message = "Position of photo must must not exceed 9")
     private Short position;
 
+    public PatchField<UUID> getTempId() {
+        return tempId;
+    }
+
     public void setId(UUID id) {
         this.id = PatchField.of(id);
     }

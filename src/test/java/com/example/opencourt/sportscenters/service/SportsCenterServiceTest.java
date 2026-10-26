@@ -12,7 +12,7 @@ import com.example.opencourt.sportscenters.repository.PendingImageUploadReposito
 import com.example.opencourt.sportscenters.repository.SportsCenterRepository;
 import com.example.opencourt.sportscenters.upload.PhotoUpload;
 import com.example.opencourt.sportscenters.upload.PreparedPhotoMetadata;
-import com.example.opencourt.sportscenters.validation.CreateSportsCenterUploadValidator;
+import com.example.opencourt.sportscenters.validation.PhotoUploadRequestValidator;
 import com.example.opencourt.sportscenters.validation.UniqueDayOfWeekValidator;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -45,7 +45,7 @@ public class SportsCenterServiceTest {
     private SportsCenterMapper sportsCenterMapper;
 
     @Mock
-    private CreateSportsCenterUploadValidator uploadValidator;
+    private PhotoUploadRequestValidator uploadValidator;
 
     @Mock
     private UniqueDayOfWeekValidator uniqueDayOfWeekValidator;
@@ -127,7 +127,7 @@ public class SportsCenterServiceTest {
 
         assertSame(savedSportsCenter, result);
         InOrder inOrder = inOrder(sportsCenterRepository, imageService, pendingImageUploadRepository);
-        verify(uploadValidator).checkValidTemporaryIds(same(fixture.request()), same(fixture.files()));
+        verify(uploadValidator).validate(same(fixture.request()), same(fixture.files()));
         verify(uniqueDayOfWeekValidator).validate(eq(fixture.request().weekSchedule()));
         verify(sportsCenterMapper).toModel(same(fixture.request()), metadataCaptor.capture());
         inOrder.verify(pendingImageUploadRepository).save(pendingImageUploadCaptor.capture());
