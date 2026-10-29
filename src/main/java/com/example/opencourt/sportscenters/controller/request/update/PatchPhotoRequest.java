@@ -26,6 +26,10 @@ public class PatchPhotoRequest {
         return tempId;
     }
 
+    public Short getPosition() {
+        return position;
+    }
+
     public void setId(UUID id) {
         this.id = PatchField.of(id);
     }

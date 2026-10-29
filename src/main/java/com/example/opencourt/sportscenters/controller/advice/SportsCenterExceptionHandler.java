@@ -1,6 +1,7 @@
 package com.example.opencourt.sportscenters.controller.advice;
 
 import com.example.opencourt.sportscenters.controller.etag.InvalidEntityTagException;
+import com.example.opencourt.sportscenters.service.exception.PhotoNotFoundException;
 import com.example.opencourt.sportscenters.service.exception.SportsCenterVersionConflictException;
 import com.example.opencourt.sportscenters.service.exception.SportsCenterVersionRequiredException;
 import org.springframework.http.HttpStatus;
@@ -38,6 +39,16 @@ public class SportsCenterExceptionHandler {
                 exception.getMessage()
         );
         problemDetail.setTitle("Sport center version required");
+        return problemDetail;
+    }
+
+    @ExceptionHandler(PhotoNotFoundException.class)
+    public ProblemDetail handlePhotoNotFoundException(PhotoNotFoundException exception) {
+        ProblemDetail problemDetail = ProblemDetail.forStatusAndDetail(
+                HttpStatus.NOT_FOUND,
+                exception.getMessage()
+        );
+        problemDetail.setTitle("Photo not found");
         return problemDetail;
     }
 }
