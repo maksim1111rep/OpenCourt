@@ -1,36 +1,28 @@
 package com.example.opencourt.sportscenters.controller.request.update;
 
 import jakarta.validation.ConstraintViolation;
-import jakarta.validation.Validation;
 import jakarta.validation.Validator;
-import jakarta.validation.ValidatorFactory;
-import org.junit.jupiter.api.AfterAll;
-import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
 
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+@SpringBootTest
 public class PatchPhotoRequestTest {
-    private static final String IDENTIFIER_VALIDATION_MESSAGE =
-            "Exactly one of ID and Temporary ID must be present and not null";
+    private static final String IDENTIFIER_PRESENCE_VALIDATION_MESSAGE =
+            "Exactly one of ID and Temporary ID must be present";
+    private static final String PHOTO_ID_VALIDATION_MESSAGE = "Photo ID must not be null";
+    private static final String TEMPORARY_PHOTO_ID_VALIDATION_MESSAGE =
+            "Temporary photo ID must not be null";
 
-    private static ValidatorFactory validatorFactory;
-    private static Validator validator;
-
-    @BeforeAll
-    public static void setUpValidator() {
-        validatorFactory = Validation.buildDefaultValidatorFactory();
-        validator = validatorFactory.getValidator();
-    }
-
-    @AfterAll
-    public static void closeValidatorFactory() {
-        validatorFactory.close();
-    }
+    @Autowired
+    private Validator validator;
 
     @Test
     public void shouldPassValidationWhenOnlyIdSpecified() {
@@ -58,7 +50,7 @@ public class PatchPhotoRequestTest {
 
         Set<ConstraintViolation<PatchPhotoRequest>> violations = validator.validate(request);
 
-        assertIdentifierViolation(violations);
+        assertIdentifierViolations(violations, IDENTIFIER_PRESENCE_VALIDATION_MESSAGE);
     }
 
     @Test
@@ -69,7 +61,7 @@ public class PatchPhotoRequestTest {
 
         Set<ConstraintViolation<PatchPhotoRequest>> violations = validator.validate(request);
 
-        assertIdentifierViolation(violations);
+        assertIdentifierViolations(violations, IDENTIFIER_PRESENCE_VALIDATION_MESSAGE);
     }
 
     @Test
@@ -79,7 +71,7 @@ public class PatchPhotoRequestTest {
 
         Set<ConstraintViolation<PatchPhotoRequest>> violations = validator.validate(request);
 
-        assertIdentifierViolation(violations);
+        assertIdentifierViolations(violations, PHOTO_ID_VALIDATION_MESSAGE);
     }
 
     @Test
@@ -90,7 +82,11 @@ public class PatchPhotoRequestTest {
 
         Set<ConstraintViolation<PatchPhotoRequest>> violations = validator.validate(request);
 
-        assertIdentifierViolation(violations);
+        assertIdentifierViolations(
+                violations,
+                IDENTIFIER_PRESENCE_VALIDATION_MESSAGE,
+                PHOTO_ID_VALIDATION_MESSAGE
+        );
     }
 
     @Test
@@ -101,7 +97,11 @@ public class PatchPhotoRequestTest {
 
         Set<ConstraintViolation<PatchPhotoRequest>> violations = validator.validate(request);
 
-        assertIdentifierViolation(violations);
+        assertIdentifierViolations(
+                violations,
+                IDENTIFIER_PRESENCE_VALIDATION_MESSAGE,
+                TEMPORARY_PHOTO_ID_VALIDATION_MESSAGE
+        );
     }
 
     private static PatchPhotoRequest createRequestWithPosition() {
@@ -110,8 +110,14 @@ public class PatchPhotoRequestTest {
         return request;
     }
 
-    private static void assertIdentifierViolation(Set<ConstraintViolation<PatchPhotoRequest>> violations) {
-        assertEquals(1, violations.size());
-        assertEquals(IDENTIFIER_VALIDATION_MESSAGE, violations.iterator().next().getMessage());
+    private static void assertIdentifierViolations(
+            Set<ConstraintViolation<PatchPhotoRequest>> violations,
+            String... expectedMessages
+    ) {
+        assertEquals(expectedMessages.length, violations.size());
+        Set<String> actualMessages = violations.stream()
+                .map(ConstraintViolation::getMessage)
+                .collect(Collectors.toSet());
+        assertEquals(Set.of(expectedMessages), actualMessages);
     }
 }

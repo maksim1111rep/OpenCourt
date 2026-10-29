@@ -9,9 +9,9 @@ import jakarta.validation.constraints.NotNull;
 import java.util.UUID;
 
 public class PatchPhotoRequest {
-    private PatchField<UUID> id = PatchField.empty();
+    private PatchField<@NotNull(message = "Photo ID must not be null") UUID> id = PatchField.empty();
 
-    private PatchField<UUID> tempId = PatchField.empty();
+    private PatchField<@NotNull(message = "Temporary photo ID must not be null") UUID> tempId = PatchField.empty();
 
     @NotNull(message = "Position of photo must not be null")
     @Min(value = 1, message = "Position of photo must be at least 1")
@@ -38,12 +38,8 @@ public class PatchPhotoRequest {
         this.position = position;
     }
 
-    @AssertTrue(message = "Exactly one of ID and Temporary ID must be present and not null")
+    @AssertTrue(message = "Exactly one of ID and Temporary ID must be present")
     public boolean isExactlyOneIdentifierSpecified() {
-        if (id.isPresent() == tempId.isPresent()) {
-            return false;
-        }
-        PatchField<UUID> identifier = id.isPresent() ? id : tempId;
-        return identifier.getValue() != null;
+        return id.isPresent() != tempId.isPresent();
     }
 }
