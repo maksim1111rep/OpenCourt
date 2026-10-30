@@ -42,6 +42,38 @@ public class UpdateCourtRequest {
         return id;
     }
 
+    public PatchField<String> getName() {
+        return name;
+    }
+
+    public PatchField<Short> getPosition() {
+        return position;
+    }
+
+    public PatchField<CourtType> getType() {
+        return type;
+    }
+
+    public PatchField<CourtConfiguration> getConfiguration() {
+        return configuration;
+    }
+
+    public PatchField<CourtMaterial> getMaterial() {
+        return material;
+    }
+
+    public PatchField<Boolean> getLighting() {
+        return lighting;
+    }
+
+    public PatchField<Short> getHeight() {
+        return height;
+    }
+
+    public PatchField<CourtMarking> getMarking() {
+        return marking;
+    }
+
     public PatchField<List<PatchPhotoRequest>> getPhotos() {
         return photos;
     }
