@@ -1,115 +1,123 @@
 package com.example.opencourt.sportscenters.mapper;
 
 import com.example.opencourt.sportscenters.controller.request.create.CreateDayScheduleRequest;
-import com.example.opencourt.sportscenters.controller.request.create.CreateTimeRangeRequest;
-import com.example.opencourt.sportscenters.model.*;
+import com.example.opencourt.sportscenters.mapper.strategy.DayScheduleMappingStrategy;
+import com.example.opencourt.sportscenters.model.DaySchedule;
+import com.example.opencourt.sportscenters.model.DayScheduleDayOff;
+import com.example.opencourt.sportscenters.model.DayScheduleOpen24Hours;
+import com.example.opencourt.sportscenters.model.DayScheduleWorkDay;
+import com.example.opencourt.sportscenters.model.DayType;
+import com.example.opencourt.sportscenters.model.TimeRange;
 import com.example.opencourt.sportscenters.persistence.DayScheduleEntity;
 import com.example.opencourt.sportscenters.persistence.SportsCenterEntity;
 import com.example.opencourt.sportscenters.persistence.TimeRangeEntity;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.DayOfWeek;
 import java.time.LocalTime;
 import java.util.List;
-import java.util.UUID;
 
-import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.Mockito.*;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.same;
+import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
+import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 public class DayScheduleMapperTest {
+
     @Mock
     private TimeRangeMapper timeRangeMapper;
 
-    @InjectMocks
+    @Mock
+    private DayScheduleMappingStrategy dayOffStrategy;
+
+    @Mock
+    private DayScheduleMappingStrategy workDayStrategy;
+
+    @Mock
+    private DayScheduleMappingStrategy open24HoursStrategy;
+
+    @Mock
+    private DayScheduleMappingStrategy duplicateStrategy;
+
     private DayScheduleMapper dayScheduleMapper;
 
-    private CreateDayScheduleRequest createDayScheduleRequest(
-            DayOfWeek dayOfWeek, DayType dayType, List<CreateTimeRangeRequest> ranges) {
-        return new CreateDayScheduleRequest(dayOfWeek, dayType, ranges);
-    }
-
-    private CreateTimeRangeRequest createTimeRangeRequest(LocalTime startTime, LocalTime endTime) {
-        return new CreateTimeRangeRequest(startTime, endTime);
-    }
-
-    @Test
-    public void shouldThrowIllegalArgumentExceptionWhenDayOffContainsTimeRanges() {
-        CreateTimeRangeRequest timeRangeRequest = createTimeRangeRequest(
-                LocalTime.of(1, 10), LocalTime.of(3, 10));
-        List<CreateTimeRangeRequest> timeRangeRequestList = List.of(timeRangeRequest);
-        CreateDayScheduleRequest dayScheduleRequest = createDayScheduleRequest(
-                DayOfWeek.MONDAY, DayType.DAY_OFF, timeRangeRequestList);
-
-        IllegalArgumentException exception =  assertThrows(
-                IllegalArgumentException.class, () -> dayScheduleMapper.toModel(dayScheduleRequest));
-        assertEquals("Day off must not contain time ranges", exception.getMessage());
-        verifyNoInteractions(timeRangeMapper);
+    @BeforeEach
+    public void setUp() {
+        when(dayOffStrategy.supportedType()).thenReturn(DayType.DAY_OFF);
+        when(workDayStrategy.supportedType()).thenReturn(DayType.WORK_DAY);
+        when(open24HoursStrategy.supportedType()).thenReturn(DayType.OPEN_24_HOURS);
+        dayScheduleMapper = new DayScheduleMapper(
+                timeRangeMapper, List.of(dayOffStrategy, workDayStrategy, open24HoursStrategy));
+        clearInvocations(dayOffStrategy, workDayStrategy, open24HoursStrategy);
     }
 
     @Test
-    public void shouldThrowIllegalArgumentExceptionWhenOpen24HoursDayContainsTimeRanges() {
-        CreateTimeRangeRequest timeRangeRequest = createTimeRangeRequest(
-                LocalTime.of(1, 10), LocalTime.of(3, 10));
-        List<CreateTimeRangeRequest> timeRangeRequestList = List.of(timeRangeRequest);
-        CreateDayScheduleRequest dayScheduleRequest = createDayScheduleRequest(
-                DayOfWeek.MONDAY, DayType.OPEN_24_HOURS, timeRangeRequestList);
+    public void shouldDelegateCreateRequestMappingToMatchingStrategy() {
+        CreateDayScheduleRequest request =
+                new CreateDayScheduleRequest(DayOfWeek.MONDAY, DayType.DAY_OFF, List.of());
+        DaySchedule expectedDaySchedule = new DayScheduleDayOff(null);
+        when(dayOffStrategy.toModel(same(request))).thenReturn(expectedDaySchedule);
 
-        IllegalArgumentException exception =  assertThrows(
-                IllegalArgumentException.class, () -> dayScheduleMapper.toModel(dayScheduleRequest));
-        assertEquals("Open 24 hours day must not contain time ranges", exception.getMessage());
-        verifyNoInteractions(timeRangeMapper);
+        DaySchedule actualDaySchedule = assertDoesNotThrow(() -> dayScheduleMapper.toModel(request));
+
+        assertSame(expectedDaySchedule, actualDaySchedule);
+        verify(dayOffStrategy).toModel(same(request));
+        verifyNoMoreInteractions(dayOffStrategy);
+        verifyNoInteractions(workDayStrategy, open24HoursStrategy);
     }
 
     @Test
-    public void shouldMapDayScheduleRequestWithDayOffTypeToModelWhenAllGood() {
-        List<CreateTimeRangeRequest> timeRangeRequestList = List.of();
-        CreateDayScheduleRequest dayScheduleRequest = createDayScheduleRequest(
-                DayOfWeek.MONDAY, DayType.DAY_OFF, timeRangeRequestList);
+    public void shouldDelegateEntityMappingToMatchingStrategy() {
+        DayScheduleEntity entity =
+                new DayScheduleEntity(new SportsCenterEntity(), DayOfWeek.FRIDAY, DayType.WORK_DAY);
+        TimeRange timeRange = new TimeRange(null, LocalTime.of(9, 0), LocalTime.of(18, 0));
+        DaySchedule expectedDaySchedule = new DayScheduleWorkDay(null, List.of(timeRange));
+        when(workDayStrategy.toModel(same(entity))).thenReturn(expectedDaySchedule);
 
-        DayScheduleDayOff dayOff = (DayScheduleDayOff)
-                assertDoesNotThrow(() -> dayScheduleMapper.toModel(dayScheduleRequest));
-        verifyNoInteractions(timeRangeMapper);
-        assertNull(dayOff.id());
+        DaySchedule actualDaySchedule = assertDoesNotThrow(() -> dayScheduleMapper.toModel(entity));
+
+        assertSame(expectedDaySchedule, actualDaySchedule);
+        verify(workDayStrategy).toModel(same(entity));
+        verifyNoMoreInteractions(workDayStrategy);
+        verifyNoInteractions(dayOffStrategy, open24HoursStrategy);
     }
 
     @Test
-    public void shouldMapDayScheduleRequestWithOpen24HoursTypeToModelWhenAllGood() {
-        List<CreateTimeRangeRequest> timeRangeRequestList = List.of();
-        CreateDayScheduleRequest dayScheduleRequest = createDayScheduleRequest(
-                DayOfWeek.MONDAY, DayType.OPEN_24_HOURS, timeRangeRequestList);
+    public void shouldThrowIllegalStateExceptionWhenStrategyIsMissing() {
+        List<DayScheduleMappingStrategy> strategies = List.of(dayOffStrategy, workDayStrategy);
 
-        DayScheduleOpen24Hours open24Hours = (DayScheduleOpen24Hours)
-                assertDoesNotThrow(() -> dayScheduleMapper.toModel(dayScheduleRequest));
-        verifyNoInteractions(timeRangeMapper);
-        assertNull(open24Hours.id());
+        IllegalStateException exception = assertThrows(
+                IllegalStateException.class, () -> new DayScheduleMapper(timeRangeMapper, strategies));
+
+        assertEquals(
+                "Could not find day schedule mapping strategy for type: OPEN_24_HOURS", exception.getMessage());
     }
 
     @Test
-    public void shouldMapDayScheduleRequestWithWorkDayTypeToModelWhenAllGood() {
-        LocalTime startTime1 = LocalTime.of(1, 10), endTime1 = LocalTime.of(3, 10);
-        CreateTimeRangeRequest timeRangeRequest1 = createTimeRangeRequest(startTime1, endTime1);
-        LocalTime startTime2 = LocalTime.of(10, 10), endTime2 = LocalTime.of(20, 10);
-        CreateTimeRangeRequest timeRangeRequest2 = createTimeRangeRequest(startTime2, endTime2);
-        List<CreateTimeRangeRequest> timeRangeRequestList = List.of(timeRangeRequest1, timeRangeRequest2);
-        TimeRange timeRangeModel1 = new TimeRange(null, startTime1, endTime1);
-        TimeRange timeRangeModel2 = new TimeRange(null, startTime2, endTime2);
-        when(timeRangeMapper.toModel(timeRangeRequest1)).thenReturn(timeRangeModel1);
-        when(timeRangeMapper.toModel(timeRangeRequest2)).thenReturn(timeRangeModel2);
-        CreateDayScheduleRequest dayScheduleRequest = createDayScheduleRequest(
-                DayOfWeek.MONDAY, DayType.WORK_DAY, timeRangeRequestList);
+    public void shouldThrowIllegalStateExceptionWhenStrategiesHaveSameType() {
+        when(duplicateStrategy.supportedType()).thenReturn(DayType.DAY_OFF);
+        List<DayScheduleMappingStrategy> strategies =
+                List.of(dayOffStrategy, duplicateStrategy, workDayStrategy, open24HoursStrategy);
 
-        DayScheduleWorkDay workDay = (DayScheduleWorkDay)
-                assertDoesNotThrow(() -> dayScheduleMapper.toModel(dayScheduleRequest));
-        verify(timeRangeMapper).toModel(timeRangeRequest1);
-        verify(timeRangeMapper).toModel(timeRangeRequest2);
-        assertNull(workDay.id());
-        assertEquals(List.of(timeRangeModel1, timeRangeModel2), workDay.ranges());
+        IllegalStateException exception = assertThrows(
+                IllegalStateException.class, () -> new DayScheduleMapper(timeRangeMapper, strategies));
+
+        assertEquals(
+                "Multiple day schedule mapping strategies found for type: DAY_OFF", exception.getMessage());
     }
 
     @Test
@@ -119,8 +127,8 @@ public class DayScheduleMapperTest {
         DayOfWeek dayOfWeek = DayOfWeek.MONDAY;
         DayType dayType = DayType.DAY_OFF;
 
-        DayScheduleEntity dayScheduleEntity = dayScheduleMapper.toEntity(
-                dayOfWeek, dayOffModel, sportsCenterEntity);
+        DayScheduleEntity dayScheduleEntity = assertDoesNotThrow(
+                () -> dayScheduleMapper.toEntity(dayOfWeek, dayOffModel, sportsCenterEntity));
 
         verifyNoInteractions(timeRangeMapper);
         assertNull(dayScheduleEntity.getId());
@@ -137,8 +145,8 @@ public class DayScheduleMapperTest {
         DayOfWeek dayOfWeek = DayOfWeek.TUESDAY;
         DayType dayType = DayType.OPEN_24_HOURS;
 
-        DayScheduleEntity dayScheduleEntity = dayScheduleMapper.toEntity(
-                dayOfWeek, open24HoursModel, sportsCenterEntity);
+        DayScheduleEntity dayScheduleEntity = assertDoesNotThrow(
+                () -> dayScheduleMapper.toEntity(dayOfWeek, open24HoursModel, sportsCenterEntity));
 
         verifyNoInteractions(timeRangeMapper);
         assertNull(dayScheduleEntity.getId());
@@ -157,80 +165,26 @@ public class DayScheduleMapperTest {
         TimeRangeEntity timeRangeEntity1 = new TimeRangeEntity();
         TimeRangeEntity timeRangeEntity2 = new TimeRangeEntity();
         List<TimeRangeEntity> timeRangeEntityList = List.of(timeRangeEntity1, timeRangeEntity2);
-        DayScheduleWorkDay workDayModel = new DayScheduleWorkDay(
-                null, List.of(timeRangeModel1, timeRangeModel2));
+        DayScheduleWorkDay workDayModel =
+                new DayScheduleWorkDay(null, List.of(timeRangeModel1, timeRangeModel2));
         SportsCenterEntity sportsCenterEntity = new SportsCenterEntity();
         DayOfWeek dayOfWeek = DayOfWeek.FRIDAY;
         DayType dayType = DayType.WORK_DAY;
+        when(timeRangeMapper.toEntity(same(timeRangeModel1), any(DayScheduleEntity.class)))
+                .thenReturn(timeRangeEntity1);
+        when(timeRangeMapper.toEntity(same(timeRangeModel2), any(DayScheduleEntity.class)))
+                .thenReturn(timeRangeEntity2);
 
-        when(timeRangeMapper.toEntity(same(timeRangeModel1), any(DayScheduleEntity.class))).thenReturn(timeRangeEntity1);
-        when(timeRangeMapper.toEntity(same(timeRangeModel2), any(DayScheduleEntity.class))).thenReturn(timeRangeEntity2);
-
-        DayScheduleEntity dayScheduleEntity = dayScheduleMapper.toEntity(dayOfWeek, workDayModel, sportsCenterEntity);
+        DayScheduleEntity dayScheduleEntity = assertDoesNotThrow(
+                () -> dayScheduleMapper.toEntity(dayOfWeek, workDayModel, sportsCenterEntity));
 
         verify(timeRangeMapper).toEntity(same(timeRangeModel1), same(dayScheduleEntity));
         verify(timeRangeMapper).toEntity(same(timeRangeModel2), same(dayScheduleEntity));
         verifyNoMoreInteractions(timeRangeMapper);
-
         assertNull(dayScheduleEntity.getId());
         assertSame(sportsCenterEntity, dayScheduleEntity.getSportsCenter());
         assertEquals(dayOfWeek, dayScheduleEntity.getDayOfWeek());
         assertEquals(dayType, dayScheduleEntity.getDayType());
         assertEquals(timeRangeEntityList, dayScheduleEntity.getTimeRanges());
-    }
-
-    @Test
-    public void shouldMapDayOffEntityToModelWithId() {
-        UUID dayScheduleId = UUID.randomUUID();
-        DayScheduleEntity dayScheduleEntity = new DayScheduleEntity(
-                new SportsCenterEntity(), DayOfWeek.MONDAY, DayType.DAY_OFF);
-        ReflectionTestUtils.setField(dayScheduleEntity, "id", dayScheduleId);
-        DayScheduleDayOff expectedDayOff = new DayScheduleDayOff(dayScheduleId);
-
-        DaySchedule actualDaySchedule = dayScheduleMapper.toModel(dayScheduleEntity);
-
-        verifyNoInteractions(timeRangeMapper);
-        assertEquals(expectedDayOff, actualDaySchedule);
-    }
-
-    @Test
-    public void shouldMapOpen24HoursEntityToModelWithId() {
-        UUID dayScheduleId = UUID.randomUUID();
-        DayScheduleEntity dayScheduleEntity = new DayScheduleEntity(
-                new SportsCenterEntity(), DayOfWeek.TUESDAY, DayType.OPEN_24_HOURS);
-        ReflectionTestUtils.setField(dayScheduleEntity, "id", dayScheduleId);
-        DayScheduleOpen24Hours expectedOpen24Hours = new DayScheduleOpen24Hours(dayScheduleId);
-
-        DaySchedule actualDaySchedule = dayScheduleMapper.toModel(dayScheduleEntity);
-
-        verifyNoInteractions(timeRangeMapper);
-        assertEquals(expectedOpen24Hours, actualDaySchedule);
-    }
-
-    @Test
-    public void shouldMapWorkDayEntityToModelWithRangesAndId() {
-        UUID dayScheduleId = UUID.randomUUID();
-        DayScheduleEntity dayScheduleEntity = new DayScheduleEntity(
-                new SportsCenterEntity(), DayOfWeek.FRIDAY, DayType.WORK_DAY);
-        ReflectionTestUtils.setField(dayScheduleEntity, "id", dayScheduleId);
-        TimeRangeEntity timeRangeEntity1 = new TimeRangeEntity();
-        TimeRangeEntity timeRangeEntity2 = new TimeRangeEntity();
-        dayScheduleEntity.addTimeRange(timeRangeEntity1);
-        dayScheduleEntity.addTimeRange(timeRangeEntity2);
-        TimeRange timeRangeModel1 = new TimeRange(
-                UUID.randomUUID(), LocalTime.of(9, 0), LocalTime.of(10, 0));
-        TimeRange timeRangeModel2 = new TimeRange(
-                UUID.randomUUID(), LocalTime.of(11, 0), LocalTime.of(12, 0));
-        DayScheduleWorkDay expectedWorkDay = new DayScheduleWorkDay(
-                dayScheduleId, List.of(timeRangeModel1, timeRangeModel2));
-        when(timeRangeMapper.toModel(timeRangeEntity1)).thenReturn(timeRangeModel1);
-        when(timeRangeMapper.toModel(timeRangeEntity2)).thenReturn(timeRangeModel2);
-
-        DaySchedule actualDaySchedule = dayScheduleMapper.toModel(dayScheduleEntity);
-
-        verify(timeRangeMapper).toModel(same(timeRangeEntity1));
-        verify(timeRangeMapper).toModel(same(timeRangeEntity2));
-        verifyNoMoreInteractions(timeRangeMapper);
-        assertEquals(expectedWorkDay, actualDaySchedule);
     }
 }

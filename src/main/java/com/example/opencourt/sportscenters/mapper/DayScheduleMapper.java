@@ -1,7 +1,7 @@
 package com.example.opencourt.sportscenters.mapper;
 
 import com.example.opencourt.sportscenters.controller.request.create.CreateDayScheduleRequest;
-import com.example.opencourt.sportscenters.controller.request.create.CreateTimeRangeRequest;
+import com.example.opencourt.sportscenters.mapper.strategy.DayScheduleMappingStrategy;
 import com.example.opencourt.sportscenters.model.*;
 import com.example.opencourt.sportscenters.persistence.DayScheduleEntity;
 import com.example.opencourt.sportscenters.persistence.SportsCenterEntity;
@@ -10,39 +10,23 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.time.DayOfWeek;
-import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Map;
 
 @Component
 public class DayScheduleMapper {
     private final TimeRangeMapper timeRangeMapper;
+    private final Map<DayType, DayScheduleMappingStrategy> strategiesByType;
 
     @Autowired
-    public DayScheduleMapper(TimeRangeMapper timeRangeMapper) {
+    public DayScheduleMapper(TimeRangeMapper timeRangeMapper, List<DayScheduleMappingStrategy> strategies) {
         this.timeRangeMapper = timeRangeMapper;
+        this.strategiesByType = createStrategiesByType(strategies);
     }
 
-    public DaySchedule toModel(CreateDayScheduleRequest dayScheduleRequest) {
-        DayType type = dayScheduleRequest.dayType();
-        List<CreateTimeRangeRequest> timeRangeRequests = dayScheduleRequest.ranges();
-        return switch (type) {
-            case DAY_OFF:
-                if (!timeRangeRequests.isEmpty()) {
-                    throw new IllegalArgumentException("Day off must not contain time ranges");
-                }
-                yield new DayScheduleDayOff(null);
-            case WORK_DAY:
-                List<TimeRange> timeRanges = new ArrayList<>();
-                for (CreateTimeRangeRequest timeRangeRequest : timeRangeRequests) {
-                    timeRanges.add(timeRangeMapper.toModel(timeRangeRequest));
-                }
-                yield new DayScheduleWorkDay(null, timeRanges);
-            case OPEN_24_HOURS:
-                if (!timeRangeRequests.isEmpty()) {
-                    throw new IllegalArgumentException("Open 24 hours day must not contain time ranges");
-                }
-                yield new DayScheduleOpen24Hours(null);
-        };
+    public DaySchedule toModel(CreateDayScheduleRequest request) {
+        return strategiesByType.get(request.dayType()).toModel(request);
     }
 
     public DayScheduleEntity toEntity(
@@ -56,17 +40,24 @@ public class DayScheduleMapper {
         return dayScheduleEntity;
     }
 
-    public DaySchedule toModel(DayScheduleEntity dayScheduleEntity) {
-        return switch (dayScheduleEntity.getDayType()) {
-            case DAY_OFF -> new DayScheduleDayOff(dayScheduleEntity.getId());
-            case OPEN_24_HOURS -> new DayScheduleOpen24Hours(dayScheduleEntity.getId());
-            case WORK_DAY -> {
-                List<TimeRange> timeRanges = new ArrayList<>();
-                for (TimeRangeEntity timeRangeEntity : dayScheduleEntity.getTimeRanges()) {
-                    timeRanges.add(timeRangeMapper.toModel(timeRangeEntity));
-                }
-                yield new DayScheduleWorkDay(dayScheduleEntity.getId(), timeRanges);
+    public DaySchedule toModel(DayScheduleEntity entity) {
+        return strategiesByType.get(entity.getDayType()).toModel(entity);
+    }
+
+    private static Map<DayType, DayScheduleMappingStrategy> createStrategiesByType(
+            List<DayScheduleMappingStrategy> strategies) {
+        Map<DayType, DayScheduleMappingStrategy> strategiesByType = new EnumMap<>(DayType.class);
+        for (DayScheduleMappingStrategy strategy : strategies) {
+            DayType type = strategy.supportedType();
+            if (strategiesByType.putIfAbsent(type, strategy) != null) {
+                throw new IllegalStateException("Multiple day schedule mapping strategies found for type: " + type);
             }
-        };
+        }
+        for (DayType type : DayType.values()) {
+            if (!strategiesByType.containsKey(type)) {
+                throw new IllegalStateException("Could not find day schedule mapping strategy for type: " + type);
+            }
+        }
+        return Map.copyOf(strategiesByType);
     }
 }
