@@ -143,8 +143,7 @@ public class SportsCenterServiceIntegrationTest {
         SportsCenterEntity sportsCenterEntity = createSportsCenterWithPhotos(imageKey1, imageKey2);
         UUID sportsCenterId = sportsCenterEntity.getId();
 
-        Optional<SportsCenter> optionalSportsCenter =
-                assertDoesNotThrow(() -> sportsCenterService.get(sportsCenterId));
+        Optional<SportsCenter> optionalSportsCenter = assertDoesNotThrow(() -> sportsCenterService.get(sportsCenterId));
         assertTrue(optionalSportsCenter.isPresent());
         SportsCenter sportsCenter = optionalSportsCenter.get();
         assertEquals(sportsCenterId, sportsCenter.id());
@@ -217,8 +216,7 @@ public class SportsCenterServiceIntegrationTest {
         SportsCenterEntity sportsCenterEntity = new SportsCenterEntity("Center", "Moscow", "Lenina 1", "+79001234567");
         for (DayOfWeek dayOfWeek : DayOfWeek.values()) {
             DayType dayType = dayOfWeek == DayOfWeek.MONDAY ? DayType.WORK_DAY : DayType.DAY_OFF;
-            DayScheduleEntity dayScheduleEntity =
-                    new DayScheduleEntity(sportsCenterEntity, dayOfWeek, dayType);
+            DayScheduleEntity dayScheduleEntity = new DayScheduleEntity(sportsCenterEntity, dayOfWeek, dayType);
             if (dayType == DayType.WORK_DAY) {
                 TimeRangeEntity timeRangeEntity = new TimeRangeEntity(
                         dayScheduleEntity, LocalTime.of(9, 0), LocalTime.of(18, 0));
@@ -261,10 +259,8 @@ public class SportsCenterServiceIntegrationTest {
         byte[] photoBytes1 = photoResource1.getContentAsByteArray();
         byte[] photoBytes2 = photoResource2.getContentAsByteArray();
         String mimeType1 = "image/jpeg", mimeType2 = "image/png";
-        MockMultipartFile photoFile1 = new MockMultipartFile(
-                tempId1.toString(), "photo1.jpg", mimeType1, photoBytes1);
-        MockMultipartFile photoFile2 = new MockMultipartFile(
-                tempId2.toString(), "photo2.png", mimeType2, photoBytes2);
+        MockMultipartFile photoFile1 = new MockMultipartFile(tempId1.toString(), "photo1.jpg", mimeType1, photoBytes1);
+        MockMultipartFile photoFile2 = new MockMultipartFile(tempId2.toString(), "photo2.png", mimeType2, photoBytes2);
         MultiValueMap<String, MultipartFile> files = new LinkedMultiValueMap<>();
         files.add(tempId1.toString(), photoFile1);
         files.add(tempId2.toString(), photoFile2);
@@ -305,8 +301,7 @@ public class SportsCenterServiceIntegrationTest {
                 new ExpectedCourt(courtName1, List.of("jpeg", "png")),
                 new ExpectedCourt(courtName2, List.of()));
 
-        return new CreateSportsCenterFixture(
-                sportsCenterRequest, files, expectedWeekSchedule, expectedCourts);
+        return new CreateSportsCenterFixture(sportsCenterRequest, files, expectedWeekSchedule, expectedCourts);
     }
 
     private void assertGeneratedPhotoName(String name, String extension) {

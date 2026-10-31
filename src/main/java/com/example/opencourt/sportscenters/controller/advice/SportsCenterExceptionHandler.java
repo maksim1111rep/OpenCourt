@@ -14,40 +14,30 @@ public class SportsCenterExceptionHandler {
 
     @ExceptionHandler(InvalidEntityTagException.class)
     public ProblemDetail handleInvalidEntityTagException(InvalidEntityTagException exception) {
-        ProblemDetail problemDetail = ProblemDetail.forStatusAndDetail(
-                HttpStatus.BAD_REQUEST,
-                exception.getMessage()
-        );
+        ProblemDetail problemDetail = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, exception.getMessage());
         problemDetail.setTitle("Invalid entity tag");
         return problemDetail;
     }
 
     @ExceptionHandler(SportsCenterVersionConflictException.class)
     public ProblemDetail handleSportsCenterVersionConflictException(SportsCenterVersionConflictException exception) {
-        ProblemDetail problemDetail = ProblemDetail.forStatusAndDetail(
-                HttpStatus.PRECONDITION_FAILED,
-                exception.getMessage()
-        );
+        ProblemDetail problemDetail = ProblemDetail.forStatusAndDetail(HttpStatus.PRECONDITION_FAILED,
+                exception.getMessage());
         problemDetail.setTitle("Sport center version conflict");
         return problemDetail;
     }
 
     @ExceptionHandler(SportsCenterVersionRequiredException.class)
     public ProblemDetail handleSportsCenterVersionRequiredException(SportsCenterVersionRequiredException exception) {
-        ProblemDetail problemDetail = ProblemDetail.forStatusAndDetail(
-                HttpStatus.PRECONDITION_REQUIRED,
-                exception.getMessage()
-        );
+        ProblemDetail problemDetail = ProblemDetail.forStatusAndDetail(HttpStatus.PRECONDITION_REQUIRED,
+                exception.getMessage());
         problemDetail.setTitle("Sport center version required");
         return problemDetail;
     }
 
     @ExceptionHandler(PhotoNotFoundException.class)
     public ProblemDetail handlePhotoNotFoundException(PhotoNotFoundException exception) {
-        ProblemDetail problemDetail = ProblemDetail.forStatusAndDetail(
-                HttpStatus.NOT_FOUND,
-                exception.getMessage()
-        );
+        ProblemDetail problemDetail = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, exception.getMessage());
         problemDetail.setTitle("Photo not found");
         return problemDetail;
     }

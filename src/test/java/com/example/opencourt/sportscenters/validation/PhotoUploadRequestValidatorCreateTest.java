@@ -26,8 +26,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 public class PhotoUploadRequestValidatorCreateTest {
-    private final PhotoUploadRequestValidator photoUploadRequestValidator =
-            new PhotoUploadRequestValidator();
+    private final PhotoUploadRequestValidator photoUploadRequestValidator = new PhotoUploadRequestValidator();
 
     private CreateDayScheduleRequest createDayScheduleRequest(DayOfWeek dayOfWeek) {
         return new CreateDayScheduleRequest(dayOfWeek, DayType.OPEN_24_HOURS, List.of());
@@ -61,8 +60,7 @@ public class PhotoUploadRequestValidatorCreateTest {
     private MultiValueMap<String, MultipartFile> createMapOfFiles(List<String> allTempIdList) {
         MultiValueMap<String, MultipartFile> files = new LinkedMultiValueMap<>();
         for (String tempId : allTempIdList) {
-            files.add(tempId, new MockMultipartFile(
-                    "name", "file.png", "image/png", new byte[] {1}));
+            files.add(tempId, new MockMultipartFile("name", "file.png", "image/png", new byte[] {1}));
         }
         return files;
     }

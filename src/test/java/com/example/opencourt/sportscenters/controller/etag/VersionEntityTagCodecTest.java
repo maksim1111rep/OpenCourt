@@ -29,8 +29,7 @@ public class VersionEntityTagCodecTest {
     public void shouldRejectNegativeVersionWhenFormatting() {
         long version = -1L;
 
-        IllegalArgumentException exception = assertThrows(
-                IllegalArgumentException.class,
+        IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
                 () -> entityTagCodec.formatVersion(version));
 
         assertEquals("Version must not be negative", exception.getMessage());
@@ -64,8 +63,7 @@ public class VersionEntityTagCodecTest {
             "\"9223372036854775808\""
     })
     public void shouldRejectInvalidEntityTag(String entityTag) {
-        InvalidEntityTagException exception = assertThrows(
-                InvalidEntityTagException.class,
+        InvalidEntityTagException exception = assertThrows(InvalidEntityTagException.class,
                 () -> entityTagCodec.parseVersion(entityTag));
 
         assertEquals("Entity tag must contain one quoted non-negative version", exception.getMessage());
@@ -75,7 +73,6 @@ public class VersionEntityTagCodecTest {
         return Stream.of(
                 Arguments.of(0L, "\"0\""),
                 Arguments.of(5L, "\"5\""),
-                Arguments.of(Long.MAX_VALUE, "\"9223372036854775807\"")
-        );
+                Arguments.of(Long.MAX_VALUE, "\"9223372036854775807\""));
     }
 }

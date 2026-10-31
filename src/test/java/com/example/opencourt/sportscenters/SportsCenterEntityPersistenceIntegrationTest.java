@@ -60,8 +60,7 @@ public class SportsCenterEntityPersistenceIntegrationTest {
         SportsCenterEntity sportsCenter = new SportsCenterEntity(nameCenter, cityCenter, addressCenter, phoneCenter);
 
         // Создаю рабочий день для центра
-        DayScheduleEntity workDay = new DayScheduleEntity(
-                sportsCenter, DayOfWeek.MONDAY, DayType.WORK_DAY);
+        DayScheduleEntity workDay = new DayScheduleEntity(sportsCenter, DayOfWeek.MONDAY, DayType.WORK_DAY);
         sportsCenter.addDaySchedule(workDay);
         for (DayOfWeek dayOfWeek : DayOfWeek.values()) {
             // создаю оставшиеся, уже нерабочие дни
@@ -71,8 +70,7 @@ public class SportsCenterEntityPersistenceIntegrationTest {
             }
         }
         // добавляю время для рабочего дня
-        TimeRangeEntity timeRange = new TimeRangeEntity(
-                workDay, LocalTime.of(10, 0), LocalTime.of(20, 0));
+        TimeRangeEntity timeRange = new TimeRangeEntity(workDay, LocalTime.of(10, 0), LocalTime.of(20, 0));
         workDay.addTimeRange(timeRange);
         // создаю корт
         CourtEntity court = new CourtEntity(sportsCenter, "Court 1", (short) 1, CourtType.INDOOR,

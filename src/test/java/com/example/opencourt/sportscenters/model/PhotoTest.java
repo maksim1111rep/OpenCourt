@@ -11,8 +11,7 @@ import static org.junit.jupiter.api.Assertions.*;
 public class PhotoTest {
     @Test
     public void shouldThrowIllegalArgumentExceptionWhenNullName() {
-        IllegalArgumentException exception = assertThrows(
-                IllegalArgumentException.class,
+        IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
                 () -> createPhoto(null, "image/jpeg", 1024L, (short) 1));
         assertEquals("Name must not be null", exception.getMessage());
     }
@@ -27,8 +26,7 @@ public class PhotoTest {
             "\n\r\n"
     })
     public void shouldThrowIllegalArgumentExceptionWhenBlankName(String name) {
-        IllegalArgumentException exception = assertThrows(
-                IllegalArgumentException.class,
+        IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
                 () -> createPhoto(name, "image/jpeg", 1024L, (short) 1));
         assertEquals("Name must not be blank", exception.getMessage());
     }
@@ -37,8 +35,7 @@ public class PhotoTest {
     public void shouldThrowIllegalArgumentExceptionWhenNameIsLongerThan256Characters() {
         String name = "a".repeat(257);
 
-        IllegalArgumentException exception = assertThrows(
-                IllegalArgumentException.class,
+        IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
                 () -> createPhoto(name, "image/jpeg", 1024L, (short) 1));
 
         assertEquals("Name must not be longer than 256 characters", exception.getMessage());
@@ -53,8 +50,8 @@ public class PhotoTest {
     public void shouldThrowIllegalArgumentExceptionWhenMimeTypeIsLongerThan32Characters() {
         String mimeType = "a".repeat(33);
 
-        IllegalArgumentException exception = assertThrows(
-                IllegalArgumentException.class, () -> createPhoto("name", mimeType, 1024L, (short) 1));
+        IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
+                () -> createPhoto("name", mimeType, 1024L, (short) 1));
 
         assertEquals("MIME type must not be longer than 32 characters", exception.getMessage());
     }
@@ -66,8 +63,7 @@ public class PhotoTest {
 
     @Test
     public void shouldThrowIllegalArgumentExceptionWhenMimeTypeIsNull() {
-        IllegalArgumentException exception = assertThrows(
-                IllegalArgumentException.class,
+        IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
                 () -> createPhoto("name", null, 1024L, (short) 1));
 
         assertEquals("MIME type must not be null", exception.getMessage());
@@ -76,16 +72,15 @@ public class PhotoTest {
     @ParameterizedTest
     @ValueSource(strings = {"", " ", "   ", "\n", "\r", "\n\r\n"})
     public void shouldThrowIllegalArgumentExceptionWhenMimeTypeIsBlank(String mimeType) {
-        IllegalArgumentException exception = assertThrows(
-                IllegalArgumentException.class, () -> createPhoto("name", mimeType, 1024L, (short) 1));
+        IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
+                () -> createPhoto("name", mimeType, 1024L, (short) 1));
 
         assertEquals("MIME type must not be blank", exception.getMessage());
     }
 
     @Test
     public void shouldThrowIllegalArgumentExceptionWhenSizeBytesIsNull() {
-        IllegalArgumentException exception = assertThrows(
-                IllegalArgumentException.class,
+        IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
                 () -> createPhoto("name", "image/jpeg", null, (short) 1));
 
         assertEquals("File size must not be null", exception.getMessage());
@@ -94,8 +89,7 @@ public class PhotoTest {
     @ParameterizedTest
     @ValueSource(longs = {-1L, 0L})
     public void shouldThrowIllegalArgumentExceptionWhenSizeBytesIsNotPositive(long sizeBytes) {
-        IllegalArgumentException exception = assertThrows(
-                IllegalArgumentException.class,
+        IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
                 () -> createPhoto("name", "image/jpeg", sizeBytes, (short)1));
 
         assertEquals("File size must be greater than 0 bytes", exception.getMessage());
@@ -108,8 +102,7 @@ public class PhotoTest {
 
     @Test
     public void shouldThrowIllegalArgumentExceptionWhenPositionIsNull() {
-        IllegalArgumentException exception = assertThrows(
-                IllegalArgumentException.class,
+        IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
                 () -> createPhoto("name", "image/jpeg", 1024L, null));
 
         assertEquals("Position must not be null", exception.getMessage());
@@ -118,8 +111,7 @@ public class PhotoTest {
     @ParameterizedTest
     @ValueSource(shorts = {0, 10})
     public void shouldThrowIllegalArgumentExceptionWhenPositionIsOutsideAllowedRange(short position) {
-        IllegalArgumentException exception = assertThrows(
-                IllegalArgumentException.class,
+        IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
                 () -> createPhoto("name", "image/jpeg", 1024L, position));
 
         assertEquals("Position must be between 1 and 9", exception.getMessage());

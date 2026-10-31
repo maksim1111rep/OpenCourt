@@ -135,8 +135,7 @@ public class PendingImageCleanupProcessorTest {
     public void shouldKeepFreshPendingImageUploadRecordWhenPhotoRecordAndImageAreMissing() {
         String imageKey = "image.jpg";
         PendingImageUploadEntity pendingImageUploadEntity = new PendingImageUploadEntity(imageKey);
-        ReflectionTestUtils.setField(pendingImageUploadEntity, "createdAt",
-                Instant.now().minus(Duration.ofMinutes(9)));
+        ReflectionTestUtils.setField(pendingImageUploadEntity, "createdAt", Instant.now().minus(Duration.ofMinutes(9)));
 
         when(imageService.getLastModificationTime(imageKey)).thenReturn(Optional.empty());
         when(photoRepository.findByName(imageKey)).thenReturn(Optional.empty());

@@ -105,10 +105,8 @@ public class PendingImageCleanupSchedulerIntegrationTest {
     }
 
     private void createPhoto(String imageKey) {
-        SportsCenterEntity sportsCenter =
-                new SportsCenterEntity("Center", "Moscow", "Lenina 1", "+79001234589");
-        CourtEntity court = new CourtEntity(
-                sportsCenter, "Court", (short) 1, null, null, null, null, null, null);
+        SportsCenterEntity sportsCenter = new SportsCenterEntity("Center", "Moscow", "Lenina 1", "+79001234589");
+        CourtEntity court = new CourtEntity(sportsCenter, "Court", (short) 1, null, null, null, null, null, null);
         PhotoEntity photo = new PhotoEntity(court, imageKey, "image/jpeg", 1_024L, (short) 1);
         sportsCenter.addCourt(court);
         court.addPhoto(photo);

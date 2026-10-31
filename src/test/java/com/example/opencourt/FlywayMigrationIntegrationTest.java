@@ -154,8 +154,7 @@ public class FlywayMigrationIntegrationTest {
 
     @Test
     public void shouldRejectDuplicateDayOfWeekWithinSportsCenter() {
-        UUID sportsCenterId = createSportsCenter(
-                "Center 1", "Moscow", "Lenina 1", "+79001234589");
+        UUID sportsCenterId = createSportsCenter("Center 1", "Moscow", "Lenina 1", "+79001234589");
         createDaySchedule(sportsCenterId, "MONDAY", "WORK_DAY");
         assertThrows(DataIntegrityViolationException.class, () -> createDaySchedule(
                 sportsCenterId, "MONDAY", "DAY_OFF"));
@@ -163,10 +162,8 @@ public class FlywayMigrationIntegrationTest {
 
     @Test
     public void shouldRejectDuplicatePositionWithinCourt() {
-        UUID sportsCenterId = createSportsCenter(
-                "Center 1", "Moscow", "Lenina 1", "+79001234589");
-        createCourt(sportsCenterId, "Court 1", 1, "INDOOR", "TWO_HOOPS",
-                "WOOD", true, 305, "PARTIAL");
+        UUID sportsCenterId = createSportsCenter("Center 1", "Moscow", "Lenina 1", "+79001234589");
+        createCourt(sportsCenterId, "Court 1", 1, "INDOOR", "TWO_HOOPS", "WOOD", true, 305, "PARTIAL");
         assertThrows(DataIntegrityViolationException.class, () -> createCourt(sportsCenterId, "Court 1",
                 1, "OUTDOOR", "ONE_HOOP", "ASPHALT", null,
                 300, "NONE"));
@@ -174,24 +171,18 @@ public class FlywayMigrationIntegrationTest {
 
     @Test
     public void shouldAllowSameDayOfWeekInDifferentSportsCenters() {
-        UUID firstSportsCenterId = createSportsCenter(
-                "Center 1", "Moscow", "Lenina 1", "+79001234589");
-        UUID secondSportsCenterId = createSportsCenter(
-                "Center 2", "Moscow", "Lenina 2", "+79001234588");
+        UUID firstSportsCenterId = createSportsCenter("Center 1", "Moscow", "Lenina 1", "+79001234589");
+        UUID secondSportsCenterId = createSportsCenter("Center 2", "Moscow", "Lenina 2", "+79001234588");
         createDaySchedule(firstSportsCenterId, "MONDAY", "WORK_DAY");
 
-        assertDoesNotThrow(() -> createDaySchedule(
-                secondSportsCenterId, "MONDAY", "DAY_OFF"));
+        assertDoesNotThrow(() -> createDaySchedule(secondSportsCenterId, "MONDAY", "DAY_OFF"));
     }
 
     @Test
     public void shouldAllowSameCourtPositionInDifferentSportsCenters() {
-        UUID firstSportsCenterId = createSportsCenter(
-                "Center 1", "Moscow", "Lenina 1", "+79001234589");
-        UUID secondSportsCenterId = createSportsCenter(
-                "Center 2", "Moscow", "Lenina 2", "+79001234588");
-        createCourt(firstSportsCenterId, "Court 1", 1, "INDOOR", "TWO_HOOPS",
-                "WOOD", true, 305, "PARTIAL");
+        UUID firstSportsCenterId = createSportsCenter("Center 1", "Moscow", "Lenina 1", "+79001234589");
+        UUID secondSportsCenterId = createSportsCenter("Center 2", "Moscow", "Lenina 2", "+79001234588");
+        createCourt(firstSportsCenterId, "Court 1", 1, "INDOOR", "TWO_HOOPS", "WOOD", true, 305, "PARTIAL");
 
         assertDoesNotThrow(() -> createCourt(secondSportsCenterId, "Court 2",
                 1, "OUTDOOR", "ONE_HOOP", "ASPHALT", null,
@@ -200,8 +191,7 @@ public class FlywayMigrationIntegrationTest {
 
     @Test
     public void shouldRejectDuplicatePhotoNameAcrossCourts() {
-        UUID sportsCenterId = createSportsCenter(
-                "Center 1", "Moscow", "Lenina 1", "+79001234589");
+        UUID sportsCenterId = createSportsCenter("Center 1", "Moscow", "Lenina 1", "+79001234589");
         UUID firstCourtId = createCourt(sportsCenterId, "Court 1", 1, "INDOOR",
                 "TWO_HOOPS", "WOOD", true, 305, "PARTIAL");
         UUID secondCourtId = createCourt(sportsCenterId, "Court 2", 2, "OUTDOOR",
@@ -215,10 +205,8 @@ public class FlywayMigrationIntegrationTest {
 
     @Test
     public void shouldRejectDuplicatePhotoPositionWithinCourt() {
-        UUID sportsCenterId = createSportsCenter(
-                "Center 1", "Moscow", "Lenina 1", "+79001234589");
-        UUID courtId = createCourt(sportsCenterId, "Court 1", 1, "INDOOR",
-                "TWO_HOOPS", "WOOD", true, 305, "PARTIAL");
+        UUID sportsCenterId = createSportsCenter("Center 1", "Moscow", "Lenina 1", "+79001234589");
+        UUID courtId = createCourt(sportsCenterId, "Court 1", 1, "INDOOR", "TWO_HOOPS", "WOOD", true, 305, "PARTIAL");
         createPhoto(courtId, UUID.randomUUID() + ".jpg", "image/jpeg", 1_024, 1);
 
         assertThrows(DataIntegrityViolationException.class, () -> createPhoto(
@@ -227,22 +215,19 @@ public class FlywayMigrationIntegrationTest {
 
     @Test
     public void shouldAllowSamePhotoPositionInDifferentCourts() {
-        UUID sportsCenterId = createSportsCenter(
-                "Center 1", "Moscow", "Lenina 1", "+79001234589");
+        UUID sportsCenterId = createSportsCenter("Center 1", "Moscow", "Lenina 1", "+79001234589");
         UUID firstCourtId = createCourt(sportsCenterId, "Court 1", 1, "INDOOR",
                 "TWO_HOOPS", "WOOD", true, 305, "PARTIAL");
         UUID secondCourtId = createCourt(sportsCenterId, "Court 2", 2, "OUTDOOR",
                 "ONE_HOOP", "ASPHALT", false, 305, "NONE");
         createPhoto(firstCourtId, UUID.randomUUID() + ".jpg", "image/jpeg", 1_024, 1);
 
-        assertDoesNotThrow(() -> createPhoto(
-                secondCourtId, UUID.randomUUID() + ".jpg", "image/jpeg", 2_048, 1));
+        assertDoesNotThrow(() -> createPhoto(secondCourtId, UUID.randomUUID() + ".jpg", "image/jpeg", 2_048, 1));
     }
 
     @Test
     public void shouldDeleteDayScheduleWhenSportsCenterDeleted() {
-        UUID sportsCenterId = createSportsCenter(
-                "Center 1", "Moscow", "Lenina 1", "+79001234589");
+        UUID sportsCenterId = createSportsCenter("Center 1", "Moscow", "Lenina 1", "+79001234589");
         UUID dayScheduleId = createDaySchedule(sportsCenterId, "MONDAY", "WORK_DAY");
         deleteSportsCenter(sportsCenterId);
 
@@ -256,8 +241,7 @@ public class FlywayMigrationIntegrationTest {
 
     @Test
     public void shouldDeleteTimeRangeWhenSportsCenterDeleted() {
-        UUID sportsCenterId = createSportsCenter(
-                "Center 1", "Moscow", "Lenina 1", "+79001234589");
+        UUID sportsCenterId = createSportsCenter("Center 1", "Moscow", "Lenina 1", "+79001234589");
         UUID workDayId = createDaySchedule(sportsCenterId, "MONDAY", "WORK_DAY");
         UUID timeRangeId = createTimeRange(workDayId, LocalTime.ofSecondOfDay(1), LocalTime.ofSecondOfDay(100));
         deleteSportsCenter(sportsCenterId);
@@ -273,8 +257,7 @@ public class FlywayMigrationIntegrationTest {
 
     @Test
     public void shouldDeleteTimeRangeWhenDayScheduleDeleted() {
-        UUID sportsCenterId = createSportsCenter(
-                "Center 1", "Moscow", "Lenina 1", "+79001234589");
+        UUID sportsCenterId = createSportsCenter("Center 1", "Moscow", "Lenina 1", "+79001234589");
         UUID workDayId = createDaySchedule(sportsCenterId, "MONDAY", "WORK_DAY");
         UUID timeRangeId = createTimeRange(workDayId, LocalTime.of(9, 0), LocalTime.of(18, 0));
         deleteDaySchedule(workDayId);
@@ -290,10 +273,8 @@ public class FlywayMigrationIntegrationTest {
 
     @Test
     public void shouldDeleteCourtWhenSportsCenterDeleted() {
-        UUID sportsCenterId = createSportsCenter(
-                "Center 1", "Moscow", "Lenina 1", "+79001234589");
-        UUID courtId = createCourt(sportsCenterId, "Court 1", 1, "INDOOR",
-                "TWO_HOOPS", "WOOD", true, 305, "PARTIAL");
+        UUID sportsCenterId = createSportsCenter("Center 1", "Moscow", "Lenina 1", "+79001234589");
+        UUID courtId = createCourt(sportsCenterId, "Court 1", 1, "INDOOR", "TWO_HOOPS", "WOOD", true, 305, "PARTIAL");
         deleteSportsCenter(sportsCenterId);
 
         Integer countCourts = jdbcTemplate.queryForObject("""
@@ -306,10 +287,8 @@ public class FlywayMigrationIntegrationTest {
 
     @Test
     public void shouldDeletePhotoWhenCourtDeleted() {
-        UUID sportsCenterId = createSportsCenter(
-                "Center 1", "Moscow", "Lenina 1", "+79001234589");
-        UUID courtId = createCourt(sportsCenterId, "Court 1", 1, "INDOOR",
-                "TWO_HOOPS", "WOOD", true, 305, "PARTIAL");
+        UUID sportsCenterId = createSportsCenter("Center 1", "Moscow", "Lenina 1", "+79001234589");
+        UUID courtId = createCourt(sportsCenterId, "Court 1", 1, "INDOOR", "TWO_HOOPS", "WOOD", true, 305, "PARTIAL");
         UUID photoId = createPhoto(courtId, UUID.randomUUID() + ".jpg", "image/jpeg", 1_024, 1);
         deleteCourt(courtId);
 
@@ -323,8 +302,7 @@ public class FlywayMigrationIntegrationTest {
 
     @Test
     public void shouldRejectTimeRangeWithStartAfterEnd() {
-        UUID sportsCenterId = createSportsCenter(
-                "Center 1", "Moscow", "Lenina 1", "+79001234589");
+        UUID sportsCenterId = createSportsCenter("Center 1", "Moscow", "Lenina 1", "+79001234589");
         UUID workDayId = createDaySchedule(sportsCenterId, "MONDAY", "WORK_DAY");
 
         assertThrows(DataIntegrityViolationException.class, () -> createTimeRange(
@@ -333,8 +311,7 @@ public class FlywayMigrationIntegrationTest {
 
     @Test
     public void shouldRejectTimeRangeWithEqualStartAndEnd() {
-        UUID sportsCenterId = createSportsCenter(
-                "Center 1", "Moscow", "Lenina 1", "+79001234589");
+        UUID sportsCenterId = createSportsCenter("Center 1", "Moscow", "Lenina 1", "+79001234589");
         UUID workDayId = createDaySchedule(sportsCenterId, "MONDAY", "WORK_DAY");
 
         assertThrows(DataIntegrityViolationException.class, () -> createTimeRange(
@@ -351,10 +328,8 @@ public class FlywayMigrationIntegrationTest {
 
     @Test
     public void shouldKeepPendingImageDeletionWhenSportsCenterDeleted() {
-        UUID sportsCenterId = createSportsCenter(
-                "Center 1", "Moscow", "Lenina 1", "+79001234589");
-        UUID courtId = createCourt(sportsCenterId, "Court 1", 1, "INDOOR",
-                "TWO_HOOPS", "WOOD", true, 305, "PARTIAL");
+        UUID sportsCenterId = createSportsCenter("Center 1", "Moscow", "Lenina 1", "+79001234589");
+        UUID courtId = createCourt(sportsCenterId, "Court 1", 1, "INDOOR", "TWO_HOOPS", "WOOD", true, 305, "PARTIAL");
         String expectedImageKey = UUID.randomUUID() + ".jpg";
         UUID photoId = createPhoto(courtId, expectedImageKey, "image/jpeg", 1_024, 1);
         PendingImageDeletionEntity pendingImageDeletionEntity =

@@ -15,10 +15,8 @@ import java.util.UUID;
 @Component
 public class UniquePatchRequestIdentifiersValidator {
 
-    private static final String DUPLICATE_COURT_IDS_MESSAGE =
-            "Court IDs in patch request must be unique";
-    private static final String DUPLICATE_PHOTO_IDS_MESSAGE =
-            "Existing photo IDs in patch request must be unique";
+    private static final String DUPLICATE_COURT_IDS_MESSAGE = "Court IDs in patch request must be unique";
+    private static final String DUPLICATE_PHOTO_IDS_MESSAGE = "Existing photo IDs in patch request must be unique";
 
     public void validate(PatchSportsCenterRequest request) {
         if (request.getCourts().isEmpty()) {

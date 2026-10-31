@@ -15,13 +15,10 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 public class UniquePatchRequestIdentifiersValidatorTest {
 
-    private static final String DUPLICATE_COURT_IDS_MESSAGE =
-            "Court IDs in patch request must be unique";
-    private static final String DUPLICATE_PHOTO_IDS_MESSAGE =
-            "Existing photo IDs in patch request must be unique";
+    private static final String DUPLICATE_COURT_IDS_MESSAGE = "Court IDs in patch request must be unique";
+    private static final String DUPLICATE_PHOTO_IDS_MESSAGE = "Existing photo IDs in patch request must be unique";
 
-    private final UniquePatchRequestIdentifiersValidator validator =
-            new UniquePatchRequestIdentifiersValidator();
+    private final UniquePatchRequestIdentifiersValidator validator = new UniquePatchRequestIdentifiersValidator();
 
     @Test
     public void shouldThrowIllegalArgumentExceptionWhenUpdateContainsDuplicateCourtIds() {
@@ -29,8 +26,8 @@ public class UniquePatchRequestIdentifiersValidatorTest {
         PatchSportsCenterRequest request = createRequest(
                 List.of(updateCourt(courtId), updateCourt(courtId)), List.of());
 
-        IllegalArgumentException exception = assertThrows(
-                IllegalArgumentException.class, () -> validator.validate(request));
+        IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
+                () -> validator.validate(request));
 
         assertEquals(DUPLICATE_COURT_IDS_MESSAGE, exception.getMessage());
     }
@@ -40,8 +37,8 @@ public class UniquePatchRequestIdentifiersValidatorTest {
         UUID courtId = UUID.randomUUID();
         PatchSportsCenterRequest request = createRequest(List.of(), List.of(courtId, courtId));
 
-        IllegalArgumentException exception = assertThrows(
-                IllegalArgumentException.class, () -> validator.validate(request));
+        IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
+                () -> validator.validate(request));
 
         assertEquals(DUPLICATE_COURT_IDS_MESSAGE, exception.getMessage());
     }
@@ -49,11 +46,10 @@ public class UniquePatchRequestIdentifiersValidatorTest {
     @Test
     public void shouldThrowIllegalArgumentExceptionWhenUpdateAndDeleteContainSameCourtId() {
         UUID courtId = UUID.randomUUID();
-        PatchSportsCenterRequest request = createRequest(
-                List.of(updateCourt(courtId)), List.of(courtId));
+        PatchSportsCenterRequest request = createRequest(List.of(updateCourt(courtId)), List.of(courtId));
 
-        IllegalArgumentException exception = assertThrows(
-                IllegalArgumentException.class, () -> validator.validate(request));
+        IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
+                () -> validator.validate(request));
 
         assertEquals(DUPLICATE_COURT_IDS_MESSAGE, exception.getMessage());
     }
@@ -62,12 +58,11 @@ public class UniquePatchRequestIdentifiersValidatorTest {
     public void shouldThrowIllegalArgumentExceptionWhenCourtContainsDuplicateExistingPhotoIds() {
         UUID photoId = UUID.randomUUID();
         UpdateCourtRequest courtRequest = updateCourt(
-                UUID.randomUUID(), List.of(existingPhoto(photoId, (short) 1),
-                        existingPhoto(photoId, (short) 2)));
+                UUID.randomUUID(), List.of(existingPhoto(photoId, (short) 1), existingPhoto(photoId, (short) 2)));
         PatchSportsCenterRequest request = createRequest(List.of(courtRequest), List.of());
 
-        IllegalArgumentException exception = assertThrows(
-                IllegalArgumentException.class, () -> validator.validate(request));
+        IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
+                () -> validator.validate(request));
 
         assertEquals(DUPLICATE_PHOTO_IDS_MESSAGE, exception.getMessage());
     }
@@ -75,15 +70,12 @@ public class UniquePatchRequestIdentifiersValidatorTest {
     @Test
     public void shouldThrowIllegalArgumentExceptionWhenDifferentCourtsContainSameExistingPhotoId() {
         UUID photoId = UUID.randomUUID();
-        UpdateCourtRequest courtRequest1 = updateCourt(
-                UUID.randomUUID(), List.of(existingPhoto(photoId, (short) 1)));
-        UpdateCourtRequest courtRequest2 = updateCourt(
-                UUID.randomUUID(), List.of(existingPhoto(photoId, (short) 1)));
-        PatchSportsCenterRequest request = createRequest(
-                List.of(courtRequest1, courtRequest2), List.of());
+        UpdateCourtRequest courtRequest1 = updateCourt(UUID.randomUUID(), List.of(existingPhoto(photoId, (short) 1)));
+        UpdateCourtRequest courtRequest2 = updateCourt(UUID.randomUUID(), List.of(existingPhoto(photoId, (short) 1)));
+        PatchSportsCenterRequest request = createRequest(List.of(courtRequest1, courtRequest2), List.of());
 
-        IllegalArgumentException exception = assertThrows(
-                IllegalArgumentException.class, () -> validator.validate(request));
+        IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
+                () -> validator.validate(request));
 
         assertEquals(DUPLICATE_PHOTO_IDS_MESSAGE, exception.getMessage());
     }
@@ -109,8 +101,7 @@ public class UniquePatchRequestIdentifiersValidatorTest {
 
     @Test
     public void shouldNotThrowExceptionWhenUpdatedCourtDoesNotContainPhotos() {
-        PatchSportsCenterRequest request = createRequest(
-                List.of(updateCourt(UUID.randomUUID())), List.of());
+        PatchSportsCenterRequest request = createRequest(List.of(updateCourt(UUID.randomUUID())), List.of());
 
         assertDoesNotThrow(() -> validator.validate(request));
     }
@@ -122,15 +113,12 @@ public class UniquePatchRequestIdentifiersValidatorTest {
                 UUID.randomUUID(), List.of(temporaryPhoto(temporaryPhotoId, (short) 1)));
         UpdateCourtRequest courtRequest2 = updateCourt(
                 UUID.randomUUID(), List.of(temporaryPhoto(temporaryPhotoId, (short) 1)));
-        PatchSportsCenterRequest request = createRequest(
-                List.of(courtRequest1, courtRequest2), List.of());
+        PatchSportsCenterRequest request = createRequest(List.of(courtRequest1, courtRequest2), List.of());
 
         assertDoesNotThrow(() -> validator.validate(request));
     }
 
-    private PatchSportsCenterRequest createRequest(
-            List<UpdateCourtRequest> update, List<UUID> delete
-    ) {
+    private PatchSportsCenterRequest createRequest(List<UpdateCourtRequest> update, List<UUID> delete) {
         PatchCourtsRequest courtsRequest = new PatchCourtsRequest();
         courtsRequest.setUpdate(update);
         courtsRequest.setDelete(delete);

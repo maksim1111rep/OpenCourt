@@ -34,10 +34,7 @@ public class S3StorageServiceTest {
 
     @BeforeEach
     public void setup() {
-        s3Properties = new S3Properties(
-                "ru-test-1",
-                URI.create("https://test.ru"),
-                "test-images");
+        s3Properties = new S3Properties("ru-test-1", URI.create("https://test.ru"), "test-images");
         s3StorageService = new S3StorageService(s3Client, s3Properties);
     }
 
@@ -82,8 +79,8 @@ public class S3StorageServiceTest {
 
         SdkServiceException originalException = S3Exception.builder().message("exception").build();
         when(s3Client.putObject(any(PutObjectRequest.class), any(RequestBody.class))).thenThrow(originalException);
-        StorageUploadException exception = assertThrows(
-                StorageUploadException.class, () -> s3StorageService.upload(bytes, objectKey, contentType));
+        StorageUploadException exception = assertThrows(StorageUploadException.class,
+                () -> s3StorageService.upload(bytes, objectKey, contentType));
         assertEquals(originalException, exception.getCause());
     }
 
@@ -94,8 +91,8 @@ public class S3StorageServiceTest {
         SdkServiceException originalException = S3Exception.builder().message("exception").build();
         when(s3Client.deleteObject(any(DeleteObjectRequest.class))).thenThrow(originalException);
 
-        StorageDeleteException exception = assertThrows(
-                StorageDeleteException.class, () -> s3StorageService.delete(objectKey));
+        StorageDeleteException exception = assertThrows(StorageDeleteException.class,
+                () -> s3StorageService.delete(objectKey));
         assertEquals(originalException, exception.getCause());
     }
 
@@ -128,8 +125,8 @@ public class S3StorageServiceTest {
 
         when(s3Client.headObject(any(HeadObjectRequest.class))).thenThrow(originalException);
 
-        StorageGetObjectException exception = assertThrows(
-                StorageGetObjectException.class, () -> s3StorageService.getLastModificationTime(objectKey));
+        StorageGetObjectException exception = assertThrows(StorageGetObjectException.class,
+                () -> s3StorageService.getLastModificationTime(objectKey));
         assertEquals(originalException, exception.getCause());
     }
 

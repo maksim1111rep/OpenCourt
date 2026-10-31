@@ -30,11 +30,8 @@ public class SportsCenterService {
 
     private static final Logger logger = LoggerFactory.getLogger(SportsCenterService.class);
 
-    private static final Map<String, String> EXTENSION_BY_IMAGE_TYPE = Map.of(
-            "image/png", "png",
-            "image/jpeg", "jpeg",
-            "image/webp", "webp"
-    );
+    private static final Map<String, String> EXTENSION_BY_IMAGE_TYPE = Map.of("image/png", "png",
+            "image/jpeg", "jpeg", "image/webp", "webp");
 
     private final SportsCenterMapper sportsCenterMapper;
     private final PhotoUploadRequestValidator uploadValidator;
@@ -62,7 +59,8 @@ public class SportsCenterService {
         this.pendingImageUploadRepository = pendingImageUploadRepository;
     }
 
-    public SportsCenter create(CreateSportsCenterRequest request, MultiValueMap<String, MultipartFile> filesString) throws IOException {
+    public SportsCenter create(CreateSportsCenterRequest request, MultiValueMap<String, MultipartFile> filesString)
+            throws IOException {
         uploadValidator.validate(request, filesString);
 
         uniqueDayOfWeekValidator.validate(request);
@@ -83,7 +81,8 @@ public class SportsCenterService {
 
         List<String> attemptedImageKeys = new ArrayList<>();
         try {
-            for (Map.Entry<CreatePhotoRequest, PreparedPhotoMetadata> entry : preparedMetadataByPhotoRequest.entrySet()) {
+            for (Map.Entry<CreatePhotoRequest, PreparedPhotoMetadata> entry :
+                    preparedMetadataByPhotoRequest.entrySet()) {
                 CreatePhotoRequest photoRequest = entry.getKey();
                 PreparedPhotoMetadata photoMetadata = entry.getValue();
                 MultipartFile file = files.get(photoRequest.tempId());
@@ -142,7 +141,8 @@ public class SportsCenterService {
         return new PreparedPhotoMetadata(name, mimeType, sizeBytes);
     }
 
-    private PhotoUpload preparePhotoUpload(MultipartFile file, PreparedPhotoMetadata preparedPhotoMetadata) throws IOException {
+    private PhotoUpload preparePhotoUpload(MultipartFile file, PreparedPhotoMetadata preparedPhotoMetadata)
+            throws IOException {
         return new PhotoUpload(preparedPhotoMetadata.name(), preparedPhotoMetadata.mimeType(), file.getBytes());
     }
 

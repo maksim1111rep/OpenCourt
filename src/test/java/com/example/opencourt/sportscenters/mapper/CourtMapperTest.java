@@ -60,8 +60,8 @@ public class CourtMapperTest {
         when(photoMapper.toModel(photoRequest1, photoMetadata1)).thenReturn(photo1);
         when(photoMapper.toModel(photoRequest2, photoMetadata2)).thenReturn(photo2);
 
-        CreateCourtRequest courtRequest = new CreateCourtRequest(courtName, courtPosition, courtType, courtConfiguration,
-                courtMaterial, courtLighting, courtHeight, courtMarking, photos);
+        CreateCourtRequest courtRequest = new CreateCourtRequest(courtName, courtPosition, courtType,
+                courtConfiguration, courtMaterial, courtLighting, courtHeight, courtMarking, photos);
 
         Court court = assertDoesNotThrow(() -> courtMapper.toModel(courtRequest, preparedMetadataByPhotoRequest));
         verify(photoMapper).toModel(photoRequest1, photoMetadata1);

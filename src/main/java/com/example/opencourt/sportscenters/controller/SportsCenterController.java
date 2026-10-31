@@ -24,7 +24,7 @@ public class SportsCenterController {
 
     @Autowired
     public SportsCenterController(SportsCenterService sportsCenterService,
-                                  VersionEntityTagCodec versionEntityTagCodec) {
+            VersionEntityTagCodec versionEntityTagCodec) {
         this.sportsCenterService = sportsCenterService;
         this.versionEntityTagCodec = versionEntityTagCodec;
     }
@@ -32,8 +32,7 @@ public class SportsCenterController {
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<SportsCenter> createSportsCenter(
             @Valid @RequestPart("metadata") CreateSportsCenterRequest request,
-            @RequestParam MultiValueMap<String, MultipartFile> files
-    ) throws IOException {
+            @RequestParam MultiValueMap<String, MultipartFile> files) throws IOException {
         return new ResponseEntity<>(sportsCenterService.create(request, files), HttpStatus.CREATED);
     }
 

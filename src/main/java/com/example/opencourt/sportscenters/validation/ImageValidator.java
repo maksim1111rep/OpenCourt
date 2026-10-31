@@ -14,11 +14,7 @@ public class ImageValidator {
 
     private final DataSize MAX_FILE_SIZE;
     private static final Tika TIKA = new Tika();
-    private static final Set<String> ALLOWED_TYPES = Set.of(
-            "image/png",
-            "image/jpeg",
-            "image/webp"
-    );
+    private static final Set<String> ALLOWED_TYPES = Set.of("image/png", "image/jpeg", "image/webp");
 
     public ImageValidator(ImageProperties imageProperties) {
         this.MAX_FILE_SIZE = imageProperties.maxFileSize();

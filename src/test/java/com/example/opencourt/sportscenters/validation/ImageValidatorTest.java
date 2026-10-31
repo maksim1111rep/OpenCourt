@@ -49,8 +49,8 @@ public class ImageValidatorTest {
         byte[] textBytes = resource.getContentAsByteArray();
         String expectedMessage = "Unsupported file type: text/plain";
 
-        IllegalArgumentException exception = assertThrows(
-                IllegalArgumentException.class, () -> imageValidator.validate(textBytes));
+        IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
+                () -> imageValidator.validate(textBytes));
 
         assertEquals(expectedMessage, exception.getMessage());
     }
@@ -59,8 +59,8 @@ public class ImageValidatorTest {
     public void shouldThrowIllegalArgumentExceptionWhenNullBytesProvided() {
         String expectedMessage = "Image should not be null";
 
-        IllegalArgumentException exception = assertThrows(
-                IllegalArgumentException.class, () -> imageValidator.validate(null));
+        IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
+                () -> imageValidator.validate(null));
 
         assertEquals(expectedMessage, exception.getMessage());
     }
@@ -70,8 +70,8 @@ public class ImageValidatorTest {
         byte[] emptyBytes = new byte[0];
         String expectedMessage = "Image should not be empty";
 
-        IllegalArgumentException exception = assertThrows(
-                IllegalArgumentException.class, () -> imageValidator.validate(emptyBytes));
+        IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
+                () -> imageValidator.validate(emptyBytes));
 
         assertEquals(expectedMessage, exception.getMessage());
     }
@@ -94,8 +94,8 @@ public class ImageValidatorTest {
         String expectedMessage = String.format(
                 "The file size should not be more than %s MB",  MAX_FILE_SIZE.toMegabytes());
 
-        IllegalArgumentException exception = assertThrows(
-                IllegalArgumentException.class, () -> imageValidator.validate(oversizedImageBytes));
+        IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
+                () -> imageValidator.validate(oversizedImageBytes));
 
         assertEquals(expectedMessage, exception.getMessage());
     }
@@ -108,8 +108,8 @@ public class ImageValidatorTest {
         String expectedMessage = String.format(
                 "The file size should not be more than %s MB",  localMaxFileSize.toMegabytes());
 
-        IllegalArgumentException exception = assertThrows(
-                IllegalArgumentException.class, () -> localImageValidator.validate(oversizedImageBytes));
+        IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
+                () -> localImageValidator.validate(oversizedImageBytes));
 
         assertEquals(expectedMessage, exception.getMessage());
     }

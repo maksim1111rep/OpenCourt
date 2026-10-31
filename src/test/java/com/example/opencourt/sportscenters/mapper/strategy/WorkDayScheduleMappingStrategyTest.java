@@ -81,10 +81,8 @@ public class WorkDayScheduleMappingStrategyTest {
         TimeRangeEntity timeRangeEntity2 = new TimeRangeEntity();
         dayScheduleEntity.addTimeRange(timeRangeEntity1);
         dayScheduleEntity.addTimeRange(timeRangeEntity2);
-        TimeRange timeRangeModel1 =
-                new TimeRange(UUID.randomUUID(), LocalTime.of(9, 0), LocalTime.of(10, 0));
-        TimeRange timeRangeModel2 =
-                new TimeRange(UUID.randomUUID(), LocalTime.of(11, 0), LocalTime.of(12, 0));
+        TimeRange timeRangeModel1 = new TimeRange(UUID.randomUUID(), LocalTime.of(9, 0), LocalTime.of(10, 0));
+        TimeRange timeRangeModel2 = new TimeRange(UUID.randomUUID(), LocalTime.of(11, 0), LocalTime.of(12, 0));
         when(timeRangeMapper.toModel(same(timeRangeEntity1))).thenReturn(timeRangeModel1);
         when(timeRangeMapper.toModel(same(timeRangeEntity2))).thenReturn(timeRangeModel2);
         DaySchedule expectedDaySchedule =
@@ -100,8 +98,7 @@ public class WorkDayScheduleMappingStrategyTest {
 
     @Test
     public void shouldPropagateExceptionAndStopMappingWhenTimeRangeMappingFails() {
-        CreateTimeRangeRequest failingRequest =
-                new CreateTimeRangeRequest(LocalTime.of(1, 10), LocalTime.of(3, 10));
+        CreateTimeRangeRequest failingRequest = new CreateTimeRangeRequest(LocalTime.of(1, 10), LocalTime.of(3, 10));
         CreateTimeRangeRequest unprocessedRequest =
                 new CreateTimeRangeRequest(LocalTime.of(10, 10), LocalTime.of(20, 10));
         CreateDayScheduleRequest request = new CreateDayScheduleRequest(

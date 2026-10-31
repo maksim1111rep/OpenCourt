@@ -25,7 +25,8 @@ public class PendingImageDeletionProcessor {
 
     public PendingImageDeletionProcessor(ImageService imageService, PhotoRepository photoRepository,
                                          PendingImageDeletionRepository pendingImageDeletionRepository,
-                                         @Value("${app.images.pending-deletion-max-age}") Duration pendingDeletionMaxAge) {
+                                         @Value("${app.images.pending-deletion-max-age}")
+                                         Duration pendingDeletionMaxAge) {
         this.imageService = imageService;
         this.photoRepository = photoRepository;
         this.pendingImageDeletionRepository = pendingImageDeletionRepository;

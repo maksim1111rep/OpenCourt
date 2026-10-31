@@ -59,8 +59,8 @@ public class ImageServiceTest {
         PhotoUpload photoUpload = new PhotoUpload(name, statedMimeType, file);
 
         when(imageValidator.validate(file)).thenReturn(realMimeType);
-        IllegalArgumentException exception = assertThrows(
-                IllegalArgumentException.class, () -> imageService.upload(photoUpload));
+        IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
+                () -> imageService.upload(photoUpload));
         assertEquals("Stated file type not equals to real file type", exception.getMessage());
         verify(imageValidator).validate(file);
         verifyNoMoreInteractions(imageValidator);
@@ -69,8 +69,8 @@ public class ImageServiceTest {
 
     @Test
     public void shouldThrowIllegalArgumentExceptionWhenImageKeyIsNull() {
-        IllegalArgumentException exception = assertThrows(
-                IllegalArgumentException.class, () -> imageService.delete(null));
+        IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
+                () -> imageService.delete(null));
         assertEquals("Image object key must not be null", exception.getMessage());
         verifyNoMoreInteractions(imageValidator, storageService);
     }
@@ -84,8 +84,8 @@ public class ImageServiceTest {
 
         when(imageValidator.validate(file)).thenThrow(originalException);
 
-        IllegalArgumentException exception = assertThrows(
-                IllegalArgumentException.class, () -> imageService.upload(photoUpload));
+        IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
+                () -> imageService.upload(photoUpload));
 
         assertSame(originalException, exception);
         verify(imageValidator).validate(same(file));
@@ -103,8 +103,8 @@ public class ImageServiceTest {
         when(imageValidator.validate(file)).thenReturn(mimeType);
         doThrow(originalException).when(storageService).upload(same(file), same(name), same(mimeType));
 
-        StorageUploadException exception = assertThrows(
-                StorageUploadException.class, () -> imageService.upload(photoUpload));
+        StorageUploadException exception = assertThrows(StorageUploadException.class,
+                () -> imageService.upload(photoUpload));
 
         assertSame(originalException, exception);
         verify(imageValidator).validate(same(file));
@@ -146,8 +146,8 @@ public class ImageServiceTest {
     public void shouldThrowIllegalArgumentExceptionWhenNullKey() {
         String imageKey = null;
 
-        IllegalArgumentException exception = assertThrows(
-                IllegalArgumentException.class, () -> imageService.getLastModificationTime(imageKey));
+        IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
+                () -> imageService.getLastModificationTime(imageKey));
         assertEquals("Image object key must not be null", exception.getMessage());
     }
 }

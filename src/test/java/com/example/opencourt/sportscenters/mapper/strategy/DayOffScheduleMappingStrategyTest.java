@@ -32,14 +32,13 @@ public class DayOffScheduleMappingStrategyTest {
 
     @Test
     public void shouldThrowIllegalArgumentExceptionWhenCreateRequestContainsTimeRanges() {
-        CreateTimeRangeRequest timeRangeRequest =
-                new CreateTimeRangeRequest(LocalTime.of(1, 10), LocalTime.of(3, 10));
+        CreateTimeRangeRequest timeRangeRequest = new CreateTimeRangeRequest(LocalTime.of(1, 10), LocalTime.of(3, 10));
         List<CreateTimeRangeRequest> timeRangeRequestList = List.of(timeRangeRequest);
         CreateDayScheduleRequest dayScheduleRequest =
                 new CreateDayScheduleRequest(DayOfWeek.MONDAY, DayType.DAY_OFF, timeRangeRequestList);
 
-        IllegalArgumentException exception = assertThrows(
-                IllegalArgumentException.class, () -> strategy.toModel(dayScheduleRequest));
+        IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
+                () -> strategy.toModel(dayScheduleRequest));
 
         assertEquals("Day off must not contain time ranges", exception.getMessage());
     }

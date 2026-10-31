@@ -24,8 +24,8 @@ public class CourtMapper {
         this.photoMapper = photoMapper;
     }
 
-    public Court toModel(
-            CreateCourtRequest courtRequest, Map<CreatePhotoRequest, PreparedPhotoMetadata> preparedMetadataByPhotoRequest) {
+    public Court toModel(CreateCourtRequest courtRequest,
+                         Map<CreatePhotoRequest, PreparedPhotoMetadata> preparedMetadataByPhotoRequest) {
         List<Photo> photos = new ArrayList<>();
         for (CreatePhotoRequest photoRequest : courtRequest.photos()) {
             photos.add(photoMapper.toModel(photoRequest, preparedMetadataByPhotoRequest.get(photoRequest)));

@@ -67,8 +67,7 @@ public class DayScheduleMapperTest {
 
     @Test
     public void shouldDelegateCreateRequestMappingToMatchingStrategy() {
-        CreateDayScheduleRequest request =
-                new CreateDayScheduleRequest(DayOfWeek.MONDAY, DayType.DAY_OFF, List.of());
+        CreateDayScheduleRequest request = new CreateDayScheduleRequest(DayOfWeek.MONDAY, DayType.DAY_OFF, List.of());
         DaySchedule expectedDaySchedule = new DayScheduleDayOff(null);
         when(dayOffStrategy.toModel(same(request))).thenReturn(expectedDaySchedule);
 
@@ -82,8 +81,7 @@ public class DayScheduleMapperTest {
 
     @Test
     public void shouldDelegateEntityMappingToMatchingStrategy() {
-        DayScheduleEntity entity =
-                new DayScheduleEntity(new SportsCenterEntity(), DayOfWeek.FRIDAY, DayType.WORK_DAY);
+        DayScheduleEntity entity = new DayScheduleEntity(new SportsCenterEntity(), DayOfWeek.FRIDAY, DayType.WORK_DAY);
         TimeRange timeRange = new TimeRange(null, LocalTime.of(9, 0), LocalTime.of(18, 0));
         DaySchedule expectedDaySchedule = new DayScheduleWorkDay(null, List.of(timeRange));
         when(workDayStrategy.toModel(same(entity))).thenReturn(expectedDaySchedule);
@@ -100,11 +98,10 @@ public class DayScheduleMapperTest {
     public void shouldThrowIllegalStateExceptionWhenStrategyIsMissing() {
         List<DayScheduleMappingStrategy> strategies = List.of(dayOffStrategy, workDayStrategy);
 
-        IllegalStateException exception = assertThrows(
-                IllegalStateException.class, () -> new DayScheduleMapper(timeRangeMapper, strategies));
+        IllegalStateException exception = assertThrows(IllegalStateException.class,
+                () -> new DayScheduleMapper(timeRangeMapper, strategies));
 
-        assertEquals(
-                "Could not find day schedule mapping strategy for type: OPEN_24_HOURS", exception.getMessage());
+        assertEquals("Could not find day schedule mapping strategy for type: OPEN_24_HOURS", exception.getMessage());
     }
 
     @Test
@@ -113,11 +110,10 @@ public class DayScheduleMapperTest {
         List<DayScheduleMappingStrategy> strategies =
                 List.of(dayOffStrategy, duplicateStrategy, workDayStrategy, open24HoursStrategy);
 
-        IllegalStateException exception = assertThrows(
-                IllegalStateException.class, () -> new DayScheduleMapper(timeRangeMapper, strategies));
+        IllegalStateException exception = assertThrows(IllegalStateException.class,
+                () -> new DayScheduleMapper(timeRangeMapper, strategies));
 
-        assertEquals(
-                "Multiple day schedule mapping strategies found for type: DAY_OFF", exception.getMessage());
+        assertEquals("Multiple day schedule mapping strategies found for type: DAY_OFF", exception.getMessage());
     }
 
     @Test
@@ -165,8 +161,7 @@ public class DayScheduleMapperTest {
         TimeRangeEntity timeRangeEntity1 = new TimeRangeEntity();
         TimeRangeEntity timeRangeEntity2 = new TimeRangeEntity();
         List<TimeRangeEntity> timeRangeEntityList = List.of(timeRangeEntity1, timeRangeEntity2);
-        DayScheduleWorkDay workDayModel =
-                new DayScheduleWorkDay(null, List.of(timeRangeModel1, timeRangeModel2));
+        DayScheduleWorkDay workDayModel = new DayScheduleWorkDay(null, List.of(timeRangeModel1, timeRangeModel2));
         SportsCenterEntity sportsCenterEntity = new SportsCenterEntity();
         DayOfWeek dayOfWeek = DayOfWeek.FRIDAY;
         DayType dayType = DayType.WORK_DAY;

@@ -91,10 +91,10 @@ public class SportsCenterControllerTest {
         String photoFileName2 = "photo2.png";
         MockPart metadataPart = new MockPart("metadata", objectMapper.writeValueAsBytes(request));
         metadataPart.getHeaders().setContentType(MediaType.APPLICATION_JSON);
-        MockMultipartFile photoFile1 = new MockMultipartFile(
-                temporaryPhotoId1.toString(), photoFileName1, MediaType.IMAGE_JPEG_VALUE, photoBytes1);
-        MockMultipartFile photoFile2 = new MockMultipartFile(
-                temporaryPhotoId2.toString(), photoFileName2, MediaType.IMAGE_PNG_VALUE, photoBytes2);
+        MockMultipartFile photoFile1 = new MockMultipartFile(temporaryPhotoId1.toString(), photoFileName1,
+                MediaType.IMAGE_JPEG_VALUE, photoBytes1);
+        MockMultipartFile photoFile2 = new MockMultipartFile(temporaryPhotoId2.toString(), photoFileName2,
+                MediaType.IMAGE_PNG_VALUE, photoBytes2);
 
         UUID createdSportsCenterId = UUID.randomUUID();
         SportsCenter createdSportsCenter = mock(SportsCenter.class);
@@ -107,16 +107,12 @@ public class SportsCenterControllerTest {
                         .file(photoFile1)
                         .file(photoFile2)
                         .accept(MediaType.APPLICATION_JSON))
-                .andExpectAll(
-                        status().isCreated(),
-                        content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON),
-                        jsonPath("$.id").value(createdSportsCenterId.toString())
-                );
+                .andExpectAll(status().isCreated(), content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON),
+                        jsonPath("$.id").value(createdSportsCenterId.toString()));
 
         ArgumentCaptor<CreateSportsCenterRequest> requestCaptor =
                 ArgumentCaptor.forClass(CreateSportsCenterRequest.class);
-        ArgumentCaptor<MultiValueMap<String, MultipartFile>> filesCaptor =
-                ArgumentCaptor.forClass(MultiValueMap.class);
+        ArgumentCaptor<MultiValueMap<String, MultipartFile>> filesCaptor = ArgumentCaptor.forClass(MultiValueMap.class);
         verify(sportsCenterService).create(requestCaptor.capture(), filesCaptor.capture());
         assertEquals(request, requestCaptor.getValue());
 
@@ -138,11 +134,8 @@ public class SportsCenterControllerTest {
 
         mockMvc.perform(get("/sports-centers/{id}", sportsCenterId)
                         .accept(MediaType.APPLICATION_JSON))
-                .andExpectAll(
-                        status().isOk(),
-                        content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON),
-                        jsonPath("$.id").value(sportsCenterId.toString())
-                );
+                .andExpectAll(status().isOk(), content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON),
+                        jsonPath("$.id").value(sportsCenterId.toString()));
         verify(sportsCenterService).get(sportsCenterId);
     }
 
@@ -152,8 +145,7 @@ public class SportsCenterControllerTest {
         when(sportsCenterService.get(sportsCenterId)).thenReturn(Optional.empty());
 
         mockMvc.perform(get("/sports-centers/{id}", sportsCenterId))
-                .andExpectAll(status().isNotFound(),
-                        content().string(""));
+                .andExpectAll(status().isNotFound(), content().string(""));
 
         verify(sportsCenterService).get(sportsCenterId);
     }
@@ -167,8 +159,7 @@ public class SportsCenterControllerTest {
 
         mockMvc.perform(delete("/sports-centers/{id}", sportsCenterId)
                         .header(HttpHeaders.IF_MATCH, entityTag))
-                .andExpectAll(status().isNoContent(),
-                        content().string(""));
+                .andExpectAll(status().isNoContent(), content().string(""));
         verify(versionEntityTagCodec).parseVersion(entityTag);
         verify(sportsCenterService).delete(sportsCenterId, expectedVersion);
     }
@@ -179,8 +170,7 @@ public class SportsCenterControllerTest {
         when(versionEntityTagCodec.parseVersion(null)).thenReturn(null);
 
         mockMvc.perform(delete("/sports-centers/{id}", sportsCenterId))
-                .andExpectAll(status().isNoContent(),
-                        content().string(""));
+                .andExpectAll(status().isNoContent(), content().string(""));
 
         verify(versionEntityTagCodec).parseVersion(null);
         verify(sportsCenterService).delete(sportsCenterId, null);
@@ -197,8 +187,7 @@ public class SportsCenterControllerTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
                 .andExpect(jsonPath("$.status").value(400))
-                .andExpect(jsonPath("$.detail").value(
-                        "Entity tag must contain one quoted non-negative version"));
+                .andExpect(jsonPath("$.detail").value("Entity tag must contain one quoted non-negative version"));
 
         verify(versionEntityTagCodec).parseVersion(entityTag);
         verifyNoInteractions(sportsCenterService);
@@ -235,15 +224,14 @@ public class SportsCenterControllerTest {
                 .andExpect(status().isPreconditionFailed())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
                 .andExpect(jsonPath("$.status").value(412))
-                .andExpect(jsonPath("$.detail").value(
-                        "Sports center was changed while you were editing it"));
+                .andExpect(jsonPath("$.detail").value("Sports center was changed while you were editing it"));
 
         verify(versionEntityTagCodec).parseVersion(entityTag);
         verify(sportsCenterService).delete(sportsCenterId, expectedVersion);
     }
 
-    private void assertMultipartFile(
-            String expectedFileName, String expectedContentType, byte[] expectedBytes, MultipartFile actualFile)
+    private void assertMultipartFile(String expectedFileName, String expectedContentType, byte[] expectedBytes,
+            MultipartFile actualFile)
             throws Exception {
         assertEquals(expectedFileName, actualFile.getOriginalFilename());
         assertEquals(expectedContentType, actualFile.getContentType());

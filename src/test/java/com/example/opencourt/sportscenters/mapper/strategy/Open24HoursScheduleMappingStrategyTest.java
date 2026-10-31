@@ -32,14 +32,13 @@ public class Open24HoursScheduleMappingStrategyTest {
 
     @Test
     public void shouldThrowIllegalArgumentExceptionWhenCreateRequestContainsTimeRanges() {
-        CreateTimeRangeRequest timeRangeRequest =
-                new CreateTimeRangeRequest(LocalTime.of(1, 10), LocalTime.of(3, 10));
+        CreateTimeRangeRequest timeRangeRequest = new CreateTimeRangeRequest(LocalTime.of(1, 10), LocalTime.of(3, 10));
         List<CreateTimeRangeRequest> timeRangeRequestList = List.of(timeRangeRequest);
         CreateDayScheduleRequest dayScheduleRequest =
                 new CreateDayScheduleRequest(DayOfWeek.MONDAY, DayType.OPEN_24_HOURS, timeRangeRequestList);
 
-        IllegalArgumentException exception = assertThrows(
-                IllegalArgumentException.class, () -> strategy.toModel(dayScheduleRequest));
+        IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
+                () -> strategy.toModel(dayScheduleRequest));
 
         assertEquals("Open 24 hours day must not contain time ranges", exception.getMessage());
     }

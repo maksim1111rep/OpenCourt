@@ -18,8 +18,7 @@ public class S3StorageService implements StorageService {
     private final S3Client s3Client;
     private final String bucket;
 
-    public S3StorageService(S3Client s3Client,
-                            S3Properties properties) {
+    public S3StorageService(S3Client s3Client, S3Properties properties) {
         this.s3Client = s3Client;
         this.bucket = properties.bucket();
     }
@@ -43,11 +42,10 @@ public class S3StorageService implements StorageService {
     @Override
     public void delete(String objectKey) {
         try {
-            s3Client.deleteObject(
-                    DeleteObjectRequest.builder()
-                            .bucket(bucket)
-                            .key(objectKey)
-                            .build());
+            s3Client.deleteObject(DeleteObjectRequest.builder()
+                    .bucket(bucket)
+                    .key(objectKey)
+                    .build());
         } catch (SdkException e) {
             throw new StorageDeleteException(e);
         }

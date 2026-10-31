@@ -94,8 +94,7 @@ public class SportsCenterMapperIntegrationTest {
                 DayOfWeek.THURSDAY, new DayScheduleOpen24Hours(null),
                 DayOfWeek.FRIDAY, new DayScheduleOpen24Hours(null),
                 DayOfWeek.SATURDAY, new DayScheduleDayOff(null),
-                DayOfWeek.SUNDAY, new DayScheduleOpen24Hours(null)
-        );
+                DayOfWeek.SUNDAY, new DayScheduleOpen24Hours(null));
         return new DayScheduleData(dayScheduleRequests, dayScheduleMap);
     }
 
@@ -113,8 +112,7 @@ public class SportsCenterMapperIntegrationTest {
                 new Photo(null, photoMetadata1.name(), photoMetadata1.mimeType(),
                         photoMetadata1.sizeBytes(), photoRequests.get(0).position()),
                 new Photo(null, photoMetadata2.name(), photoMetadata2.mimeType(),
-                        photoMetadata2.sizeBytes(), photoRequests.get(1).position())
-        );
+                        photoMetadata2.sizeBytes(), photoRequests.get(1).position()));
         return new PhotoData(photoRequests, photoModels, preparedMetadataByPhotoRequest);
     }
 
@@ -123,14 +121,12 @@ public class SportsCenterMapperIntegrationTest {
                 new CreateCourtRequest("Court 1", (short) 1, CourtType.INDOOR, CourtConfiguration.TWO_HOOPS,
                         CourtMaterial.WOOD, true, (short) 305, CourtMarking.BASKETBALL_ONLY,
                         photoData.photoRequests),
-                new CreateCourtRequest("Court 2", (short) 2, null, null, null,
-                        null, (short) 295, null, List.of()));
+                new CreateCourtRequest("Court 2", (short) 2, null, null, null, null, (short) 295, null, List.of()));
         List<Court> courtModels = List.of(
                 new Court(null, "Court 1", (short) 1, CourtType.INDOOR, CourtConfiguration.TWO_HOOPS,
                         CourtMaterial.WOOD, true, (short) 305, CourtMarking.BASKETBALL_ONLY,
                         photoData.photoModels),
-                new Court(null, "Court 2", (short) 2, null, null, null,
-                        null, (short) 295, null, List.of()));
+                new Court(null, "Court 2", (short) 2, null, null, null, null, (short) 295, null, List.of()));
         return new CourtsData(courtRequests, courtModels);
     }
 
@@ -255,8 +251,7 @@ public class SportsCenterMapperIntegrationTest {
         Map<DayOfWeek, DaySchedule> dayScheduleMap = new HashMap<>();
         UUID workDayId = UUID.randomUUID(), timeRangeId = UUID.randomUUID();
         LocalTime startTime = LocalTime.of(9, 0), endTime = LocalTime.of(18, 0);
-        DayScheduleEntity workDayEntity = new DayScheduleEntity(
-                sportsCenterEntity, DayOfWeek.MONDAY, DayType.WORK_DAY);
+        DayScheduleEntity workDayEntity = new DayScheduleEntity(sportsCenterEntity, DayOfWeek.MONDAY, DayType.WORK_DAY);
         ReflectionTestUtils.setField(workDayEntity, "id", workDayId);
         TimeRangeEntity timeRangeEntity = new TimeRangeEntity(workDayEntity, startTime, endTime);
         ReflectionTestUtils.setField(timeRangeEntity, "id", timeRangeId);
@@ -277,8 +272,7 @@ public class SportsCenterMapperIntegrationTest {
                 continue;
             }
             UUID dayOffId = UUID.randomUUID();
-            DayScheduleEntity dayOffEntity = new DayScheduleEntity(
-                    sportsCenterEntity, dayOfWeek, DayType.DAY_OFF);
+            DayScheduleEntity dayOffEntity = new DayScheduleEntity(sportsCenterEntity, dayOfWeek, DayType.DAY_OFF);
             ReflectionTestUtils.setField(dayOffEntity, "id", dayOffId);
             sportsCenterEntity.addDaySchedule(dayOffEntity);
             dayScheduleMap.put(dayOfWeek, new DayScheduleDayOff(dayOffId));

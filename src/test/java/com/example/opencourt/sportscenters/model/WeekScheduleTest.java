@@ -33,8 +33,8 @@ public class WeekScheduleTest {
                 DayOfWeek.SATURDAY, dayOff()
         ));
         schedule.put(null, dayOff());
-        IllegalArgumentException exception = assertThrows(
-                IllegalArgumentException.class, () -> new WeekSchedule(schedule));
+        IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
+                () -> new WeekSchedule(schedule));
         assertEquals("Schedule does not contain SUNDAY", exception.getMessage());
     }
 
@@ -49,8 +49,8 @@ public class WeekScheduleTest {
                 DayOfWeek.SATURDAY, dayOff()
         ));
         schedule.put(DayOfWeek.SUNDAY, null);
-        IllegalArgumentException exception = assertThrows(
-                IllegalArgumentException.class, () -> new WeekSchedule(schedule));
+        IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
+                () -> new WeekSchedule(schedule));
         assertEquals("Schedule of the SUNDAY must not be null", exception.getMessage());
     }
 
@@ -66,8 +66,8 @@ public class WeekScheduleTest {
                 DayOfWeek.SUNDAY, dayOff()
         ));
         schedule.put(null, dayOff());
-        IllegalArgumentException exception = assertThrows(
-                IllegalArgumentException.class, () -> new WeekSchedule(schedule));
+        IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
+                () -> new WeekSchedule(schedule));
         assertEquals("Schedule must not contain null day", exception.getMessage());
     }
 
@@ -80,8 +80,7 @@ public class WeekScheduleTest {
                 DayOfWeek.THURSDAY, dayOff(),
                 DayOfWeek.FRIDAY, dayOff(),
                 DayOfWeek.SATURDAY, dayOff(),
-                DayOfWeek.SUNDAY, dayOff()
-        );
+                DayOfWeek.SUNDAY, dayOff());
         WeekSchedule weekSchedule = assertDoesNotThrow(() -> new WeekSchedule(schedule));
         assertEquals(schedule, weekSchedule.schedule());
     }

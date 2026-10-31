@@ -18,8 +18,7 @@ public class PatchPhotoRequestTest {
     private static final String IDENTIFIER_PRESENCE_VALIDATION_MESSAGE =
             "Exactly one of ID and Temporary ID must be present";
     private static final String PHOTO_ID_VALIDATION_MESSAGE = "Photo ID must not be null";
-    private static final String TEMPORARY_PHOTO_ID_VALIDATION_MESSAGE =
-            "Temporary photo ID must not be null";
+    private static final String TEMPORARY_PHOTO_ID_VALIDATION_MESSAGE = "Temporary photo ID must not be null";
 
     @Autowired
     private Validator validator;
@@ -82,11 +81,7 @@ public class PatchPhotoRequestTest {
 
         Set<ConstraintViolation<PatchPhotoRequest>> violations = validator.validate(request);
 
-        assertIdentifierViolations(
-                violations,
-                IDENTIFIER_PRESENCE_VALIDATION_MESSAGE,
-                PHOTO_ID_VALIDATION_MESSAGE
-        );
+        assertIdentifierViolations(violations, IDENTIFIER_PRESENCE_VALIDATION_MESSAGE, PHOTO_ID_VALIDATION_MESSAGE);
     }
 
     @Test
@@ -97,11 +92,8 @@ public class PatchPhotoRequestTest {
 
         Set<ConstraintViolation<PatchPhotoRequest>> violations = validator.validate(request);
 
-        assertIdentifierViolations(
-                violations,
-                IDENTIFIER_PRESENCE_VALIDATION_MESSAGE,
-                TEMPORARY_PHOTO_ID_VALIDATION_MESSAGE
-        );
+        assertIdentifierViolations(violations, IDENTIFIER_PRESENCE_VALIDATION_MESSAGE,
+                TEMPORARY_PHOTO_ID_VALIDATION_MESSAGE);
     }
 
     private static PatchPhotoRequest createRequestWithPosition() {
@@ -110,10 +102,8 @@ public class PatchPhotoRequestTest {
         return request;
     }
 
-    private static void assertIdentifierViolations(
-            Set<ConstraintViolation<PatchPhotoRequest>> violations,
-            String... expectedMessages
-    ) {
+    private static void assertIdentifierViolations(Set<ConstraintViolation<PatchPhotoRequest>> violations,
+            String... expectedMessages) {
         assertEquals(expectedMessages.length, violations.size());
         Set<String> actualMessages = violations.stream()
                 .map(ConstraintViolation::getMessage)

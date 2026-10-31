@@ -10,8 +10,8 @@ import org.springframework.stereotype.Component;
 @Component
 public class PhotoMapper {
     public Photo toModel(CreatePhotoRequest photoRequest, PreparedPhotoMetadata photoMetadata) {
-        return new Photo(
-                null, photoMetadata.name(), photoMetadata.mimeType(), photoMetadata.sizeBytes(), photoRequest.position());
+        return new Photo(null, photoMetadata.name(), photoMetadata.mimeType(), photoMetadata.sizeBytes(),
+                photoRequest.position());
     }
 
     public PhotoEntity toEntity(Photo photo, CourtEntity courtEntity) {

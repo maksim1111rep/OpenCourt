@@ -21,10 +21,7 @@ import java.util.UUID;
 @Component
 public class PhotoUploadRequestValidator {
 
-    public void validate(
-            CreateSportsCenterRequest request,
-            MultiValueMap<String, MultipartFile> files
-    ) {
+    public void validate(CreateSportsCenterRequest request, MultiValueMap<String, MultipartFile> files) {
         List<UUID> temporaryIds = new ArrayList<>();
         for (CreateCourtRequest courtRequest : request.courts()) {
             for (CreatePhotoRequest photoRequest : courtRequest.photos()) {
@@ -34,10 +31,7 @@ public class PhotoUploadRequestValidator {
         validateTemporaryIds(temporaryIds, files);
     }
 
-    public void validate(
-            PatchSportsCenterRequest request,
-            MultiValueMap<String, MultipartFile> files
-    ) {
+    public void validate(PatchSportsCenterRequest request, MultiValueMap<String, MultipartFile> files) {
         List<UUID> temporaryIds = new ArrayList<>();
         PatchField<PatchCourtsRequest> courts = request.getCourts();
         if (courts.isPresent()) {
@@ -62,10 +56,7 @@ public class PhotoUploadRequestValidator {
         validateTemporaryIds(temporaryIds, files);
     }
 
-    private void validateTemporaryIds(
-            List<UUID> temporaryIds,
-            MultiValueMap<String, MultipartFile> files
-    ) {
+    private void validateTemporaryIds(List<UUID> temporaryIds, MultiValueMap<String, MultipartFile> files) {
         Set<UUID> uniqueTemporaryIds = new HashSet<>();
         for (UUID temporaryId : temporaryIds) {
             if (!uniqueTemporaryIds.add(temporaryId)) {

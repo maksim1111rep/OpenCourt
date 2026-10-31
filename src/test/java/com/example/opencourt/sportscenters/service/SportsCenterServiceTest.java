@@ -157,8 +157,7 @@ public class SportsCenterServiceTest {
 
     @Test
     public void shouldCompensateImageUploadWhenImageUploadFails() throws IOException {
-        MockMultipartFile photoFile = createPhotoFile(
-                "photo.jpg", "image/jpeg", new byte[]{1, 2, 3});
+        MockMultipartFile photoFile = createPhotoFile("photo.jpg", "image/jpeg", new byte[]{1, 2, 3});
         CreateSportsCenterFixture fixture = createFixture(photoFile);
         SportsCenter mappedSportsCenter = mock(SportsCenter.class);
         RuntimeException originalException = new RuntimeException("Image upload failed");
@@ -167,8 +166,8 @@ public class SportsCenterServiceTest {
         when(sportsCenterMapper.toModel(same(fixture.request()), anyMap())).thenReturn(mappedSportsCenter);
         doThrow(originalException).when(imageService).upload(any(PhotoUpload.class));
 
-        RuntimeException exception = assertThrows(
-                RuntimeException.class, () -> sportsCenterService.create(fixture.request(), fixture.files()));
+        RuntimeException exception = assertThrows(RuntimeException.class,
+                () -> sportsCenterService.create(fixture.request(), fixture.files()));
 
         assertSame(originalException, exception);
         InOrder inOrder = inOrder(imageService, pendingImageUploadRepository);
@@ -195,8 +194,8 @@ public class SportsCenterServiceTest {
         CreateSportsCenterFixture fixture = createFixture(photoFile);
         when(sportsCenterMapper.toModel(same(fixture.request()), anyMap())).thenReturn(mappedSportsCenter);
 
-        IOException exception = assertThrows(
-                IOException.class, () -> sportsCenterService.create(fixture.request(), fixture.files()));
+        IOException exception = assertThrows(IOException.class,
+                () -> sportsCenterService.create(fixture.request(), fixture.files()));
 
         assertSame(originalException, exception);
         verify(photoFile).getBytes();
@@ -220,8 +219,8 @@ public class SportsCenterServiceTest {
         when(sportsCenterMapper.toEntity(same(mappedSportsCenter))).thenReturn(sportsCenterEntity);
         when(sportsCenterRepository.save(same(sportsCenterEntity))).thenThrow(originalException);
 
-        RuntimeException exception = assertThrows(
-                RuntimeException.class, () -> sportsCenterService.create(fixture.request(), fixture.files()));
+        RuntimeException exception = assertThrows(RuntimeException.class,
+                () -> sportsCenterService.create(fixture.request(), fixture.files()));
 
         assertSame(originalException, exception);
         verify(imageService, times(2)).upload(photoUploadCaptor.capture());
@@ -255,8 +254,8 @@ public class SportsCenterServiceTest {
         when(sportsCenterRepository.save(same(sportsCenterEntity))).thenThrow(originalException);
         doThrow(deletionException).doNothing().when(imageService).delete(anyString());
 
-        RuntimeException exception = assertThrows(
-                RuntimeException.class, () -> sportsCenterService.create(fixture.request(), fixture.files()));
+        RuntimeException exception = assertThrows(RuntimeException.class,
+                () -> sportsCenterService.create(fixture.request(), fixture.files()));
 
         assertSame(originalException, exception);
         assertEquals(1, exception.getSuppressed().length);
@@ -299,7 +298,8 @@ public class SportsCenterServiceTest {
         inOrder.verify(imageService).upload(photoUploadCaptor.capture());
         inOrder.verify(sportsCenterMapper).toModel(same(sportsCenterEntity));
         verify(imageService, never()).delete(anyString());
-        inOrder.verify(pendingImageUploadRepository).deleteByLoadingImageKey(deletedPendingImageUploadKeyCaptor.capture());
+        inOrder.verify(pendingImageUploadRepository)
+                .deleteByLoadingImageKey(deletedPendingImageUploadKeyCaptor.capture());
         Set<String> imageKeys = uploadedImageKeys(photoUploadCaptor.getAllValues());
         assertEquals(0, deletedImageServiceKeyCaptor.getAllValues().size());
         assertEquals(imageKeys, new HashSet<>(deletedPendingImageUploadKeyCaptor.getAllValues()));
@@ -411,8 +411,7 @@ public class SportsCenterServiceTest {
     }
 
     private MockMultipartFile createPhotoFile(String originalFilename, String mimeType, byte[] bytes) {
-        return new MockMultipartFile(
-                UUID.randomUUID().toString(), originalFilename, mimeType, bytes);
+        return new MockMultipartFile(UUID.randomUUID().toString(), originalFilename, mimeType, bytes);
     }
 
     private CreateSportsCenterFixture createFixture(MultipartFile... photoFiles) {

@@ -49,8 +49,7 @@ public class SportsCenterMapperTest {
     private DayScheduleData createDayScheduleData() {
         List<CreateDayScheduleRequest> dayScheduleRequests = List.of(
                 new CreateDayScheduleRequest(DayOfWeek.MONDAY, DayType.WORK_DAY, List.of(
-                        new CreateTimeRangeRequest(
-                                LocalTime.of(1, 10), LocalTime.of(2, 10)))),
+                        new CreateTimeRangeRequest(LocalTime.of(1, 10), LocalTime.of(2, 10)))),
                 new CreateDayScheduleRequest(DayOfWeek.TUESDAY, DayType.DAY_OFF, List.of()),
                 new CreateDayScheduleRequest(DayOfWeek.WEDNESDAY, DayType.DAY_OFF, List.of()),
                 new CreateDayScheduleRequest(DayOfWeek.THURSDAY, DayType.OPEN_24_HOURS, List.of()),
@@ -65,8 +64,7 @@ public class SportsCenterMapperTest {
                 DayOfWeek.THURSDAY, new DayScheduleOpen24Hours(null),
                 DayOfWeek.FRIDAY, new DayScheduleOpen24Hours(null),
                 DayOfWeek.SATURDAY, new DayScheduleDayOff(null),
-                DayOfWeek.SUNDAY, new DayScheduleOpen24Hours(null)
-        );
+                DayOfWeek.SUNDAY, new DayScheduleOpen24Hours(null));
         return new DayScheduleData(dayScheduleRequests, dayScheduleMap);
     }
 
@@ -74,13 +72,11 @@ public class SportsCenterMapperTest {
         List<CreateCourtRequest> courtRequests = List.of(
                 new CreateCourtRequest("Court 1", (short) 1, CourtType.INDOOR, CourtConfiguration.TWO_HOOPS,
                         CourtMaterial.WOOD, true, (short) 305, CourtMarking.BASKETBALL_ONLY, List.of()),
-                new CreateCourtRequest("Court 2", (short) 2, null, null, null,
-                        null, (short) 295, null, List.of()));
+                new CreateCourtRequest("Court 2", (short) 2, null, null, null, null, (short) 295, null, List.of()));
         List<Court> courtModels = List.of(
                 new Court(null, "Court 1", (short) 1, CourtType.INDOOR, CourtConfiguration.TWO_HOOPS,
                         CourtMaterial.WOOD, true, (short) 305, CourtMarking.BASKETBALL_ONLY, List.of()),
-                new Court(null, "Court 2", (short) 2, null, null, null,
-                        null, (short) 295, null, List.of()));
+                new Court(null, "Court 2", (short) 2, null, null, null, null, (short) 295, null, List.of()));
         return new CourtsData(courtRequests, courtModels);
     }
 
@@ -207,10 +203,8 @@ public class SportsCenterMapperTest {
                 DayOfWeek.FRIDAY, new DayScheduleEntity(),
                 DayOfWeek.SATURDAY, new DayScheduleEntity(),
                 DayOfWeek.SUNDAY, new DayScheduleEntity());
-        Court courtModel1 = new Court(null, "Court 1", (short) 1, null, null,
-                null, null, null, null, List.of());
-        Court courtModel2 = new Court(null, "Court 2", (short) 2, null, null,
-                null, null, null, null, List.of());
+        Court courtModel1 = new Court(null, "Court 1", (short) 1, null, null, null, null, null, null, List.of());
+        Court courtModel2 = new Court(null, "Court 2", (short) 2, null, null, null, null, null, null, List.of());
         CourtEntity courtEntity1 = new CourtEntity();
         CourtEntity courtEntity2 = new CourtEntity();
         List<CourtEntity> courtEntityList = List.of(courtEntity1, courtEntity2);
@@ -268,8 +262,7 @@ public class SportsCenterMapperTest {
         Map<DayOfWeek, DayScheduleEntity> dayScheduleEntities = new HashMap<>();
         Map<DayOfWeek, DaySchedule> dayScheduleModels = new HashMap<>();
         for (DayOfWeek dayOfWeek : DayOfWeek.values()) {
-            DayScheduleEntity dayScheduleEntity = new DayScheduleEntity(
-                    sportsCenterEntity, dayOfWeek, DayType.DAY_OFF);
+            DayScheduleEntity dayScheduleEntity = new DayScheduleEntity(sportsCenterEntity, dayOfWeek, DayType.DAY_OFF);
             sportsCenterEntity.addDaySchedule(dayScheduleEntity);
             DaySchedule dayScheduleModel = new DayScheduleDayOff(UUID.randomUUID());
             dayScheduleEntities.put(dayOfWeek, dayScheduleEntity);

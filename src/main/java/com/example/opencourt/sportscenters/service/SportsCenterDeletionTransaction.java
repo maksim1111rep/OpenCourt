@@ -35,8 +35,7 @@ public class SportsCenterDeletionTransaction {
 
     @Transactional
     public List<String> delete(UUID sportsCenterId, Long expectedVersion) {
-        Optional<SportsCenterEntity> sportsCenter =
-                sportsCenterRepository.findLockedById(sportsCenterId);
+        Optional<SportsCenterEntity> sportsCenter = sportsCenterRepository.findLockedById(sportsCenterId);
         if (sportsCenter.isEmpty()) {
             return List.of();
         }

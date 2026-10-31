@@ -106,8 +106,7 @@ public class SportsCenterDeletionTransactionTest {
         when(sportsCenterRepository.findLockedById(sportsCenterId))
                 .thenReturn(Optional.of(sportsCenterEntity));
 
-        SportsCenterVersionRequiredException exception = assertThrows(
-                SportsCenterVersionRequiredException.class,
+        SportsCenterVersionRequiredException exception = assertThrows(SportsCenterVersionRequiredException.class,
                 () -> sportsCenterDeletionTransaction.delete(sportsCenterId, null));
 
         assertEquals("Sports center version is required", exception.getMessage());
@@ -126,8 +125,7 @@ public class SportsCenterDeletionTransactionTest {
                 .thenReturn(Optional.of(sportsCenterEntity));
         when(sportsCenterEntity.getVersion()).thenReturn(actualVersion);
 
-        SportsCenterVersionConflictException exception = assertThrows(
-                SportsCenterVersionConflictException.class,
+        SportsCenterVersionConflictException exception = assertThrows(SportsCenterVersionConflictException.class,
                 () -> sportsCenterDeletionTransaction.delete(sportsCenterId, expectedVersion));
 
         assertEquals("Sports center was changed while you were editing it", exception.getMessage());

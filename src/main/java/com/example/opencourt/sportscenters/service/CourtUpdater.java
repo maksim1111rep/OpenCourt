@@ -25,36 +25,26 @@ public class CourtUpdater {
         this.photoUpdater = photoUpdater;
     }
 
-    public Court update(
-            UpdateCourtRequest request,
-            Map<UUID, Court> currentCourtsById,
-            Map<UUID, PreparedPhotoMetadata> metadataByTempId
-    ) {
+    public Court update(UpdateCourtRequest request, Map<UUID, Court> currentCourtsById,
+                        Map<UUID, PreparedPhotoMetadata> metadataByTempId) {
         Court currentCourt = currentCourtsById.get(request.getId());
         if (currentCourt == null) {
             throw new CourtNotFoundException(request.getId());
         }
 
         List<Photo> photos = updatePhotos(request, currentCourt, metadataByTempId);
-        return new Court(
-                currentCourt.id(),
-                updatedValue(request.getName(), currentCourt.name()),
+        return new Court(currentCourt.id(), updatedValue(request.getName(), currentCourt.name()),
                 updatedValue(request.getPosition(), currentCourt.position()),
                 updatedValue(request.getType(), currentCourt.type()),
                 updatedValue(request.getConfiguration(), currentCourt.configuration()),
                 updatedValue(request.getMaterial(), currentCourt.material()),
                 updatedValue(request.getLighting(), currentCourt.lighting()),
                 updatedValue(request.getHeight(), currentCourt.height()),
-                updatedValue(request.getMarking(), currentCourt.marking()),
-                photos
-        );
+                updatedValue(request.getMarking(), currentCourt.marking()), photos);
     }
 
-    private List<Photo> updatePhotos(
-            UpdateCourtRequest request,
-            Court currentCourt,
-            Map<UUID, PreparedPhotoMetadata> metadataByTempId
-    ) {
+    private List<Photo> updatePhotos(UpdateCourtRequest request, Court currentCourt,
+            Map<UUID, PreparedPhotoMetadata> metadataByTempId) {
         if (request.getPhotos().isEmpty()) {
             return currentCourt.photos();
         }

@@ -134,9 +134,7 @@ public class PatchSportsCenterRequestTest {
                 .map(ConstraintViolation::getMessage)
                 .collect(Collectors.toSet());
         assertEquals(2, violations.size());
-        assertEquals(Set.of(
-                "Name of center must not be null",
-                "Name of center must not be blank"), violationMessages);
+        assertEquals(Set.of("Name of center must not be null", "Name of center must not be blank"), violationMessages);
     }
 
     @Test
@@ -212,22 +210,13 @@ public class PatchSportsCenterRequestTest {
     }
 
     private static UpdateDayScheduleRequest createValidDayScheduleRequest() {
-        return new UpdateDayScheduleRequest(
-                DayOfWeek.MONDAY,
-                DayType.WORK_DAY,
+        return new UpdateDayScheduleRequest(DayOfWeek.MONDAY, DayType.WORK_DAY,
                 List.of(new UpdateTimeRangeRequest(LocalTime.of(9, 0), LocalTime.of(21, 0))));
     }
 
     private static CreateCourtRequest createValidCourtRequest() {
-        return new CreateCourtRequest(
-                "Court 1",
-                (short) 1,
-                CourtType.INDOOR,
-                CourtConfiguration.TWO_HOOPS,
-                CourtMaterial.WOOD,
-                true,
-                (short) 305,
-                CourtMarking.BASKETBALL_ONLY,
+        return new CreateCourtRequest("Court 1", (short) 1, CourtType.INDOOR, CourtConfiguration.TWO_HOOPS,
+                CourtMaterial.WOOD, true, (short) 305, CourtMarking.BASKETBALL_ONLY,
                 List.of(new CreatePhotoRequest(UUID.randomUUID(), (short) 1)));
     }
 
@@ -250,10 +239,8 @@ public class PatchSportsCenterRequestTest {
         return courtRequest;
     }
 
-    private static void assertSingleViolation(
-            Set<ConstraintViolation<PatchSportsCenterRequest>> violations,
-            String expectedMessage
-    ) {
+    private static void assertSingleViolation(Set<ConstraintViolation<PatchSportsCenterRequest>> violations,
+            String expectedMessage) {
         assertEquals(1, violations.size());
         assertEquals(expectedMessage, violations.iterator().next().getMessage());
     }

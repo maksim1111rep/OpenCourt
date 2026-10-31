@@ -17,8 +17,7 @@ public class TimeRangeMapperTest {
 
     @Test
     public void shouldMapTimeRangeRequestToTimeRangeWhenAllGood() {
-        CreateTimeRangeRequest timeRangeRequest = new CreateTimeRangeRequest(
-                LocalTime.of(1, 10), LocalTime.of(2, 10));
+        CreateTimeRangeRequest timeRangeRequest = new CreateTimeRangeRequest(LocalTime.of(1, 10), LocalTime.of(2, 10));
         TimeRange timeRange = assertDoesNotThrow(() -> timeRangeMapper.toModel(timeRangeRequest));
         assertEquals(null, timeRange.id());
         assertEquals(timeRangeRequest.startTime(), timeRange.startTime());

@@ -26,18 +26,15 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 public class PhotoUploadRequestValidatorPatchTest {
     private static final String DUPLICATE_IDS_MESSAGE = "Temporary IDs must be unique in metadata";
-    private static final String FILES_MISMATCH_MESSAGE =
-            "Files must contain all and only temporary IDs from metadata";
+    private static final String FILES_MISMATCH_MESSAGE = "Files must contain all and only temporary IDs from metadata";
 
-    private final PhotoUploadRequestValidator photoUploadRequestValidator =
-            new PhotoUploadRequestValidator();
+    private final PhotoUploadRequestValidator photoUploadRequestValidator = new PhotoUploadRequestValidator();
 
     @Test
     public void shouldThrowIllegalArgumentExceptionWhenCreateCourtsContainRepetitiveTemporaryIds() {
         UUID repetitiveId = UUID.randomUUID();
         CreateCourtRequest courtRequest = createCourtRequest(List.of(repetitiveId, repetitiveId));
-        PatchSportsCenterRequest request = createPatchRequest(
-                List.of(courtRequest), List.of());
+        PatchSportsCenterRequest request = createPatchRequest(List.of(courtRequest), List.of());
         MultiValueMap<String, MultipartFile> files = createMapOfFiles(List.of(repetitiveId));
 
         IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
@@ -52,8 +49,7 @@ public class PhotoUploadRequestValidatorPatchTest {
         UpdateCourtRequest courtRequest = createUpdateCourtRequest(List.of(
                 createNewPhotoRequest(repetitiveId, (short) 1),
                 createNewPhotoRequest(repetitiveId, (short) 2)));
-        PatchSportsCenterRequest request = createPatchRequest(
-                List.of(), List.of(courtRequest));
+        PatchSportsCenterRequest request = createPatchRequest(List.of(), List.of(courtRequest));
         MultiValueMap<String, MultipartFile> files = createMapOfFiles(List.of(repetitiveId));
 
         IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
@@ -68,8 +64,7 @@ public class PhotoUploadRequestValidatorPatchTest {
         CreateCourtRequest createCourtRequest = createCourtRequest(List.of(repetitiveId));
         UpdateCourtRequest updateCourtRequest = createUpdateCourtRequest(
                 List.of(createNewPhotoRequest(repetitiveId, (short) 1)));
-        PatchSportsCenterRequest request = createPatchRequest(
-                List.of(createCourtRequest), List.of(updateCourtRequest));
+        PatchSportsCenterRequest request = createPatchRequest(List.of(createCourtRequest), List.of(updateCourtRequest));
         MultiValueMap<String, MultipartFile> files = createMapOfFiles(List.of(repetitiveId));
 
         IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
@@ -86,8 +81,7 @@ public class PhotoUploadRequestValidatorPatchTest {
         UpdateCourtRequest updateCourtRequest = createUpdateCourtRequest(List.of(
                 createExistingPhotoRequest(UUID.randomUUID(), (short) 1),
                 createNewPhotoRequest(updatedCourtPhotoTemporaryId, (short) 2)));
-        PatchSportsCenterRequest request = createPatchRequest(
-                List.of(createCourtRequest), List.of(updateCourtRequest));
+        PatchSportsCenterRequest request = createPatchRequest(List.of(createCourtRequest), List.of(updateCourtRequest));
         MultiValueMap<String, MultipartFile> files = createMapOfFiles(List.of(
                 createdCourtPhotoTemporaryId, updatedCourtPhotoTemporaryId));
 
@@ -130,10 +124,8 @@ public class PhotoUploadRequestValidatorPatchTest {
         assertEquals(FILES_MISMATCH_MESSAGE, exception.getMessage());
     }
 
-    private static PatchSportsCenterRequest createPatchRequest(
-            List<CreateCourtRequest> create,
-            List<UpdateCourtRequest> update
-    ) {
+    private static PatchSportsCenterRequest createPatchRequest(List<CreateCourtRequest> create,
+            List<UpdateCourtRequest> update) {
         PatchCourtsRequest courtsRequest = new PatchCourtsRequest();
         courtsRequest.setCreate(create);
         courtsRequest.setUpdate(update);

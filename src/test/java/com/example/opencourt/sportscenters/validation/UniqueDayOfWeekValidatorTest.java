@@ -26,8 +26,8 @@ public class UniqueDayOfWeekValidatorTest {
                 create(DayOfWeek.THURSDAY), create(DayOfWeek.FRIDAY), create(DayOfWeek.FRIDAY),
                 create(DayOfWeek.SATURDAY));
         CreateSportsCenterRequest request = createSportsCenterRequest(dayScheduleRequests);
-        IllegalArgumentException exception = assertThrows(
-                IllegalArgumentException.class, () -> uniqueDayOfWeekValidator.validate(request));
+        IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
+                () -> uniqueDayOfWeekValidator.validate(request));
         assertEquals("Days of week in request must be unique", exception.getMessage());
     }
 
@@ -62,8 +62,8 @@ public class UniqueDayOfWeekValidatorTest {
                 update(DayOfWeek.MONDAY), update(DayOfWeek.FRIDAY), update(DayOfWeek.FRIDAY));
         PatchSportsCenterRequest request = createPatchSportsCenterRequest(dayScheduleRequests);
 
-        IllegalArgumentException exception = assertThrows(
-                IllegalArgumentException.class, () -> uniqueDayOfWeekValidator.validate(request));
+        IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
+                () -> uniqueDayOfWeekValidator.validate(request));
 
         assertEquals("Days of week in request must be unique", exception.getMessage());
     }
@@ -106,16 +106,11 @@ public class UniqueDayOfWeekValidatorTest {
         return new UpdateDayScheduleRequest(dayOfWeek, DayType.DAY_OFF, List.of());
     }
 
-    private CreateSportsCenterRequest createSportsCenterRequest(
-            List<CreateDayScheduleRequest> weekSchedule
-    ) {
-        return new CreateSportsCenterRequest(
-                "Center", "Moscow", "Lenina 1", weekSchedule, "+79001234567", List.of());
+    private CreateSportsCenterRequest createSportsCenterRequest(List<CreateDayScheduleRequest> weekSchedule) {
+        return new CreateSportsCenterRequest("Center", "Moscow", "Lenina 1", weekSchedule, "+79001234567", List.of());
     }
 
-    private PatchSportsCenterRequest createPatchSportsCenterRequest(
-            List<UpdateDayScheduleRequest> weekSchedule
-    ) {
+    private PatchSportsCenterRequest createPatchSportsCenterRequest(List<UpdateDayScheduleRequest> weekSchedule) {
         PatchSportsCenterRequest request = new PatchSportsCenterRequest();
         request.setWeekSchedule(weekSchedule);
         return request;

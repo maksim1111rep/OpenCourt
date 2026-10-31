@@ -80,10 +80,8 @@ public class PatchCourtsRequestTest {
         assertSingleViolation(violations, "ID must not be null");
     }
 
-    private static void assertSingleViolation(
-            Set<ConstraintViolation<PatchCourtsRequest>> violations,
-            String expectedMessage
-    ) {
+    private static void assertSingleViolation(Set<ConstraintViolation<PatchCourtsRequest>> violations,
+            String expectedMessage) {
         assertEquals(1, violations.size());
         assertEquals(expectedMessage, violations.iterator().next().getMessage());
     }

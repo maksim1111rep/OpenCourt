@@ -56,8 +56,7 @@ public class CourtUpdaterTest {
     @Test
     public void shouldKeepCurrentCourtValuesWhenNoChangesSpecified() {
         UUID courtId = UUID.randomUUID();
-        Photo currentPhoto = photo(
-                UUID.randomUUID(), "photo.jpg", "image/jpeg", 100L, (short) 1);
+        Photo currentPhoto = photo(UUID.randomUUID(), "photo.jpg", "image/jpeg", 100L, (short) 1);
         Court currentCourt = court(courtId, List.of(currentPhoto));
         UpdateCourtRequest request = updateRequest(courtId);
 
@@ -70,8 +69,7 @@ public class CourtUpdaterTest {
     @Test
     public void shouldClearPhotosWhenEmptyPhotoListSpecified() {
         UUID courtId = UUID.randomUUID();
-        Photo currentPhoto = photo(
-                UUID.randomUUID(), "photo.jpg", "image/jpeg", 100L, (short) 1);
+        Photo currentPhoto = photo(UUID.randomUUID(), "photo.jpg", "image/jpeg", 100L, (short) 1);
         Court currentCourt = court(courtId, List.of(currentPhoto));
         UpdateCourtRequest request = updateRequest(courtId);
         request.setPhotos(List.of());
@@ -89,15 +87,12 @@ public class CourtUpdaterTest {
         UUID currentPhotoId = UUID.randomUUID();
         UUID otherCurrentPhotoId = UUID.randomUUID();
         UUID temporaryPhotoId = UUID.randomUUID();
-        Photo currentPhoto = photo(
-                currentPhotoId, "photo1.jpg", "image/jpeg", 100L, (short) 1);
-        Photo otherCurrentPhoto = photo(
-                otherCurrentPhotoId, "photo2.png", "image/png", 200L, (short) 2);
+        Photo currentPhoto = photo(currentPhotoId, "photo1.jpg", "image/jpeg", 100L, (short) 1);
+        Photo otherCurrentPhoto = photo(otherCurrentPhotoId, "photo2.png", "image/png", 200L, (short) 2);
         Court currentCourt = court(courtId, List.of(currentPhoto, otherCurrentPhoto));
         Map<UUID, Photo> currentPhotosById = Map.of(currentPhotoId, currentPhoto,
                 otherCurrentPhotoId, otherCurrentPhoto);
-        PreparedPhotoMetadata metadata =
-                new PreparedPhotoMetadata("photo3.jpg", "image/jpeg", 300L);
+        PreparedPhotoMetadata metadata = new PreparedPhotoMetadata("photo3.jpg", "image/jpeg", 300L);
         Map<UUID, PreparedPhotoMetadata> metadataByTempId = Map.of(temporaryPhotoId, metadata);
 
         PatchPhotoRequest existingPhotoRequest = existingPhotoRequest(currentPhotoId, (short) 2);
@@ -105,8 +100,7 @@ public class CourtUpdaterTest {
         UpdateCourtRequest request = updateRequest(courtId);
         request.setPhotos(List.of(existingPhotoRequest, newPhotoRequest));
 
-        Photo updatedExistingPhoto = photo(
-                currentPhotoId, "photo1.jpg", "image/jpeg", 100L, (short) 2);
+        Photo updatedExistingPhoto = photo(currentPhotoId, "photo1.jpg", "image/jpeg", 100L, (short) 2);
         Photo newPhoto = photo(null, "photo3.jpg", "image/jpeg", 300L, (short) 1);
         when(photoUpdater.update(same(existingPhotoRequest), eq(currentPhotosById), same(metadataByTempId)))
                 .thenReturn(updatedExistingPhoto);
@@ -126,8 +120,7 @@ public class CourtUpdaterTest {
     @Test
     public void shouldUpdateAllSpecifiedScalarFields() {
         UUID courtId = UUID.randomUUID();
-        Photo currentPhoto = photo(
-                UUID.randomUUID(), "photo.jpg", "image/jpeg", 100L, (short) 1);
+        Photo currentPhoto = photo(UUID.randomUUID(), "photo.jpg", "image/jpeg", 100L, (short) 1);
         Court currentCourt = court(courtId, List.of(currentPhoto));
         UpdateCourtRequest request = updateRequest(courtId);
         request.setName("Updated Court");
@@ -151,8 +144,7 @@ public class CourtUpdaterTest {
     @Test
     public void shouldReplaceCurrentValueWithNullWhenNullableFieldSpecified() {
         UUID courtId = UUID.randomUUID();
-        Photo currentPhoto = photo(
-                UUID.randomUUID(), "photo.jpg", "image/jpeg", 100L, (short) 1);
+        Photo currentPhoto = photo(UUID.randomUUID(), "photo.jpg", "image/jpeg", 100L, (short) 1);
         Court currentCourt = court(courtId, List.of(currentPhoto));
         UpdateCourtRequest request = updateRequest(courtId);
         request.setHeight(null);
@@ -171,12 +163,10 @@ public class CourtUpdaterTest {
         UUID courtId = UUID.randomUUID();
         UUID currentPhotoId = UUID.randomUUID();
         UUID temporaryPhotoId = UUID.randomUUID();
-        Photo currentPhoto = photo(
-                currentPhotoId, "photo.jpg", "image/jpeg", 100L, (short) 1);
+        Photo currentPhoto = photo(currentPhotoId, "photo.jpg", "image/jpeg", 100L, (short) 1);
         Court currentCourt = court(courtId, List.of(currentPhoto));
         Map<UUID, Photo> currentPhotosById = Map.of(currentPhotoId, currentPhoto);
-        PreparedPhotoMetadata metadata =
-                new PreparedPhotoMetadata("new-photo.png", "image/png", 200L);
+        PreparedPhotoMetadata metadata = new PreparedPhotoMetadata("new-photo.png", "image/png", 200L);
         Map<UUID, PreparedPhotoMetadata> metadataByTempId = Map.of(temporaryPhotoId, metadata);
         PatchPhotoRequest failingRequest = existingPhotoRequest(currentPhotoId, (short) 1);
         PatchPhotoRequest unprocessedRequest = newPhotoRequest(temporaryPhotoId, (short) 2);
