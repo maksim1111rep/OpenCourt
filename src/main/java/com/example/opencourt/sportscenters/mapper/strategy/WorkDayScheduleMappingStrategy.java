@@ -2,6 +2,8 @@ package com.example.opencourt.sportscenters.mapper.strategy;
 
 import com.example.opencourt.sportscenters.controller.request.create.CreateDayScheduleRequest;
 import com.example.opencourt.sportscenters.controller.request.create.CreateTimeRangeRequest;
+import com.example.opencourt.sportscenters.controller.request.update.UpdateDayScheduleRequest;
+import com.example.opencourt.sportscenters.controller.request.update.UpdateTimeRangeRequest;
 import com.example.opencourt.sportscenters.mapper.TimeRangeMapper;
 import com.example.opencourt.sportscenters.model.DaySchedule;
 import com.example.opencourt.sportscenters.model.DayScheduleWorkDay;
@@ -32,6 +34,15 @@ public class WorkDayScheduleMappingStrategy implements DayScheduleMappingStrateg
     public DaySchedule toModel(CreateDayScheduleRequest request) {
         List<TimeRange> timeRanges = new ArrayList<>();
         for (CreateTimeRangeRequest timeRangeRequest : request.ranges()) {
+            timeRanges.add(timeRangeMapper.toModel(timeRangeRequest));
+        }
+        return new DayScheduleWorkDay(null, timeRanges);
+    }
+
+    @Override
+    public DaySchedule toModel(UpdateDayScheduleRequest request) {
+        List<TimeRange> timeRanges = new ArrayList<>();
+        for (UpdateTimeRangeRequest timeRangeRequest : request.ranges()) {
             timeRanges.add(timeRangeMapper.toModel(timeRangeRequest));
         }
         return new DayScheduleWorkDay(null, timeRanges);

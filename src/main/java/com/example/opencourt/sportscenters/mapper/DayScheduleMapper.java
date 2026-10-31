@@ -1,6 +1,7 @@
 package com.example.opencourt.sportscenters.mapper;
 
 import com.example.opencourt.sportscenters.controller.request.create.CreateDayScheduleRequest;
+import com.example.opencourt.sportscenters.controller.request.update.UpdateDayScheduleRequest;
 import com.example.opencourt.sportscenters.mapper.strategy.DayScheduleMappingStrategy;
 import com.example.opencourt.sportscenters.model.*;
 import com.example.opencourt.sportscenters.persistence.DayScheduleEntity;
@@ -26,6 +27,10 @@ public class DayScheduleMapper {
     }
 
     public DaySchedule toModel(CreateDayScheduleRequest request) {
+        return strategiesByType.get(request.dayType()).toModel(request);
+    }
+
+    public DaySchedule toModel(UpdateDayScheduleRequest request) {
         return strategiesByType.get(request.dayType()).toModel(request);
     }
 

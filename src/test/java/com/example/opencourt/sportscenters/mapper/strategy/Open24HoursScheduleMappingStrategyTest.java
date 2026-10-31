@@ -2,6 +2,8 @@ package com.example.opencourt.sportscenters.mapper.strategy;
 
 import com.example.opencourt.sportscenters.controller.request.create.CreateDayScheduleRequest;
 import com.example.opencourt.sportscenters.controller.request.create.CreateTimeRangeRequest;
+import com.example.opencourt.sportscenters.controller.request.update.UpdateDayScheduleRequest;
+import com.example.opencourt.sportscenters.controller.request.update.UpdateTimeRangeRequest;
 import com.example.opencourt.sportscenters.model.DaySchedule;
 import com.example.opencourt.sportscenters.model.DayScheduleOpen24Hours;
 import com.example.opencourt.sportscenters.model.DayType;
@@ -48,6 +50,29 @@ public class Open24HoursScheduleMappingStrategyTest {
         List<CreateTimeRangeRequest> timeRangeRequestList = List.of();
         CreateDayScheduleRequest dayScheduleRequest =
                 new CreateDayScheduleRequest(DayOfWeek.MONDAY, DayType.OPEN_24_HOURS, timeRangeRequestList);
+        DaySchedule expectedDaySchedule = new DayScheduleOpen24Hours(null);
+
+        DaySchedule actualDaySchedule = assertDoesNotThrow(() -> strategy.toModel(dayScheduleRequest));
+
+        assertEquals(expectedDaySchedule, actualDaySchedule);
+    }
+
+    @Test
+    public void shouldThrowIllegalArgumentExceptionWhenUpdateRequestContainsTimeRanges() {
+        UpdateTimeRangeRequest timeRangeRequest = new UpdateTimeRangeRequest(LocalTime.of(1, 10), LocalTime.of(3, 10));
+        UpdateDayScheduleRequest dayScheduleRequest =
+                new UpdateDayScheduleRequest(DayOfWeek.MONDAY, DayType.OPEN_24_HOURS, List.of(timeRangeRequest));
+
+        IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
+                () -> strategy.toModel(dayScheduleRequest));
+
+        assertEquals("Open 24 hours day must not contain time ranges", exception.getMessage());
+    }
+
+    @Test
+    public void shouldMapUpdateRequestToModel() {
+        UpdateDayScheduleRequest dayScheduleRequest =
+                new UpdateDayScheduleRequest(DayOfWeek.MONDAY, DayType.OPEN_24_HOURS, List.of());
         DaySchedule expectedDaySchedule = new DayScheduleOpen24Hours(null);
 
         DaySchedule actualDaySchedule = assertDoesNotThrow(() -> strategy.toModel(dayScheduleRequest));

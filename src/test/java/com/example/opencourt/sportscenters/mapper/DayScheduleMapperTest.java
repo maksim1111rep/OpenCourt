@@ -1,6 +1,7 @@
 package com.example.opencourt.sportscenters.mapper;
 
 import com.example.opencourt.sportscenters.controller.request.create.CreateDayScheduleRequest;
+import com.example.opencourt.sportscenters.controller.request.update.UpdateDayScheduleRequest;
 import com.example.opencourt.sportscenters.mapper.strategy.DayScheduleMappingStrategy;
 import com.example.opencourt.sportscenters.model.DaySchedule;
 import com.example.opencourt.sportscenters.model.DayScheduleDayOff;
@@ -68,6 +69,21 @@ public class DayScheduleMapperTest {
     @Test
     public void shouldDelegateCreateRequestMappingToMatchingStrategy() {
         CreateDayScheduleRequest request = new CreateDayScheduleRequest(DayOfWeek.MONDAY, DayType.DAY_OFF, List.of());
+        DaySchedule expectedDaySchedule = new DayScheduleDayOff(null);
+        when(dayOffStrategy.toModel(same(request))).thenReturn(expectedDaySchedule);
+
+        DaySchedule actualDaySchedule = assertDoesNotThrow(() -> dayScheduleMapper.toModel(request));
+
+        assertSame(expectedDaySchedule, actualDaySchedule);
+        verify(dayOffStrategy).toModel(same(request));
+        verifyNoMoreInteractions(dayOffStrategy);
+        verifyNoInteractions(workDayStrategy, open24HoursStrategy);
+    }
+
+    @Test
+    public void shouldDelegateUpdateRequestMappingToMatchingStrategy() {
+        UpdateDayScheduleRequest request =
+                new UpdateDayScheduleRequest(DayOfWeek.MONDAY, DayType.DAY_OFF, List.of());
         DaySchedule expectedDaySchedule = new DayScheduleDayOff(null);
         when(dayOffStrategy.toModel(same(request))).thenReturn(expectedDaySchedule);
 

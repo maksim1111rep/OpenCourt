@@ -1,6 +1,7 @@
 package com.example.opencourt.sportscenters.mapper;
 
 import com.example.opencourt.sportscenters.controller.request.create.CreateTimeRangeRequest;
+import com.example.opencourt.sportscenters.controller.request.update.UpdateTimeRangeRequest;
 import com.example.opencourt.sportscenters.model.TimeRange;
 import com.example.opencourt.sportscenters.persistence.DayScheduleEntity;
 import com.example.opencourt.sportscenters.persistence.TimeRangeEntity;
@@ -22,6 +23,17 @@ public class TimeRangeMapperTest {
         assertEquals(null, timeRange.id());
         assertEquals(timeRangeRequest.startTime(), timeRange.startTime());
         assertEquals(timeRangeRequest.endTime(), timeRange.endTime());
+    }
+
+    @Test
+    public void shouldMapUpdateTimeRangeRequestToModel() {
+        LocalTime startTime = LocalTime.of(9, 30), endTime = LocalTime.of(11, 0);
+        UpdateTimeRangeRequest request = new UpdateTimeRangeRequest(startTime, endTime);
+        TimeRange expectedTimeRange = new TimeRange(null, startTime, endTime);
+
+        TimeRange actualTimeRange = assertDoesNotThrow(() -> timeRangeMapper.toModel(request));
+
+        assertEquals(expectedTimeRange, actualTimeRange);
     }
 
     @Test
