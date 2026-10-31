@@ -121,7 +121,7 @@ public class CourtMapperTest {
         when(photoMapper.toEntity(same(photoModel1), any(CourtEntity.class))).thenReturn(photoEntity1);
         when(photoMapper.toEntity(same(photoModel2), any(CourtEntity.class))).thenReturn(photoEntity2);
 
-        CourtEntity courtEntity = courtMapper.toEntity(courtModel, sportsCenterEntity);
+        CourtEntity courtEntity = assertDoesNotThrow(() -> courtMapper.toEntity(courtModel, sportsCenterEntity));
 
         verify(photoMapper).toEntity(same(photoModel1), same(courtEntity));
         verify(photoMapper).toEntity(same(photoModel2), same(courtEntity));
@@ -165,7 +165,7 @@ public class CourtMapperTest {
         when(photoMapper.toModel(photoEntity1)).thenReturn(photoModel1);
         when(photoMapper.toModel(photoEntity2)).thenReturn(photoModel2);
 
-        Court actualCourt = courtMapper.toModel(courtEntity);
+        Court actualCourt = assertDoesNotThrow(() -> courtMapper.toModel(courtEntity));
 
         verify(photoMapper).toModel(same(photoEntity1));
         verify(photoMapper).toModel(same(photoEntity2));

@@ -103,7 +103,8 @@ public class SportsCenterMapperTest {
         when(courtMapper.toModel(courtRequests.get(0), metadataByTempId)).thenReturn(courtModels.get(0));
         when(courtMapper.toModel(courtRequests.get(1), metadataByTempId)).thenReturn(courtModels.get(1));
 
-        SportsCenter sportsCenter = sportsCenterMapper.toModel(sportsCenterRequest, metadataByTempId);
+        SportsCenter sportsCenter = assertDoesNotThrow(
+                () -> sportsCenterMapper.toModel(sportsCenterRequest, metadataByTempId));
 
         for (int i = 0; i < 7; i++) {
             CreateDayScheduleRequest dayScheduleRequest = weekScheduleRequests.get(i);
@@ -138,7 +139,8 @@ public class SportsCenterMapperTest {
         when(courtMapper.toModel(courtRequests.get(0), metadataByTempId)).thenReturn(courtModels.get(0));
         when(courtMapper.toModel(courtRequests.get(1), metadataByTempId)).thenReturn(courtModels.get(1));
 
-        SportsCenter sportsCenter = sportsCenterMapper.toModel(sportsCenterRequest, metadataByTempId);
+        SportsCenter sportsCenter = assertDoesNotThrow(
+                () -> sportsCenterMapper.toModel(sportsCenterRequest, metadataByTempId));
 
         verify(courtMapper).toModel(courtRequests.get(0), metadataByTempId);
         verify(courtMapper).toModel(courtRequests.get(1), metadataByTempId);
@@ -168,7 +170,8 @@ public class SportsCenterMapperTest {
 
         when(dayScheduleMapper.toModel(mondayRequest)).thenReturn(mondayModel);
 
-        SportsCenter sportsCenter = sportsCenterMapper.toModel(sportsCenterRequest, metadataByTempId);
+        SportsCenter sportsCenter = assertDoesNotThrow(
+                () -> sportsCenterMapper.toModel(sportsCenterRequest, metadataByTempId));
 
         verify(dayScheduleMapper).toModel(mondayRequest);
         verifyNoMoreInteractions(dayScheduleMapper);
@@ -223,7 +226,8 @@ public class SportsCenterMapperTest {
         when(courtMapper.toEntity(same(courtModel1), any(SportsCenterEntity.class))).thenReturn(courtEntity1);
         when(courtMapper.toEntity(same(courtModel2), any(SportsCenterEntity.class))).thenReturn(courtEntity2);
 
-        SportsCenterEntity sportsCenterEntity = sportsCenterMapper.toEntity(sportsCenterModel);
+        SportsCenterEntity sportsCenterEntity = assertDoesNotThrow(
+                () -> sportsCenterMapper.toEntity(sportsCenterModel));
 
         for (DayOfWeek dayOfWeek : DayOfWeek.values()) {
             verify(dayScheduleMapper).toEntity(same(dayOfWeek), same(dayScheduleModels.get(dayOfWeek)),
@@ -284,7 +288,7 @@ public class SportsCenterMapperTest {
                 sportsCenterCity, sportsCenterAddress, new WeekSchedule(dayScheduleModels), sportsCenterPhone,
                 List.of(courtModel1, courtModel2));
 
-        SportsCenter actualSportsCenter = sportsCenterMapper.toModel(sportsCenterEntity);
+        SportsCenter actualSportsCenter = assertDoesNotThrow(() -> sportsCenterMapper.toModel(sportsCenterEntity));
 
         for (DayScheduleEntity dayScheduleEntity : dayScheduleEntities.values()) {
             verify(dayScheduleMapper).toModel(same(dayScheduleEntity));

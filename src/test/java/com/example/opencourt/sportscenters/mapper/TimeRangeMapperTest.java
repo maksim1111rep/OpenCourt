@@ -42,7 +42,8 @@ public class TimeRangeMapperTest {
         TimeRange timeRangeModel = new TimeRange(null, startTime, endTime);
         DayScheduleEntity dayScheduleEntity = new DayScheduleEntity();
 
-        TimeRangeEntity timeRangeEntity = timeRangeMapper.toEntity(timeRangeModel, dayScheduleEntity);
+        TimeRangeEntity timeRangeEntity = assertDoesNotThrow(
+                () -> timeRangeMapper.toEntity(timeRangeModel, dayScheduleEntity));
 
         assertNull(timeRangeEntity.getId());
         assertSame(dayScheduleEntity, timeRangeEntity.getDaySchedule());
@@ -58,7 +59,7 @@ public class TimeRangeMapperTest {
         ReflectionTestUtils.setField(timeRangeEntity, "id", timeRangeId);
         TimeRange expectedTimeRange = new TimeRange(timeRangeId, startTime, endTime);
 
-        TimeRange actualTimeRange = timeRangeMapper.toModel(timeRangeEntity);
+        TimeRange actualTimeRange = assertDoesNotThrow(() -> timeRangeMapper.toModel(timeRangeEntity));
 
         assertEquals(expectedTimeRange, actualTimeRange);
     }

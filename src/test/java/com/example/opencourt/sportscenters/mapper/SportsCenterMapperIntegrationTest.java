@@ -187,7 +187,8 @@ public class SportsCenterMapperIntegrationTest {
         SportsCenter sportsCenterModel = new SportsCenter(null, null, sportsCenterName, sportsCenterCity,
                 sportsCenterAddress, new WeekSchedule(dayScheduleMap), sportsCenterPhone, List.of(courtModel));
 
-        SportsCenterEntity sportsCenterEntity = sportsCenterMapper.toEntity(sportsCenterModel);
+        SportsCenterEntity sportsCenterEntity = assertDoesNotThrow(
+                () -> sportsCenterMapper.toEntity(sportsCenterModel));
 
         assertEquals(sportsCenterName, sportsCenterEntity.getName());
         assertEquals(sportsCenterCity, sportsCenterEntity.getCity());
@@ -304,7 +305,7 @@ public class SportsCenterMapperIntegrationTest {
                 sportsCenterCity, sportsCenterAddress, new WeekSchedule(dayScheduleMap), sportsCenterPhone,
                 List.of(expectedCourt));
 
-        SportsCenter actualSportsCenter = sportsCenterMapper.toModel(sportsCenterEntity);
+        SportsCenter actualSportsCenter = assertDoesNotThrow(() -> sportsCenterMapper.toModel(sportsCenterEntity));
 
         assertEquals(expectedSportsCenter, actualSportsCenter);
     }
