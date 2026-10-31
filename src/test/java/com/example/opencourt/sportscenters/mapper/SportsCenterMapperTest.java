@@ -93,24 +93,24 @@ public class SportsCenterMapperTest {
         CreateSportsCenterRequest sportsCenterRequest = new CreateSportsCenterRequest(
                 sportsCenterName, sportsCenterCity, sportsCenterAddress, weekScheduleRequests, sportsCenterPhone,
                 courtRequests);
-        Map<CreatePhotoRequest, PreparedPhotoMetadata> preparedMetadataByPhotoRequest = Map.of();
+        Map<UUID, PreparedPhotoMetadata> metadataByTempId = Map.of();
 
         for (int i = 0; i < 7; i++) {
             CreateDayScheduleRequest dayScheduleRequest = weekScheduleRequests.get(i);
             when(dayScheduleMapper.toModel(dayScheduleRequest)).thenReturn(
                     dayScheduleMap.get(dayScheduleRequest.dayOfWeek()));
         }
-        when(courtMapper.toModel(courtRequests.get(0), preparedMetadataByPhotoRequest)).thenReturn(courtModels.get(0));
-        when(courtMapper.toModel(courtRequests.get(1), preparedMetadataByPhotoRequest)).thenReturn(courtModels.get(1));
+        when(courtMapper.toModel(courtRequests.get(0), metadataByTempId)).thenReturn(courtModels.get(0));
+        when(courtMapper.toModel(courtRequests.get(1), metadataByTempId)).thenReturn(courtModels.get(1));
 
-        SportsCenter sportsCenter = sportsCenterMapper.toModel(sportsCenterRequest, preparedMetadataByPhotoRequest);
+        SportsCenter sportsCenter = sportsCenterMapper.toModel(sportsCenterRequest, metadataByTempId);
 
         for (int i = 0; i < 7; i++) {
             CreateDayScheduleRequest dayScheduleRequest = weekScheduleRequests.get(i);
             verify(dayScheduleMapper).toModel(dayScheduleRequest);
         }
-        verify(courtMapper).toModel(courtRequests.get(0), preparedMetadataByPhotoRequest);
-        verify(courtMapper).toModel(courtRequests.get(1), preparedMetadataByPhotoRequest);
+        verify(courtMapper).toModel(courtRequests.get(0), metadataByTempId);
+        verify(courtMapper).toModel(courtRequests.get(1), metadataByTempId);
         verifyNoMoreInteractions(dayScheduleMapper, courtMapper);
 
         assertNull(sportsCenter.id());
@@ -133,15 +133,15 @@ public class SportsCenterMapperTest {
         CreateSportsCenterRequest sportsCenterRequest = new CreateSportsCenterRequest(
                 sportsCenterName, sportsCenterCity, sportsCenterAddress, List.of(), sportsCenterPhone,
                 courtRequests);
-        Map<CreatePhotoRequest, PreparedPhotoMetadata> preparedMetadataByPhotoRequest = Map.of();
+        Map<UUID, PreparedPhotoMetadata> metadataByTempId = Map.of();
 
-        when(courtMapper.toModel(courtRequests.get(0), preparedMetadataByPhotoRequest)).thenReturn(courtModels.get(0));
-        when(courtMapper.toModel(courtRequests.get(1), preparedMetadataByPhotoRequest)).thenReturn(courtModels.get(1));
+        when(courtMapper.toModel(courtRequests.get(0), metadataByTempId)).thenReturn(courtModels.get(0));
+        when(courtMapper.toModel(courtRequests.get(1), metadataByTempId)).thenReturn(courtModels.get(1));
 
-        SportsCenter sportsCenter = sportsCenterMapper.toModel(sportsCenterRequest, preparedMetadataByPhotoRequest);
+        SportsCenter sportsCenter = sportsCenterMapper.toModel(sportsCenterRequest, metadataByTempId);
 
-        verify(courtMapper).toModel(courtRequests.get(0), preparedMetadataByPhotoRequest);
-        verify(courtMapper).toModel(courtRequests.get(1), preparedMetadataByPhotoRequest);
+        verify(courtMapper).toModel(courtRequests.get(0), metadataByTempId);
+        verify(courtMapper).toModel(courtRequests.get(1), metadataByTempId);
         verifyNoInteractions(dayScheduleMapper);
         verifyNoMoreInteractions(courtMapper);
 
@@ -164,11 +164,11 @@ public class SportsCenterMapperTest {
         CreateSportsCenterRequest sportsCenterRequest = new CreateSportsCenterRequest(
                 "Center", "Moscow", "Lenina 1", weekScheduleRequests,
                 "+79001234589", List.of());
-        Map<CreatePhotoRequest, PreparedPhotoMetadata> preparedMetadataByPhotoRequest = Map.of();
+        Map<UUID, PreparedPhotoMetadata> metadataByTempId = Map.of();
 
         when(dayScheduleMapper.toModel(mondayRequest)).thenReturn(mondayModel);
 
-        SportsCenter sportsCenter = sportsCenterMapper.toModel(sportsCenterRequest, preparedMetadataByPhotoRequest);
+        SportsCenter sportsCenter = sportsCenterMapper.toModel(sportsCenterRequest, metadataByTempId);
 
         verify(dayScheduleMapper).toModel(mondayRequest);
         verifyNoMoreInteractions(dayScheduleMapper);

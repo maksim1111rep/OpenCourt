@@ -58,7 +58,7 @@ public class SportsCenterMapperIntegrationTest {
     private record PhotoData(
             List<CreatePhotoRequest> photoRequests,
             List<Photo> photoModels,
-            Map<CreatePhotoRequest, PreparedPhotoMetadata> preparedMetadataByPhotoRequest
+            Map<UUID, PreparedPhotoMetadata> metadataByTempId
     ) {
     }
 
@@ -105,15 +105,15 @@ public class SportsCenterMapperIntegrationTest {
                 new CreatePhotoRequest(uuid2, (short) 2));
         PreparedPhotoMetadata photoMetadata1 = new PreparedPhotoMetadata("photo1.jpg", "image/jpeg", 1L);
         PreparedPhotoMetadata photoMetadata2 = new PreparedPhotoMetadata("photo2.png", "image/png", 3L);
-        Map<CreatePhotoRequest, PreparedPhotoMetadata> preparedMetadataByPhotoRequest = Map.of(
-                photoRequests.get(0), photoMetadata1,
-                photoRequests.get(1), photoMetadata2);
+        Map<UUID, PreparedPhotoMetadata> metadataByTempId = Map.of(
+                uuid1, photoMetadata1,
+                uuid2, photoMetadata2);
         List<Photo> photoModels = List.of(
                 new Photo(null, photoMetadata1.name(), photoMetadata1.mimeType(),
                         photoMetadata1.sizeBytes(), photoRequests.get(0).position()),
                 new Photo(null, photoMetadata2.name(), photoMetadata2.mimeType(),
                         photoMetadata2.sizeBytes(), photoRequests.get(1).position()));
-        return new PhotoData(photoRequests, photoModels, preparedMetadataByPhotoRequest);
+        return new PhotoData(photoRequests, photoModels, metadataByTempId);
     }
 
     private CourtsData createCourtsData(PhotoData photoData) {
@@ -150,7 +150,7 @@ public class SportsCenterMapperIntegrationTest {
 
         SportsCenter sportsCenter = assertDoesNotThrow(
                 () -> sportsCenterMapper.toModel(
-                        sportsCenterData.sportsCenterRequest, photoData.preparedMetadataByPhotoRequest));
+                        sportsCenterData.sportsCenterRequest, photoData.metadataByTempId));
         SportsCenter expectedSportsCenter = sportsCenterData.sportsCenterModel;
 
         assertEquals(sportsCenter, expectedSportsCenter);

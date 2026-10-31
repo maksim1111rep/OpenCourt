@@ -113,8 +113,7 @@ public class SportsCenterServiceTest {
         SportsCenter mappedSportsCenter = mock(SportsCenter.class);
         SportsCenterEntity sportsCenterEntity = new SportsCenterEntity();
         SportsCenter savedSportsCenter = mock(SportsCenter.class);
-        ArgumentCaptor<Map<CreatePhotoRequest, PreparedPhotoMetadata>> metadataCaptor =
-                ArgumentCaptor.forClass(Map.class);
+        ArgumentCaptor<Map<UUID, PreparedPhotoMetadata>> metadataCaptor = ArgumentCaptor.forClass(Map.class);
         ArgumentCaptor<PhotoUpload> photoUploadCaptor = ArgumentCaptor.forClass(PhotoUpload.class);
         ArgumentCaptor<PendingImageUploadEntity> pendingImageUploadCaptor =
                 ArgumentCaptor.forClass(PendingImageUploadEntity.class);
@@ -137,7 +136,7 @@ public class SportsCenterServiceTest {
         verify(sportsCenterMapper).toModel(same(sportsCenterEntity));
         verify(imageService, never()).delete(anyString());
 
-        PreparedPhotoMetadata preparedMetadata = metadataCaptor.getValue().get(photoRequest);
+        PreparedPhotoMetadata preparedMetadata = metadataCaptor.getValue().get(photoRequest.tempId());
         assertNotNull(preparedMetadata);
         String capturedPhotoName = preparedMetadata.name();
         assertGeneratedPhotoName(capturedPhotoName, "jpeg");

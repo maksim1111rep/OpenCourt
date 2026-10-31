@@ -69,23 +69,22 @@ public class SportsCenterService {
         for (String tempId : filesString.keySet()) {
             files.put(UUID.fromString(tempId), filesString.get(tempId).getFirst());
         }
-        Map<CreatePhotoRequest, PreparedPhotoMetadata> preparedMetadataByPhotoRequest = new HashMap<>();
+        Map<UUID, PreparedPhotoMetadata> metadataByTempId = new HashMap<>();
         for (CreateCourtRequest courtRequest : request.courts()) {
             for (CreatePhotoRequest photoRequest : courtRequest.photos()) {
                 MultipartFile file = files.get(photoRequest.tempId());
-                preparedMetadataByPhotoRequest.put(photoRequest, preparePhotoMetadata(file));
+                metadataByTempId.put(photoRequest.tempId(), preparePhotoMetadata(file));
             }
         }
-        SportsCenter sportsCenter = sportsCenterMapper.toModel(request, preparedMetadataByPhotoRequest);
+        SportsCenter sportsCenter = sportsCenterMapper.toModel(request, metadataByTempId);
         SportsCenter returnedSportsCenter = null;
 
         List<String> attemptedImageKeys = new ArrayList<>();
         try {
-            for (Map.Entry<CreatePhotoRequest, PreparedPhotoMetadata> entry :
-                    preparedMetadataByPhotoRequest.entrySet()) {
-                CreatePhotoRequest photoRequest = entry.getKey();
+            for (Map.Entry<UUID, PreparedPhotoMetadata> entry : metadataByTempId.entrySet()) {
+                UUID tempId = entry.getKey();
                 PreparedPhotoMetadata photoMetadata = entry.getValue();
-                MultipartFile file = files.get(photoRequest.tempId());
+                MultipartFile file = files.get(tempId);
                 PhotoUpload photoUpload = preparePhotoUpload(file, photoMetadata);
                 attemptedImageKeys.add(photoUpload.name());
                 pendingImageUploadRepository.save(new PendingImageUploadEntity(photoUpload.name()));
