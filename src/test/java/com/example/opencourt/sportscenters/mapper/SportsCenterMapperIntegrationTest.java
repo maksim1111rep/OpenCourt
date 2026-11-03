@@ -10,6 +10,8 @@ import com.example.opencourt.sportscenters.persistence.TimeRangeEntity;
 import com.example.opencourt.sportscenters.upload.PreparedPhotoMetadata;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.ComponentScan;
+import org.springframework.context.annotation.Configuration;
 import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -23,14 +25,13 @@ import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-@SpringJUnitConfig(classes = {
-        SportsCenterMapper.class,
-        DayScheduleMapper.class,
-        TimeRangeMapper.class,
-        CourtMapper.class,
-        PhotoMapper.class
-})
+@SpringJUnitConfig(SportsCenterMapperIntegrationTest.TestConfig.class)
 public class SportsCenterMapperIntegrationTest {
+
+    @Configuration
+    @ComponentScan(basePackageClasses = SportsCenterMapper.class)
+    static final class TestConfig {}
+
     private final SportsCenterMapper sportsCenterMapper;
 
     @Autowired
