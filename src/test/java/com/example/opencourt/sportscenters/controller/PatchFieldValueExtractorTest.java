@@ -1,21 +1,18 @@
 package com.example.opencourt.sportscenters.controller;
 
-import jakarta.validation.*;
+import jakarta.validation.ConstraintViolation;
+import jakarta.validation.Validator;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
 
 import java.util.Set;
 
+import static com.example.opencourt.TestValidatorFactory.getValidator;
 import static org.junit.jupiter.api.Assertions.*;
 
-@SpringBootTest
 public class PatchFieldValueExtractorTest {
-
-    @Autowired
-    private Validator validator;
+    private final Validator validator = getValidator();
 
     private final static class TestClass {
         private PatchField<@NotNull @NotBlank String> field;

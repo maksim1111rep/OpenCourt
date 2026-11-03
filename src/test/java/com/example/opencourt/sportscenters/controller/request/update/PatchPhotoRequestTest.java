@@ -3,25 +3,22 @@ package com.example.opencourt.sportscenters.controller.request.update;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.Validator;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
 
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
+import static com.example.opencourt.TestValidatorFactory.getValidator;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-@SpringBootTest
 public class PatchPhotoRequestTest {
     private static final String IDENTIFIER_PRESENCE_VALIDATION_MESSAGE =
             "Exactly one of ID and Temporary ID must be present";
     private static final String PHOTO_ID_VALIDATION_MESSAGE = "Photo ID must not be null";
     private static final String TEMPORARY_PHOTO_ID_VALIDATION_MESSAGE = "Temporary photo ID must not be null";
 
-    @Autowired
-    private Validator validator;
+    private final Validator validator = getValidator();
 
     @Test
     public void shouldPassValidationWhenOnlyIdSpecified() {

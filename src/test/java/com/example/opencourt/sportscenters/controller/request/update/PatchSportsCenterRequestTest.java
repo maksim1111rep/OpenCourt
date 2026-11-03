@@ -10,8 +10,6 @@ import com.example.opencourt.sportscenters.model.DayType;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.Validator;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
 
 import java.time.DayOfWeek;
 import java.time.LocalTime;
@@ -20,14 +18,12 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
+import static com.example.opencourt.TestValidatorFactory.getValidator;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-@SpringBootTest
 public class PatchSportsCenterRequestTest {
-
-    @Autowired
-    private Validator validator;
+    private final Validator validator = getValidator();
 
     @Test
     public void shouldPassValidationWhenFullPatchRequestIsValid() {
