@@ -11,6 +11,7 @@ import org.springframework.boot.testcontainers.service.connection.ServiceConnect
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.transaction.annotation.Transactional;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
@@ -149,7 +150,28 @@ public class FlywayMigrationIntegrationTest {
                 String.class
         );
         assertNotNull(lastSuccessMigration);
-        assertEquals("5", lastSuccessMigration);
+        assertEquals("6", lastSuccessMigration);
+    }
+
+    @Test
+    public void shouldCreatePositionConstraintsAsInitiallyImmediateAndDeferrable() {
+        Integer expectedConstraintCount = 2;
+        Integer constraintCount = jdbcTemplate.queryForObject(
+                """
+                        SELECT COUNT(*)
+                        FROM pg_constraint
+                        WHERE contype = 'u'
+                          AND condeferrable = true
+                          AND condeferred = false
+                          AND ((conname = 'unique_sports_center_id_and_court_position'
+                                AND conrelid = 'courts'::regclass)
+                            OR (conname = 'unique_court_id_and_position'
+                                AND conrelid = 'photos'::regclass))
+                        """,
+                Integer.class
+        );
+
+        assertEquals(expectedConstraintCount, constraintCount);
     }
 
     @Test
@@ -190,6 +212,32 @@ public class FlywayMigrationIntegrationTest {
     }
 
     @Test
+    @Transactional
+    public void shouldAllowSwappingCourtPositionsWhenConstraintDeferred() {
+        UUID sportsCenterId = createSportsCenter("Center", "Moscow", "Lenina 1", "+79001234589");
+        UUID firstCourtId = createCourt(sportsCenterId, "Court 1", 1, "INDOOR",
+                "TWO_HOOPS", "WOOD", true, 305, "PARTIAL");
+        UUID secondCourtId = createCourt(sportsCenterId, "Court 2", 2, "OUTDOOR",
+                "ONE_HOOP", "ASPHALT", false, 300, "NONE");
+        Short expectedFirstCourtPosition = 2;
+        Short expectedSecondCourtPosition = 1;
+
+        assertDoesNotThrow(() -> {
+            jdbcTemplate.execute("SET CONSTRAINTS unique_sports_center_id_and_court_position DEFERRED");
+            jdbcTemplate.update("UPDATE courts SET position = 2 WHERE id = ?", firstCourtId);
+            jdbcTemplate.update("UPDATE courts SET position = 1 WHERE id = ?", secondCourtId);
+            jdbcTemplate.execute("SET CONSTRAINTS unique_sports_center_id_and_court_position IMMEDIATE");
+        });
+
+        Short firstCourtPosition = jdbcTemplate.queryForObject(
+                "SELECT position FROM courts WHERE id = ?", Short.class, firstCourtId);
+        Short secondCourtPosition = jdbcTemplate.queryForObject(
+                "SELECT position FROM courts WHERE id = ?", Short.class, secondCourtId);
+        assertEquals(expectedFirstCourtPosition, firstCourtPosition);
+        assertEquals(expectedSecondCourtPosition, secondCourtPosition);
+    }
+
+    @Test
     public void shouldRejectDuplicatePhotoNameAcrossCourts() {
         UUID sportsCenterId = createSportsCenter("Center 1", "Moscow", "Lenina 1", "+79001234589");
         UUID firstCourtId = createCourt(sportsCenterId, "Court 1", 1, "INDOOR",
@@ -223,6 +271,32 @@ public class FlywayMigrationIntegrationTest {
         createPhoto(firstCourtId, UUID.randomUUID() + ".jpg", "image/jpeg", 1_024, 1);
 
         assertDoesNotThrow(() -> createPhoto(secondCourtId, UUID.randomUUID() + ".jpg", "image/jpeg", 2_048, 1));
+    }
+
+    @Test
+    @Transactional
+    public void shouldAllowSwappingPhotoPositionsWhenConstraintDeferred() {
+        UUID sportsCenterId = createSportsCenter("Center", "Moscow", "Lenina 1", "+79001234589");
+        UUID courtId = createCourt(sportsCenterId, "Court", 1, "INDOOR",
+                "TWO_HOOPS", "WOOD", true, 305, "PARTIAL");
+        UUID firstPhotoId = createPhoto(courtId, UUID.randomUUID() + ".jpg", "image/jpeg", 1_024, 1);
+        UUID secondPhotoId = createPhoto(courtId, UUID.randomUUID() + ".png", "image/png", 2_048, 2);
+        Short expectedFirstPhotoPosition = 2;
+        Short expectedSecondPhotoPosition = 1;
+
+        assertDoesNotThrow(() -> {
+            jdbcTemplate.execute("SET CONSTRAINTS unique_court_id_and_position DEFERRED");
+            jdbcTemplate.update("UPDATE photos SET position = 2 WHERE id = ?", firstPhotoId);
+            jdbcTemplate.update("UPDATE photos SET position = 1 WHERE id = ?", secondPhotoId);
+            jdbcTemplate.execute("SET CONSTRAINTS unique_court_id_and_position IMMEDIATE");
+        });
+
+        Short firstPhotoPosition = jdbcTemplate.queryForObject(
+                "SELECT position FROM photos WHERE id = ?", Short.class, firstPhotoId);
+        Short secondPhotoPosition = jdbcTemplate.queryForObject(
+                "SELECT position FROM photos WHERE id = ?", Short.class, secondPhotoId);
+        assertEquals(expectedFirstPhotoPosition, firstPhotoPosition);
+        assertEquals(expectedSecondPhotoPosition, secondPhotoPosition);
     }
 
     @Test
