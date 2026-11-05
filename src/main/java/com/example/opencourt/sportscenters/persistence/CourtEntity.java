@@ -129,8 +129,46 @@ public class CourtEntity {
         this.sportsCenter = sportsCenter;
     }
 
+    public void setName(String name) {
+        this.name = name;
+    }
+
+    public void setPosition(Short position) {
+        this.position = position;
+    }
+
+    public void setCourtType(CourtType courtType) {
+        this.courtType = courtType;
+    }
+
+    public void setCourtConfiguration(CourtConfiguration courtConfiguration) {
+        this.courtConfiguration = courtConfiguration;
+    }
+
+    public void setCourtMaterial(CourtMaterial courtMaterial) {
+        this.courtMaterial = courtMaterial;
+    }
+
+    public void setCourtLighting(Boolean courtLighting) {
+        this.courtLighting = courtLighting;
+    }
+
+    public void setCourtHoopHeightCm(Short courtHoopHeightCm) {
+        this.courtHoopHeightCm = courtHoopHeightCm;
+    }
+
+    public void setCourtMarking(CourtMarking courtMarking) {
+        this.courtMarking = courtMarking;
+    }
+
     public void addPhoto(PhotoEntity photo) {
         photos.add(photo);
         photo.setCourt(this);
+    }
+
+    public void removePhoto(PhotoEntity photo) {
+        if (photos.remove(photo)) {
+            photo.setCourt(null);
+        }
     }
 }
