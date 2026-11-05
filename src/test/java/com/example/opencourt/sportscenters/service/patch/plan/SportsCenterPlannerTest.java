@@ -1,4 +1,4 @@
-package com.example.opencourt.sportscenters.service;
+package com.example.opencourt.sportscenters.service.patch.plan;
 
 import com.example.opencourt.sportscenters.controller.request.update.PatchSportsCenterRequest;
 import com.example.opencourt.sportscenters.mapper.SportsCenterMapper;

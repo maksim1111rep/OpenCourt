@@ -1,4 +1,4 @@
-package com.example.opencourt.sportscenters.service;
+package com.example.opencourt.sportscenters.service.patch.plan;
 
 import com.example.opencourt.sportscenters.controller.PatchField;
 import com.example.opencourt.sportscenters.controller.request.update.PatchPhotoRequest;
@@ -7,7 +7,6 @@ import com.example.opencourt.sportscenters.model.Court;
 import com.example.opencourt.sportscenters.model.Photo;
 import com.example.opencourt.sportscenters.service.exception.CourtNotFoundException;
 import com.example.opencourt.sportscenters.upload.PreparedPhotoMetadata;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
