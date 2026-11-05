@@ -1,16 +1,11 @@
 package com.example.opencourt.sportscenters.service;
 
-import com.example.opencourt.sportscenters.controller.request.create.CreateCourtRequest;
-import com.example.opencourt.sportscenters.controller.request.create.CreatePhotoRequest;
 import com.example.opencourt.sportscenters.controller.request.create.CreateSportsCenterRequest;
 import com.example.opencourt.sportscenters.mapper.SportsCenterMapper;
 import com.example.opencourt.sportscenters.model.SportsCenter;
-import com.example.opencourt.sportscenters.persistence.PendingImageUploadEntity;
 import com.example.opencourt.sportscenters.persistence.SportsCenterEntity;
 import com.example.opencourt.sportscenters.repository.PendingImageDeletionRepository;
-import com.example.opencourt.sportscenters.repository.PendingImageUploadRepository;
 import com.example.opencourt.sportscenters.repository.SportsCenterRepository;
-import com.example.opencourt.sportscenters.upload.PhotoUpload;
 import com.example.opencourt.sportscenters.upload.PreparedPhotoMetadata;
 import com.example.opencourt.sportscenters.validation.PhotoUploadRequestValidator;
 import com.example.opencourt.sportscenters.validation.UniqueDayOfWeekValidator;
@@ -36,27 +31,27 @@ public class SportsCenterService {
     private final SportsCenterMapper sportsCenterMapper;
     private final PhotoUploadRequestValidator uploadValidator;
     private final UniqueDayOfWeekValidator uniqueDayOfWeekValidator;
+    private final PhotoUploadCoordinator photoUploadCoordinator;
     private final ImageService imageService;
     private final SportsCenterRepository sportsCenterRepository;
     private final SportsCenterDeletionTransaction sportsCenterDeletionTransaction;
     private final PendingImageDeletionRepository pendingImageDeletionRepository;
-    private final PendingImageUploadRepository pendingImageUploadRepository;
 
     @Autowired
-    public SportsCenterService(
-            SportsCenterMapper sportsCenterMapper, PhotoUploadRequestValidator uploadValidator,
-            UniqueDayOfWeekValidator uniqueDayOfWeekValidator, ImageService imageService,
-            SportsCenterRepository sportsCenterRepository, SportsCenterDeletionTransaction sportsCenterDeletionTransaction,
-            PendingImageDeletionRepository pendingImageDeletionRepository,
-            PendingImageUploadRepository pendingImageUploadRepository) {
+    public SportsCenterService(SportsCenterMapper sportsCenterMapper, PhotoUploadRequestValidator uploadValidator,
+                               UniqueDayOfWeekValidator uniqueDayOfWeekValidator,
+                               PhotoUploadCoordinator photoUploadCoordinator, ImageService imageService,
+                               SportsCenterRepository sportsCenterRepository,
+                               SportsCenterDeletionTransaction sportsCenterDeletionTransaction,
+                               PendingImageDeletionRepository pendingImageDeletionRepository) {
         this.sportsCenterMapper = sportsCenterMapper;
         this.uploadValidator = uploadValidator;
         this.uniqueDayOfWeekValidator = uniqueDayOfWeekValidator;
+        this.photoUploadCoordinator = photoUploadCoordinator;
         this.imageService = imageService;
         this.sportsCenterRepository = sportsCenterRepository;
         this.sportsCenterDeletionTransaction = sportsCenterDeletionTransaction;
         this.pendingImageDeletionRepository = pendingImageDeletionRepository;
-        this.pendingImageUploadRepository = pendingImageUploadRepository;
     }
 
     public SportsCenter create(CreateSportsCenterRequest request, MultiValueMap<String, MultipartFile> filesString)
@@ -66,46 +61,27 @@ public class SportsCenterService {
         uniqueDayOfWeekValidator.validate(request);
 
         Map<UUID, MultipartFile> files = new HashMap<>();
-        for (String tempId : filesString.keySet()) {
-            files.put(UUID.fromString(tempId), filesString.get(tempId).getFirst());
-        }
         Map<UUID, PreparedPhotoMetadata> metadataByTempId = new HashMap<>();
-        for (CreateCourtRequest courtRequest : request.courts()) {
-            for (CreatePhotoRequest photoRequest : courtRequest.photos()) {
-                MultipartFile file = files.get(photoRequest.tempId());
-                metadataByTempId.put(photoRequest.tempId(), preparePhotoMetadata(file));
-            }
+        for (String key : filesString.keySet()) {
+            UUID tempId = UUID.fromString(key);
+            MultipartFile file = filesString.get(key).getFirst();
+            files.put(tempId, file);
+            metadataByTempId.put(tempId, preparePhotoMetadata(file));
         }
         SportsCenter sportsCenter = sportsCenterMapper.toModel(request, metadataByTempId);
         SportsCenter returnedSportsCenter = null;
 
-        List<String> attemptedImageKeys = new ArrayList<>();
+        List<String> attemptedImageKeys = photoUploadCoordinator.upload(files, metadataByTempId);
         try {
-            for (Map.Entry<UUID, PreparedPhotoMetadata> entry : metadataByTempId.entrySet()) {
-                UUID tempId = entry.getKey();
-                PreparedPhotoMetadata photoMetadata = entry.getValue();
-                MultipartFile file = files.get(tempId);
-                PhotoUpload photoUpload = preparePhotoUpload(file, photoMetadata);
-                attemptedImageKeys.add(photoUpload.name());
-                pendingImageUploadRepository.save(new PendingImageUploadEntity(photoUpload.name()));
-                imageService.upload(photoUpload);
-            }
-
             SportsCenterEntity sportsCenterEntity = sportsCenterMapper.toEntity(sportsCenter);
             sportsCenterRepository.save(sportsCenterEntity);
 
             returnedSportsCenter = sportsCenterMapper.toModel(sportsCenterEntity);
         } catch (Exception originalException) {
-            compensateImageUploads(attemptedImageKeys, originalException);
+            photoUploadCoordinator.compensate(attemptedImageKeys, originalException);
             throw originalException;
         }
-        for (String imageKey : attemptedImageKeys) {
-            try {
-                pendingImageUploadRepository.deleteByLoadingImageKey(imageKey);
-            } catch (Exception e) {
-                logger.warn("Could not delete pending image key {}", imageKey, e);
-            }
-        }
+        photoUploadCoordinator.complete(attemptedImageKeys);
         return returnedSportsCenter;
     }
 
@@ -140,19 +116,4 @@ public class SportsCenterService {
         return new PreparedPhotoMetadata(name, mimeType, sizeBytes);
     }
 
-    private PhotoUpload preparePhotoUpload(MultipartFile file, PreparedPhotoMetadata preparedPhotoMetadata)
-            throws IOException {
-        return new PhotoUpload(preparedPhotoMetadata.name(), preparedPhotoMetadata.mimeType(), file.getBytes());
-    }
-
-    private void compensateImageUploads(List<String> attemptedImageKeys, Exception originalException) {
-        for (String imageKey : attemptedImageKeys) {
-            try {
-                imageService.delete(imageKey);
-                pendingImageUploadRepository.deleteByLoadingImageKey(imageKey);
-            } catch (RuntimeException e) {
-                originalException.addSuppressed(e);
-            }
-        }
-    }
 }
