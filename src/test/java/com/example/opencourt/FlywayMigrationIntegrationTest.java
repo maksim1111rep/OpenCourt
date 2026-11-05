@@ -150,12 +150,12 @@ public class FlywayMigrationIntegrationTest {
                 String.class
         );
         assertNotNull(lastSuccessMigration);
-        assertEquals("6", lastSuccessMigration);
+        assertEquals("7", lastSuccessMigration);
     }
 
     @Test
-    public void shouldCreatePositionConstraintsAsInitiallyImmediateAndDeferrable() {
-        Integer expectedConstraintCount = 2;
+    public void shouldCreatePatchConstraintsAsInitiallyImmediateAndDeferrable() {
+        Integer expectedConstraintCount = 3;
         Integer constraintCount = jdbcTemplate.queryForObject(
                 """
                         SELECT COUNT(*)
@@ -166,7 +166,9 @@ public class FlywayMigrationIntegrationTest {
                           AND ((conname = 'unique_sports_center_id_and_court_position'
                                 AND conrelid = 'courts'::regclass)
                             OR (conname = 'unique_court_id_and_position'
-                                AND conrelid = 'photos'::regclass))
+                                AND conrelid = 'photos'::regclass)
+                            OR (conname = 'unique_sports_center_id_and_day_of_week'
+                                AND conrelid = 'day_schedule'::regclass))
                         """,
                 Integer.class
         );
@@ -180,6 +182,36 @@ public class FlywayMigrationIntegrationTest {
         createDaySchedule(sportsCenterId, "MONDAY", "WORK_DAY");
         assertThrows(DataIntegrityViolationException.class, () -> createDaySchedule(
                 sportsCenterId, "MONDAY", "DAY_OFF"));
+    }
+
+    @Test
+    @Transactional
+    public void shouldAllowReplacingDayScheduleWhenConstraintDeferred() {
+        UUID sportsCenterId = createSportsCenter("Center", "Moscow", "Lenina 1", "+79001234589");
+        UUID oldDayScheduleId = createDaySchedule(sportsCenterId, "MONDAY", "WORK_DAY");
+        UUID newDayScheduleId = UUID.randomUUID();
+
+        assertDoesNotThrow(() -> {
+            jdbcTemplate.execute("SET CONSTRAINTS unique_sports_center_id_and_day_of_week DEFERRED");
+            jdbcTemplate.update(
+                    """
+                            INSERT INTO day_schedule (id, sports_center_id, day_of_week, day_type)
+                            VALUES (?, ?, ?, ?)
+                            """,
+                    newDayScheduleId, sportsCenterId, "MONDAY", "DAY_OFF"
+            );
+            deleteDaySchedule(oldDayScheduleId);
+            jdbcTemplate.execute("SET CONSTRAINTS unique_sports_center_id_and_day_of_week IMMEDIATE");
+        });
+
+        Integer expectedOldDayScheduleCount = 0;
+        Integer expectedNewDayScheduleCount = 1;
+        Integer oldDayScheduleCount = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM day_schedule WHERE id = ?", Integer.class, oldDayScheduleId);
+        Integer newDayScheduleCount = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM day_schedule WHERE id = ?", Integer.class, newDayScheduleId);
+        assertEquals(expectedOldDayScheduleCount, oldDayScheduleCount);
+        assertEquals(expectedNewDayScheduleCount, newDayScheduleCount);
     }
 
     @Test
