@@ -89,6 +89,12 @@ public class SportsCenterEntity {
         daySchedule.setSportsCenter(this);
     }
 
+    public void removeDaySchedule(DayScheduleEntity daySchedule) {
+        if (weekSchedule.remove(daySchedule)) {
+            daySchedule.setSportsCenter(null);
+        }
+    }
+
     public void addCourt(CourtEntity court) {
         courts.add(court);
         court.setSportsCenter(this);
