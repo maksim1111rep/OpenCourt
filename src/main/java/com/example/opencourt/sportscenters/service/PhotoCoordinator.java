@@ -1,6 +1,7 @@
 package com.example.opencourt.sportscenters.service;
 
 import com.example.opencourt.sportscenters.persistence.PendingImageUploadEntity;
+import com.example.opencourt.sportscenters.repository.PendingImageDeletionRepository;
 import com.example.opencourt.sportscenters.repository.PendingImageUploadRepository;
 import com.example.opencourt.sportscenters.upload.PhotoUpload;
 import com.example.opencourt.sportscenters.upload.PreparedPhotoMetadata;
@@ -16,17 +17,19 @@ import java.util.Map;
 import java.util.UUID;
 
 @Service
-public class PhotoUploadCoordinator {
+public class PhotoCoordinator {
 
-    private static final Logger logger = LoggerFactory.getLogger(PhotoUploadCoordinator.class);
+    private static final Logger logger = LoggerFactory.getLogger(PhotoCoordinator.class);
 
     private final ImageService imageService;
     private final PendingImageUploadRepository pendingImageUploadRepository;
+    private final PendingImageDeletionRepository pendingImageDeletionRepository;
 
-    public PhotoUploadCoordinator(ImageService imageService,
-                                  PendingImageUploadRepository pendingImageUploadRepository) {
+    public PhotoCoordinator(ImageService imageService, PendingImageUploadRepository pendingImageUploadRepository,
+                            PendingImageDeletionRepository pendingImageDeletionRepository) {
         this.imageService = imageService;
         this.pendingImageUploadRepository = pendingImageUploadRepository;
+        this.pendingImageDeletionRepository = pendingImageDeletionRepository;
     }
 
     public List<String> upload(Map<UUID, MultipartFile> files,
@@ -65,6 +68,17 @@ public class PhotoUploadCoordinator {
                 pendingImageUploadRepository.deleteByLoadingImageKey(imageKey);
             } catch (RuntimeException exception) {
                 logger.warn("Could not delete pending image key {}", imageKey, exception);
+            }
+        }
+    }
+
+    public void delete(List<String> imageKeys) {
+        for (String imageKey : imageKeys) {
+            try {
+                imageService.delete(imageKey);
+                pendingImageDeletionRepository.deleteByImageKey(imageKey);
+            } catch (RuntimeException exception) {
+                logger.warn("Could not complete image deletion for key {}", imageKey, exception);
             }
         }
     }

@@ -1,6 +1,7 @@
 package com.example.opencourt.sportscenters.service;
 
 import com.example.opencourt.sportscenters.persistence.PendingImageUploadEntity;
+import com.example.opencourt.sportscenters.repository.PendingImageDeletionRepository;
 import com.example.opencourt.sportscenters.repository.PendingImageUploadRepository;
 import com.example.opencourt.sportscenters.upload.PhotoUpload;
 import com.example.opencourt.sportscenters.upload.PreparedPhotoMetadata;
@@ -40,7 +41,7 @@ import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
-public class PhotoUploadCoordinatorTest {
+public class PhotoCoordinatorTest {
 
     @Mock
     private ImageService imageService;
@@ -48,8 +49,11 @@ public class PhotoUploadCoordinatorTest {
     @Mock
     private PendingImageUploadRepository pendingImageUploadRepository;
 
+    @Mock
+    private PendingImageDeletionRepository pendingImageDeletionRepository;
+
     @InjectMocks
-    private PhotoUploadCoordinator photoUploadCoordinator;
+    private PhotoCoordinator photoCoordinator;
 
     @Test
     public void shouldUploadPhotosAndReturnImageKeysWhenDataIsValid() throws IOException {
@@ -67,7 +71,7 @@ public class PhotoUploadCoordinatorTest {
                 ArgumentCaptor.forClass(PendingImageUploadEntity.class);
         ArgumentCaptor<PhotoUpload> photoUploadCaptor = ArgumentCaptor.forClass(PhotoUpload.class);
 
-        List<String> result = assertDoesNotThrow(() -> photoUploadCoordinator.upload(files, metadataByTempId));
+        List<String> result = assertDoesNotThrow(() -> photoCoordinator.upload(files, metadataByTempId));
 
         assertEquals(Set.of(metadata1.name(), metadata2.name()), new HashSet<>(result));
         verify(pendingImageUploadRepository, times(2)).save(pendingUploadCaptor.capture());
@@ -85,8 +89,8 @@ public class PhotoUploadCoordinatorTest {
     }
 
     @Test
-    public void shouldReturnEmptyListWhenNoPhotosProvided() {
-        List<String> result = assertDoesNotThrow(() -> photoUploadCoordinator.upload(Map.of(), Map.of()));
+    public void shouldReturnEmptyListWhenNoPhotosToUploadProvided() {
+        List<String> result = assertDoesNotThrow(() -> photoCoordinator.upload(Map.of(), Map.of()));
 
         assertEquals(List.of(), result);
         verifyNoInteractions(imageService, pendingImageUploadRepository);
@@ -107,7 +111,7 @@ public class PhotoUploadCoordinatorTest {
         when(photoFile2.getBytes()).thenThrow(originalException);
 
         IOException exception = assertThrows(IOException.class,
-                () -> photoUploadCoordinator.upload(files, metadataByTempId));
+                () -> photoCoordinator.upload(files, metadataByTempId));
 
         assertSame(originalException, exception);
         InOrder operationOrder = inOrder(photoFile1, photoFile2, pendingImageUploadRepository, imageService);
@@ -118,6 +122,7 @@ public class PhotoUploadCoordinatorTest {
         operationOrder.verify(imageService).delete(metadata1.name());
         operationOrder.verify(pendingImageUploadRepository).deleteByLoadingImageKey(metadata1.name());
         verifyNoMoreInteractions(photoFile1, photoFile2, pendingImageUploadRepository, imageService);
+        verifyNoInteractions(pendingImageDeletionRepository);
     }
 
     @Test
@@ -140,7 +145,7 @@ public class PhotoUploadCoordinatorTest {
         ArgumentCaptor<String> deletedTaskKeyCaptor = ArgumentCaptor.forClass(String.class);
 
         RuntimeException exception = assertThrows(RuntimeException.class,
-                () -> photoUploadCoordinator.upload(files, metadataByTempId));
+                () -> photoCoordinator.upload(files, metadataByTempId));
 
         assertSame(originalException, exception);
         assertEquals(0, exception.getSuppressed().length);
@@ -153,6 +158,7 @@ public class PhotoUploadCoordinatorTest {
         assertEquals(expectedKeys, loadingImageKeys(pendingUploadCaptor.getAllValues()));
         assertEquals(expectedKeys, new HashSet<>(deletedImageKeyCaptor.getAllValues()));
         assertEquals(expectedKeys, new HashSet<>(deletedTaskKeyCaptor.getAllValues()));
+        verifyNoInteractions(pendingImageDeletionRepository);
     }
 
     @Test
@@ -173,7 +179,7 @@ public class PhotoUploadCoordinatorTest {
         ArgumentCaptor<String> deletedTaskKeyCaptor = ArgumentCaptor.forClass(String.class);
 
         RuntimeException exception = assertThrows(RuntimeException.class,
-                () -> photoUploadCoordinator.upload(files, metadataByTempId));
+                () -> photoCoordinator.upload(files, metadataByTempId));
 
         assertSame(originalException, exception);
         assertEquals(0, exception.getSuppressed().length);
@@ -186,15 +192,16 @@ public class PhotoUploadCoordinatorTest {
         assertEquals(expectedKeys, photoUploadNames(photoUploadCaptor.getAllValues()));
         assertEquals(expectedKeys, new HashSet<>(deletedImageKeyCaptor.getAllValues()));
         assertEquals(expectedKeys, new HashSet<>(deletedTaskKeyCaptor.getAllValues()));
+        verifyNoInteractions(pendingImageDeletionRepository);
     }
 
     @Test
-    public void shouldDeleteImagesAndPendingTasksWhenCompensationSucceeds() {
+    public void shouldDeleteImagesAndPendingTasksWhenUploadCompensationSucceeds() {
         String imageKey1 = "photo1.jpg";
         String imageKey2 = "photo2.png";
         RuntimeException originalException = new RuntimeException("Sports center saving failed");
 
-        assertDoesNotThrow(() -> photoUploadCoordinator.compensate(List.of(imageKey1, imageKey2), originalException));
+        assertDoesNotThrow(() -> photoCoordinator.compensate(List.of(imageKey1, imageKey2), originalException));
 
         assertEquals(0, originalException.getSuppressed().length);
         InOrder firstImageOrder = inOrder(imageService, pendingImageUploadRepository);
@@ -204,17 +211,18 @@ public class PhotoUploadCoordinatorTest {
         secondImageOrder.verify(imageService).delete(imageKey2);
         secondImageOrder.verify(pendingImageUploadRepository).deleteByLoadingImageKey(imageKey2);
         verifyNoMoreInteractions(imageService, pendingImageUploadRepository);
+        verifyNoInteractions(pendingImageDeletionRepository);
     }
 
     @Test
-    public void shouldContinueCompensationAndSuppressExceptionWhenImageDeletionFails() {
+    public void shouldContinueUploadCompensationAndSuppressExceptionWhenImageDeletionFails() {
         String failedImageKey = "photo1.jpg";
         String successfulImageKey = "photo2.png";
         RuntimeException originalException = new RuntimeException("Sports center saving failed");
         RuntimeException deletionException = new RuntimeException("Image deletion failed");
         doThrow(deletionException).when(imageService).delete(failedImageKey);
 
-        assertDoesNotThrow(() -> photoUploadCoordinator.compensate(
+        assertDoesNotThrow(() -> photoCoordinator.compensate(
                 List.of(failedImageKey, successfulImageKey), originalException));
 
         assertEquals(1, originalException.getSuppressed().length);
@@ -224,17 +232,18 @@ public class PhotoUploadCoordinatorTest {
         verify(pendingImageUploadRepository, never()).deleteByLoadingImageKey(failedImageKey);
         verify(pendingImageUploadRepository).deleteByLoadingImageKey(successfulImageKey);
         verifyNoMoreInteractions(imageService, pendingImageUploadRepository);
+        verifyNoInteractions(pendingImageDeletionRepository);
     }
 
     @Test
-    public void shouldContinueCompensationAndSuppressExceptionWhenPendingTaskDeletionFails() {
+    public void shouldContinueUploadCompensationAndSuppressExceptionWhenPendingTaskDeletionFails() {
         String failedImageKey = "photo1.jpg";
         String successfulImageKey = "photo2.png";
         RuntimeException originalException = new RuntimeException("Sports center saving failed");
         RuntimeException deletionException = new RuntimeException("Pending task deletion failed");
         doThrow(deletionException).when(pendingImageUploadRepository).deleteByLoadingImageKey(failedImageKey);
 
-        assertDoesNotThrow(() -> photoUploadCoordinator.compensate(
+        assertDoesNotThrow(() -> photoCoordinator.compensate(
                 List.of(failedImageKey, successfulImageKey), originalException));
 
         assertEquals(1, originalException.getSuppressed().length);
@@ -244,6 +253,7 @@ public class PhotoUploadCoordinatorTest {
         verify(pendingImageUploadRepository).deleteByLoadingImageKey(failedImageKey);
         verify(pendingImageUploadRepository).deleteByLoadingImageKey(successfulImageKey);
         verifyNoMoreInteractions(imageService, pendingImageUploadRepository);
+        verifyNoInteractions(pendingImageDeletionRepository);
     }
 
     @Test
@@ -251,27 +261,103 @@ public class PhotoUploadCoordinatorTest {
         String imageKey1 = "photo1.jpg";
         String imageKey2 = "photo2.png";
 
-        assertDoesNotThrow(() -> photoUploadCoordinator.complete(List.of(imageKey1, imageKey2)));
+        assertDoesNotThrow(() -> photoCoordinator.complete(List.of(imageKey1, imageKey2)));
 
         verify(pendingImageUploadRepository).deleteByLoadingImageKey(imageKey1);
         verify(pendingImageUploadRepository).deleteByLoadingImageKey(imageKey2);
         verifyNoMoreInteractions(pendingImageUploadRepository);
-        verifyNoInteractions(imageService);
+        verifyNoInteractions(imageService, pendingImageDeletionRepository);
     }
 
     @Test
-    public void shouldContinueCompletionWhenPendingTaskDeletionFails() {
+    public void shouldContinueUploadCompletionWhenPendingTaskDeletionFails() {
         String failedImageKey = "photo1.jpg";
         String successfulImageKey = "photo2.png";
         RuntimeException deletionException = new RuntimeException("Pending task deletion failed");
         doThrow(deletionException).when(pendingImageUploadRepository).deleteByLoadingImageKey(failedImageKey);
 
-        assertDoesNotThrow(() -> photoUploadCoordinator.complete(List.of(failedImageKey, successfulImageKey)));
+        assertDoesNotThrow(() -> photoCoordinator.complete(List.of(failedImageKey, successfulImageKey)));
 
         verify(pendingImageUploadRepository).deleteByLoadingImageKey(failedImageKey);
         verify(pendingImageUploadRepository).deleteByLoadingImageKey(successfulImageKey);
         verifyNoMoreInteractions(pendingImageUploadRepository);
-        verifyNoInteractions(imageService);
+        verifyNoInteractions(imageService, pendingImageDeletionRepository);
+    }
+
+    @Test
+    public void shouldDeleteImagesAndPendingDeletionTasks() {
+        String imageKey1 = "photo1.jpg";
+        String imageKey2 = "photo2.png";
+
+        assertDoesNotThrow(() -> photoCoordinator.delete(List.of(imageKey1, imageKey2)));
+
+        InOrder deletionOrder = inOrder(imageService, pendingImageDeletionRepository);
+        deletionOrder.verify(imageService).delete(imageKey1);
+        deletionOrder.verify(pendingImageDeletionRepository).deleteByImageKey(imageKey1);
+        deletionOrder.verify(imageService).delete(imageKey2);
+        deletionOrder.verify(pendingImageDeletionRepository).deleteByImageKey(imageKey2);
+        verifyNoMoreInteractions(imageService, pendingImageDeletionRepository);
+        verifyNoInteractions(pendingImageUploadRepository);
+    }
+
+    @Test
+    public void shouldKeepPendingDeletionTaskWhenImageDeletionFails() {
+        String imageKey = "photo.jpg";
+        RuntimeException deletionException = new RuntimeException("Image deletion failed");
+        doThrow(deletionException).when(imageService).delete(imageKey);
+
+        assertDoesNotThrow(() -> photoCoordinator.delete(List.of(imageKey)));
+
+        verify(imageService).delete(imageKey);
+        verifyNoInteractions(pendingImageDeletionRepository, pendingImageUploadRepository);
+    }
+
+    @Test
+    public void shouldSuppressExceptionWhenPendingDeletionTaskDeletionFails() {
+        String imageKey = "photo.jpg";
+        RuntimeException deletionException = new RuntimeException("Pending image deletion failed");
+        doThrow(deletionException).when(pendingImageDeletionRepository).deleteByImageKey(imageKey);
+
+        assertDoesNotThrow(() -> photoCoordinator.delete(List.of(imageKey)));
+
+        InOrder deletionOrder = inOrder(imageService, pendingImageDeletionRepository);
+        deletionOrder.verify(imageService).delete(imageKey);
+        deletionOrder.verify(pendingImageDeletionRepository).deleteByImageKey(imageKey);
+        verifyNoInteractions(pendingImageUploadRepository);
+    }
+
+    @Test
+    public void shouldContinueDeletingWhenImageDeletionFails() {
+        String failedImageKey = "photo1.jpg";
+        String successfulImageKey = "photo2.png";
+        RuntimeException deletionException = new RuntimeException("Image deletion failed");
+        doThrow(deletionException).when(imageService).delete(failedImageKey);
+
+        assertDoesNotThrow(() -> photoCoordinator.delete(List.of(failedImageKey, successfulImageKey)));
+
+        InOrder deletionOrder = inOrder(imageService, pendingImageDeletionRepository);
+        deletionOrder.verify(imageService).delete(failedImageKey);
+        deletionOrder.verify(imageService).delete(successfulImageKey);
+        deletionOrder.verify(pendingImageDeletionRepository).deleteByImageKey(successfulImageKey);
+        verify(pendingImageDeletionRepository, never()).deleteByImageKey(failedImageKey);
+        verifyNoInteractions(pendingImageUploadRepository);
+    }
+
+    @Test
+    public void shouldContinueDeletingWhenPendingDeletionTaskDeletionFails() {
+        String failedImageKey = "photo1.jpg";
+        String successfulImageKey = "photo2.png";
+        RuntimeException deletionException = new RuntimeException("Pending image deletion failed");
+        doThrow(deletionException).when(pendingImageDeletionRepository).deleteByImageKey(failedImageKey);
+
+        assertDoesNotThrow(() -> photoCoordinator.delete(List.of(failedImageKey, successfulImageKey)));
+
+        InOrder deletionOrder = inOrder(imageService, pendingImageDeletionRepository);
+        deletionOrder.verify(imageService).delete(failedImageKey);
+        deletionOrder.verify(pendingImageDeletionRepository).deleteByImageKey(failedImageKey);
+        deletionOrder.verify(imageService).delete(successfulImageKey);
+        deletionOrder.verify(pendingImageDeletionRepository).deleteByImageKey(successfulImageKey);
+        verifyNoInteractions(pendingImageUploadRepository);
     }
 
     private MultipartFile photoFile(byte[] photoBytes) throws IOException {

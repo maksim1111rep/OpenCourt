@@ -6,7 +6,6 @@ import com.example.opencourt.sportscenters.controller.request.create.CreateSport
 import com.example.opencourt.sportscenters.mapper.SportsCenterMapper;
 import com.example.opencourt.sportscenters.model.SportsCenter;
 import com.example.opencourt.sportscenters.persistence.SportsCenterEntity;
-import com.example.opencourt.sportscenters.repository.PendingImageDeletionRepository;
 import com.example.opencourt.sportscenters.repository.SportsCenterRepository;
 import com.example.opencourt.sportscenters.upload.PreparedPhotoMetadata;
 import com.example.opencourt.sportscenters.validation.PhotoUploadRequestValidator;
@@ -47,19 +46,13 @@ public class SportsCenterServiceTest {
     private UniqueDayOfWeekValidator uniqueDayOfWeekValidator;
 
     @Mock
-    private PhotoUploadCoordinator photoUploadCoordinator;
-
-    @Mock
-    private ImageService imageService;
+    private PhotoCoordinator photoCoordinator;
 
     @Mock
     private SportsCenterRepository sportsCenterRepository;
 
     @Mock
     private SportsCenterDeletionTransaction sportsCenterDeletionTransaction;
-
-    @Mock
-    private PendingImageDeletionRepository pendingImageDeletionRepository;
 
     @InjectMocks
     private SportsCenterService sportsCenterService;
@@ -114,24 +107,23 @@ public class SportsCenterServiceTest {
         ArgumentCaptor<Map<UUID, PreparedPhotoMetadata>> metadataCaptor = ArgumentCaptor.forClass(Map.class);
 
         when(sportsCenterMapper.toModel(same(fixture.request()), anyMap())).thenReturn(mappedSportsCenter);
-        when(photoUploadCoordinator.upload(anyMap(), anyMap())).thenReturn(attemptedImageKeys);
+        when(photoCoordinator.upload(anyMap(), anyMap())).thenReturn(attemptedImageKeys);
         when(sportsCenterMapper.toEntity(same(mappedSportsCenter))).thenReturn(sportsCenterEntity);
         when(sportsCenterMapper.toModel(same(sportsCenterEntity))).thenReturn(savedSportsCenter);
 
         SportsCenter result = assertDoesNotThrow(() -> sportsCenterService.create(fixture.request(), fixture.files()));
 
         assertSame(savedSportsCenter, result);
-        InOrder inOrder = inOrder(sportsCenterMapper, photoUploadCoordinator, sportsCenterRepository);
+        InOrder inOrder = inOrder(sportsCenterMapper, photoCoordinator, sportsCenterRepository);
         verify(uploadValidator).validate(same(fixture.request()), same(fixture.files()));
         verify(uniqueDayOfWeekValidator).validate(same(fixture.request()));
         inOrder.verify(sportsCenterMapper).toModel(same(fixture.request()), metadataCaptor.capture());
-        inOrder.verify(photoUploadCoordinator).upload(filesCaptor.capture(), same(metadataCaptor.getValue()));
+        inOrder.verify(photoCoordinator).upload(filesCaptor.capture(), same(metadataCaptor.getValue()));
         inOrder.verify(sportsCenterMapper).toEntity(same(mappedSportsCenter));
         inOrder.verify(sportsCenterRepository).save(same(sportsCenterEntity));
         inOrder.verify(sportsCenterMapper).toModel(same(sportsCenterEntity));
-        inOrder.verify(photoUploadCoordinator).complete(attemptedImageKeys);
-        verify(photoUploadCoordinator, never()).compensate(anyList(), any(Exception.class));
-        verifyNoInteractions(imageService);
+        inOrder.verify(photoCoordinator).complete(attemptedImageKeys);
+        verify(photoCoordinator, never()).compensate(anyList(), any(Exception.class));
 
         PreparedPhotoMetadata preparedMetadata = metadataCaptor.getValue().get(photoRequest.tempId());
         assertNotNull(preparedMetadata);
@@ -149,18 +141,17 @@ public class SportsCenterServiceTest {
         RuntimeException originalException = new RuntimeException("Image upload failed");
 
         when(sportsCenterMapper.toModel(same(fixture.request()), anyMap())).thenReturn(mappedSportsCenter);
-        when(photoUploadCoordinator.upload(anyMap(), anyMap())).thenThrow(originalException);
+        when(photoCoordinator.upload(anyMap(), anyMap())).thenThrow(originalException);
 
         RuntimeException exception = assertThrows(RuntimeException.class,
                 () -> sportsCenterService.create(fixture.request(), fixture.files()));
 
         assertSame(originalException, exception);
-        verify(photoUploadCoordinator).upload(anyMap(), anyMap());
-        verify(photoUploadCoordinator, never()).compensate(anyList(), any(Exception.class));
-        verify(photoUploadCoordinator, never()).complete(anyList());
+        verify(photoCoordinator).upload(anyMap(), anyMap());
+        verify(photoCoordinator, never()).compensate(anyList(), any(Exception.class));
+        verify(photoCoordinator, never()).complete(anyList());
         verify(sportsCenterMapper, never()).toEntity(any(SportsCenter.class));
         verifyNoInteractions(sportsCenterRepository);
-        verifyNoInteractions(imageService);
     }
 
     @Test
@@ -172,7 +163,7 @@ public class SportsCenterServiceTest {
                 () -> sportsCenterService.create(fixture.request(), fixture.files()));
 
         assertEquals("Invalid stated mime type for file: application/pdf", exception.getMessage());
-        verifyNoInteractions(sportsCenterMapper, photoUploadCoordinator, imageService, sportsCenterRepository);
+        verifyNoInteractions(sportsCenterMapper, photoCoordinator, sportsCenterRepository);
     }
 
     @Test
@@ -188,7 +179,7 @@ public class SportsCenterServiceTest {
         ArgumentCaptor<Map<UUID, PreparedPhotoMetadata>> metadataCaptor = ArgumentCaptor.forClass(Map.class);
 
         when(sportsCenterMapper.toModel(same(fixture.request()), anyMap())).thenReturn(mappedSportsCenter);
-        when(photoUploadCoordinator.upload(anyMap(), anyMap())).thenReturn(attemptedImageKeys);
+        when(photoCoordinator.upload(anyMap(), anyMap())).thenReturn(attemptedImageKeys);
         when(sportsCenterMapper.toEntity(same(mappedSportsCenter))).thenReturn(sportsCenterEntity);
         when(sportsCenterRepository.save(same(sportsCenterEntity))).thenThrow(originalException);
 
@@ -196,12 +187,11 @@ public class SportsCenterServiceTest {
                 () -> sportsCenterService.create(fixture.request(), fixture.files()));
 
         assertSame(originalException, exception);
-        verify(photoUploadCoordinator).upload(filesCaptor.capture(), metadataCaptor.capture());
-        verify(photoUploadCoordinator).compensate(attemptedImageKeys, originalException);
-        verify(photoUploadCoordinator, never()).complete(anyList());
+        verify(photoCoordinator).upload(filesCaptor.capture(), metadataCaptor.capture());
+        verify(photoCoordinator).compensate(attemptedImageKeys, originalException);
+        verify(photoCoordinator, never()).complete(anyList());
         verify(sportsCenterRepository).save(same(sportsCenterEntity));
         verify(sportsCenterMapper, never()).toModel(same(sportsCenterEntity));
-        verifyNoInteractions(imageService);
         Set<UUID> expectedTempIds = Set.of(
                 fixture.photoRequests().get(0).tempId(), fixture.photoRequests().get(1).tempId());
         assertEquals(expectedTempIds, filesCaptor.getValue().keySet());
@@ -209,94 +199,18 @@ public class SportsCenterServiceTest {
     }
 
     @Test
-    public void shouldDeleteImagesAndTasksWhenSportsCenterDeletionSucceeds() {
+    public void shouldDeleteSportsCenterAndDelegatePhotoDeletion() {
         UUID sportsCenterId = UUID.randomUUID();
-        String imageKey1 = "photo1.jpg";
-        String imageKey2 = "photo2.png";
         Long version = 1L;
-        when(sportsCenterDeletionTransaction.delete(sportsCenterId, version))
-                .thenReturn(List.of(imageKey1, imageKey2));
+        List<String> imageKeys = List.of("photo1.jpg", "photo2.png");
+        when(sportsCenterDeletionTransaction.delete(sportsCenterId, version)).thenReturn(imageKeys);
 
         assertDoesNotThrow(() -> sportsCenterService.delete(sportsCenterId, version));
 
-        InOrder inOrder = inOrder(sportsCenterDeletionTransaction, imageService, pendingImageDeletionRepository);
-        inOrder.verify(sportsCenterDeletionTransaction).delete(sportsCenterId, version);
-        inOrder.verify(imageService).delete(imageKey1);
-        inOrder.verify(pendingImageDeletionRepository).deleteByImageKey(imageKey1);
-        inOrder.verify(imageService).delete(imageKey2);
-        inOrder.verify(pendingImageDeletionRepository).deleteByImageKey(imageKey2);
-        verifyNoMoreInteractions(sportsCenterDeletionTransaction, imageService, pendingImageDeletionRepository);
-    }
-
-    @Test
-    public void shouldKeepDeletionTaskWhenImageDeletionFails() {
-        UUID sportsCenterId = UUID.randomUUID();
-        String imageKey = "photo.jpg";
-        Long version = 1L;
-        RuntimeException deletionException = new RuntimeException("Image deletion failed");
-        when(sportsCenterDeletionTransaction.delete(sportsCenterId, version)).thenReturn(List.of(imageKey));
-        doThrow(deletionException).when(imageService).delete(imageKey);
-
-        assertDoesNotThrow(() -> sportsCenterService.delete(sportsCenterId, version));
-
-        verify(imageService).delete(imageKey);
-        verifyNoInteractions(pendingImageDeletionRepository);
-    }
-
-    @Test
-    public void shouldSuppressExceptionWhenPendingImageDeletionFails() {
-        UUID sportsCenterId = UUID.randomUUID();
-        String imageKey = "photo.jpg";
-        Long version = 1L;
-        RuntimeException deletionException = new RuntimeException("Pending image deletion failed");
-        when(sportsCenterDeletionTransaction.delete(sportsCenterId, version)).thenReturn(List.of(imageKey));
-        doThrow(deletionException).when(pendingImageDeletionRepository).deleteByImageKey(imageKey);
-
-        assertDoesNotThrow(() -> sportsCenterService.delete(sportsCenterId, version));
-
-        InOrder inOrder = inOrder(imageService, pendingImageDeletionRepository);
-        inOrder.verify(imageService).delete(imageKey);
-        inOrder.verify(pendingImageDeletionRepository).deleteByImageKey(imageKey);
-    }
-
-    @Test
-    public void shouldContinueDeletingImagesWhenImageDeletionFails() {
-        UUID sportsCenterId = UUID.randomUUID();
-        String imageKey1 = "photo1.jpg";
-        String imageKey2 = "photo2.png";
-        Long version = 1L;
-        RuntimeException deletionException = new RuntimeException("Image deletion failed");
-        when(sportsCenterDeletionTransaction.delete(sportsCenterId, version))
-                .thenReturn(List.of(imageKey1, imageKey2));
-        doThrow(deletionException).when(imageService).delete(imageKey1);
-
-        assertDoesNotThrow(() -> sportsCenterService.delete(sportsCenterId, version));
-
-        InOrder inOrder = inOrder(imageService, pendingImageDeletionRepository);
-        inOrder.verify(imageService).delete(imageKey1);
-        inOrder.verify(imageService).delete(imageKey2);
-        inOrder.verify(pendingImageDeletionRepository).deleteByImageKey(imageKey2);
-        verify(pendingImageDeletionRepository, never()).deleteByImageKey(imageKey1);
-    }
-
-    @Test
-    public void shouldContinueDeletingImagesWhenPendingImageDeletionFails() {
-        UUID sportsCenterId = UUID.randomUUID();
-        String imageKey1 = "photo1.jpg";
-        String imageKey2 = "photo2.png";
-        Long version = 1L;
-        RuntimeException deletionException = new RuntimeException("Pending image deletion failed");
-        when(sportsCenterDeletionTransaction.delete(sportsCenterId, version))
-                .thenReturn(List.of(imageKey1, imageKey2));
-        doThrow(deletionException).when(pendingImageDeletionRepository).deleteByImageKey(imageKey1);
-
-        assertDoesNotThrow(() -> sportsCenterService.delete(sportsCenterId, version));
-
-        InOrder inOrder = inOrder(imageService, pendingImageDeletionRepository);
-        inOrder.verify(imageService).delete(imageKey1);
-        inOrder.verify(pendingImageDeletionRepository).deleteByImageKey(imageKey1);
-        inOrder.verify(imageService).delete(imageKey2);
-        inOrder.verify(pendingImageDeletionRepository).deleteByImageKey(imageKey2);
+        InOrder deletionOrder = inOrder(sportsCenterDeletionTransaction, photoCoordinator);
+        deletionOrder.verify(sportsCenterDeletionTransaction).delete(sportsCenterId, version);
+        deletionOrder.verify(photoCoordinator).delete(imageKeys);
+        verifyNoMoreInteractions(sportsCenterDeletionTransaction, photoCoordinator);
     }
 
     @Test
@@ -310,7 +224,7 @@ public class SportsCenterServiceTest {
                 () -> sportsCenterService.delete(sportsCenterId, version));
 
         assertSame(expectedException, actualException);
-        verifyNoInteractions(imageService, pendingImageDeletionRepository);
+        verifyNoInteractions(photoCoordinator);
     }
 
     private MockMultipartFile createPhotoFile(String originalFilename, String mimeType, byte[] bytes) {
