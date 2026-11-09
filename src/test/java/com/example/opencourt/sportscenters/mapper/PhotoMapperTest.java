@@ -43,7 +43,7 @@ public class PhotoMapperTest {
         Photo photoModel = new Photo(null, name, mimeType, sizeBytes, position);
         CourtEntity courtEntity = new CourtEntity();
 
-        PhotoEntity photoEntity = photoMapper.toEntity(photoModel, courtEntity);
+        PhotoEntity photoEntity = assertDoesNotThrow(() -> photoMapper.toEntity(photoModel, courtEntity));
 
         assertNull(photoEntity.getId());
         assertSame(courtEntity, photoEntity.getCourt());
@@ -63,7 +63,7 @@ public class PhotoMapperTest {
         ReflectionTestUtils.setField(photoEntity, "id", photoId);
         Photo expectedPhoto = new Photo(photoId, photoName, mimeType, sizeBytes, position);
 
-        Photo actualPhoto = photoMapper.toModel(photoEntity);
+        Photo actualPhoto = assertDoesNotThrow(() -> photoMapper.toModel(photoEntity));
 
         assertEquals(expectedPhoto, actualPhoto);
     }

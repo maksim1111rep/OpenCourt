@@ -1,7 +1,9 @@
 package com.example.opencourt.sportscenters.controller.advice;
 
 import com.example.opencourt.sportscenters.controller.etag.InvalidEntityTagException;
+import com.example.opencourt.sportscenters.service.exception.CourtNotFoundException;
 import com.example.opencourt.sportscenters.service.exception.PhotoNotFoundException;
+import com.example.opencourt.sportscenters.service.exception.SportsCenterNotFoundException;
 import com.example.opencourt.sportscenters.service.exception.SportsCenterVersionConflictException;
 import com.example.opencourt.sportscenters.service.exception.SportsCenterVersionRequiredException;
 import org.springframework.http.HttpStatus;
@@ -32,6 +34,20 @@ public class SportsCenterExceptionHandler {
         ProblemDetail problemDetail = ProblemDetail.forStatusAndDetail(HttpStatus.PRECONDITION_REQUIRED,
                 exception.getMessage());
         problemDetail.setTitle("Sport center version required");
+        return problemDetail;
+    }
+
+    @ExceptionHandler(SportsCenterNotFoundException.class)
+    public ProblemDetail handleSportsCenterNotFoundException(SportsCenterNotFoundException exception) {
+        ProblemDetail problemDetail = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, exception.getMessage());
+        problemDetail.setTitle("Sports center not found");
+        return problemDetail;
+    }
+
+    @ExceptionHandler(CourtNotFoundException.class)
+    public ProblemDetail handleCourtNotFoundException(CourtNotFoundException exception) {
+        ProblemDetail problemDetail = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, exception.getMessage());
+        problemDetail.setTitle("Court not found");
         return problemDetail;
     }
 

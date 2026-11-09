@@ -2,6 +2,7 @@ package com.example.opencourt.sportscenters.controller;
 
 import com.example.opencourt.sportscenters.controller.etag.VersionEntityTagCodec;
 import com.example.opencourt.sportscenters.controller.request.create.CreateSportsCenterRequest;
+import com.example.opencourt.sportscenters.controller.request.update.PatchSportsCenterRequest;
 import com.example.opencourt.sportscenters.service.SportsCenterService;
 import com.example.opencourt.sportscenters.model.SportsCenter;
 import jakarta.validation.Valid;
@@ -43,6 +44,15 @@ public class SportsCenterController {
             return ResponseEntity.notFound().build();
         }
         return new ResponseEntity<>(optionalSportsCenter.get(), HttpStatus.OK);
+    }
+
+    @PatchMapping("/{id}")
+    public ResponseEntity<SportsCenter> patchSportsCenter(@PathVariable UUID id,
+            @Valid @RequestPart("metadata") PatchSportsCenterRequest request,
+            @RequestParam MultiValueMap<String, MultipartFile> files,
+            @RequestHeader(value = HttpHeaders.IF_MATCH, required = false) String ifMatch) throws IOException {
+        Long expectedVersion = versionEntityTagCodec.parseVersion(ifMatch);
+        return new ResponseEntity<>(sportsCenterService.patch(id, request, files, expectedVersion), HttpStatus.OK);
     }
 
     @DeleteMapping("/{id}")

@@ -41,9 +41,9 @@ public class CourtMapperTest {
         CreatePhotoRequest photoRequest2 = new CreatePhotoRequest(tempId2, photoPosition2);
         PreparedPhotoMetadata photoMetadata2 = new PreparedPhotoMetadata(photoName2, mimeType2, sizeBytes2);
         List<CreatePhotoRequest> photos = List.of(photoRequest1, photoRequest2);
-        Map<CreatePhotoRequest, PreparedPhotoMetadata> preparedMetadataByPhotoRequest = Map.of(
-                photoRequest1, photoMetadata1,
-                photoRequest2, photoMetadata2);
+        Map<UUID, PreparedPhotoMetadata> metadataByTempId = Map.of(
+                tempId1, photoMetadata1,
+                tempId2, photoMetadata2);
         Photo photo1 = new Photo(null, photoName1, mimeType1, sizeBytes1, photoPosition1);
         Photo photo2 = new Photo(null, photoName2, mimeType2, sizeBytes2, photoPosition2);
         List<Photo> photoModelList = List.of(photo1, photo2);
@@ -63,7 +63,7 @@ public class CourtMapperTest {
         CreateCourtRequest courtRequest = new CreateCourtRequest(courtName, courtPosition, courtType,
                 courtConfiguration, courtMaterial, courtLighting, courtHeight, courtMarking, photos);
 
-        Court court = assertDoesNotThrow(() -> courtMapper.toModel(courtRequest, preparedMetadataByPhotoRequest));
+        Court court = assertDoesNotThrow(() -> courtMapper.toModel(courtRequest, metadataByTempId));
         verify(photoMapper).toModel(photoRequest1, photoMetadata1);
         verify(photoMapper).toModel(photoRequest2, photoMetadata2);
         verifyNoMoreInteractions(photoMapper);
@@ -77,6 +77,21 @@ public class CourtMapperTest {
         assertEquals(courtHeight, court.height());
         assertEquals(courtMarking, court.marking());
         assertEquals(photoModelList, court.photos());
+    }
+
+    @Test
+    public void shouldThrowWhenPreparedPhotoMetadataIsMissing() {
+        UUID tempId = UUID.randomUUID();
+        CreatePhotoRequest photoRequest = new CreatePhotoRequest(tempId, (short) 1);
+        CreateCourtRequest courtRequest = new CreateCourtRequest("Court", (short) 1, CourtType.INDOOR,
+                CourtConfiguration.TWO_HOOPS, CourtMaterial.WOOD, true, (short) 305,
+                CourtMarking.BASKETBALL_ONLY, List.of(photoRequest));
+
+        IllegalStateException exception = assertThrows(IllegalStateException.class,
+                () -> courtMapper.toModel(courtRequest, Map.of()));
+
+        assertEquals("Prepared photo metadata not found for temporary ID: " + tempId, exception.getMessage());
+        verifyNoInteractions(photoMapper);
     }
 
     @Test
@@ -106,7 +121,7 @@ public class CourtMapperTest {
         when(photoMapper.toEntity(same(photoModel1), any(CourtEntity.class))).thenReturn(photoEntity1);
         when(photoMapper.toEntity(same(photoModel2), any(CourtEntity.class))).thenReturn(photoEntity2);
 
-        CourtEntity courtEntity = courtMapper.toEntity(courtModel, sportsCenterEntity);
+        CourtEntity courtEntity = assertDoesNotThrow(() -> courtMapper.toEntity(courtModel, sportsCenterEntity));
 
         verify(photoMapper).toEntity(same(photoModel1), same(courtEntity));
         verify(photoMapper).toEntity(same(photoModel2), same(courtEntity));
@@ -150,7 +165,7 @@ public class CourtMapperTest {
         when(photoMapper.toModel(photoEntity1)).thenReturn(photoModel1);
         when(photoMapper.toModel(photoEntity2)).thenReturn(photoModel2);
 
-        Court actualCourt = courtMapper.toModel(courtEntity);
+        Court actualCourt = assertDoesNotThrow(() -> courtMapper.toModel(courtEntity));
 
         verify(photoMapper).toModel(same(photoEntity1));
         verify(photoMapper).toModel(same(photoEntity2));

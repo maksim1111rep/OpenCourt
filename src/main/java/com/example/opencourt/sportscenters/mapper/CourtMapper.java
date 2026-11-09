@@ -14,6 +14,7 @@ import org.springframework.stereotype.Component;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 @Component
 public class CourtMapper {
@@ -25,10 +26,15 @@ public class CourtMapper {
     }
 
     public Court toModel(CreateCourtRequest courtRequest,
-                         Map<CreatePhotoRequest, PreparedPhotoMetadata> preparedMetadataByPhotoRequest) {
+                         Map<UUID, PreparedPhotoMetadata> metadataByTempId) {
         List<Photo> photos = new ArrayList<>();
         for (CreatePhotoRequest photoRequest : courtRequest.photos()) {
-            photos.add(photoMapper.toModel(photoRequest, preparedMetadataByPhotoRequest.get(photoRequest)));
+            PreparedPhotoMetadata metadata = metadataByTempId.get(photoRequest.tempId());
+            if (metadata == null) {
+                throw new IllegalStateException(
+                        "Prepared photo metadata not found for temporary ID: " + photoRequest.tempId());
+            }
+            photos.add(photoMapper.toModel(photoRequest, metadata));
         }
         return new Court(null, courtRequest.name(), courtRequest.position(), courtRequest.type(),
                 courtRequest.configuration(), courtRequest.material(), courtRequest.lighting(), courtRequest.height(),

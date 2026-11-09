@@ -1,6 +1,10 @@
 package com.example.opencourt.sportscenters.service;
 
 import com.example.opencourt.sportscenters.controller.request.create.*;
+import com.example.opencourt.sportscenters.controller.request.update.PatchCourtsRequest;
+import com.example.opencourt.sportscenters.controller.request.update.PatchPhotoRequest;
+import com.example.opencourt.sportscenters.controller.request.update.PatchSportsCenterRequest;
+import com.example.opencourt.sportscenters.controller.request.update.UpdateCourtRequest;
 import com.example.opencourt.sportscenters.model.*;
 import com.example.opencourt.sportscenters.persistence.CourtEntity;
 import com.example.opencourt.sportscenters.persistence.DayScheduleEntity;
@@ -154,6 +158,86 @@ public class SportsCenterServiceIntegrationTest {
         assertEquals(1, mondaySchedule.ranges().size());
         assertEquals(1, sportsCenter.courts().size());
         assertEquals(2, sportsCenter.courts().getFirst().photos().size());
+    }
+
+    @Test
+    public void shouldReturnPersistedSportsCenterWhenPatchSucceeds() throws IOException {
+        String updatedCenterName = "Updated Center", updatedCourtName = "Updated Court", newCourtName = "New Court";
+        String retainedImageKey = "retained-photo.jpg", deletedImageKey = "deleted-photo.png";
+        String existingCourtPhotoMimeType = "image/jpeg", newCourtPhotoMimeType = "image/png";
+        SportsCenterEntity originalEntity = createSportsCenterWithPhotos(retainedImageKey, deletedImageKey);
+        UUID sportsCenterId = originalEntity.getId();
+        long originalVersion = originalEntity.getVersion();
+        CourtEntity originalCourt = originalEntity.getCourts().getFirst();
+        UUID originalCourtId = originalCourt.getId();
+        UUID retainedPhotoId = originalCourt.getPhotos().getFirst().getId();
+        UUID deletedPhotoId = originalCourt.getPhotos().get(1).getId();
+        UUID existingCourtPhotoTempId = UUID.randomUUID();
+        UUID newCourtPhotoTempId = UUID.randomUUID();
+        byte[] existingCourtPhotoBytes = new ClassPathResource("images/image_bytes_validator_test.jpg")
+                .getContentAsByteArray();
+        byte[] newCourtPhotoBytes = new ClassPathResource("images/image_bytes_validator_test.png")
+                .getContentAsByteArray();
+        MultiValueMap<String, MultipartFile> files = new LinkedMultiValueMap<>();
+        files.add(existingCourtPhotoTempId.toString(), new MockMultipartFile(existingCourtPhotoTempId.toString(),
+                "photo1.jpg", existingCourtPhotoMimeType, existingCourtPhotoBytes));
+        files.add(newCourtPhotoTempId.toString(), new MockMultipartFile(newCourtPhotoTempId.toString(),
+                "photo2.png", newCourtPhotoMimeType, newCourtPhotoBytes));
+
+        PatchPhotoRequest retainedPhoto = new PatchPhotoRequest();
+        retainedPhoto.setId(retainedPhotoId);
+        retainedPhoto.setPosition((short) 1);
+        PatchPhotoRequest newExistingCourtPhoto = new PatchPhotoRequest();
+        newExistingCourtPhoto.setTempId(existingCourtPhotoTempId);
+        newExistingCourtPhoto.setPosition((short) 2);
+        UpdateCourtRequest updateCourt = new UpdateCourtRequest();
+        updateCourt.setId(originalCourtId);
+        updateCourt.setName(updatedCourtName);
+        updateCourt.setPhotos(List.of(retainedPhoto, newExistingCourtPhoto));
+        CreateCourtRequest newCourt = new CreateCourtRequest(newCourtName, (short) 2, null, null, null, null,
+                null, null, List.of(new CreatePhotoRequest(newCourtPhotoTempId, (short) 1)));
+        PatchCourtsRequest courts = new PatchCourtsRequest();
+        courts.setUpdate(List.of(updateCourt));
+        courts.setCreate(List.of(newCourt));
+        PatchSportsCenterRequest request = new PatchSportsCenterRequest();
+        request.setName(updatedCenterName);
+        request.setCourts(courts);
+
+        SportsCenter result = assertDoesNotThrow(() -> sportsCenterService.patch(sportsCenterId, request, files,
+                originalVersion));
+
+        assertEquals(sportsCenterId, result.id());
+        assertEquals(updatedCenterName, result.name());
+        assertTrue(result.version() > originalVersion);
+        assertEquals(2, result.courts().size());
+        Court updatedCourt = result.courts().get(0);
+        Court createdCourt = result.courts().get(1);
+        assertEquals(originalCourtId, updatedCourt.id());
+        assertEquals(updatedCourtName, updatedCourt.name());
+        assertNotNull(createdCourt.id());
+        assertEquals(newCourtName, createdCourt.name());
+        assertEquals(2, updatedCourt.photos().size());
+        assertEquals(retainedPhotoId, updatedCourt.photos().get(0).id());
+        assertEquals(retainedImageKey, updatedCourt.photos().get(0).name());
+        Photo addedExistingCourtPhoto = updatedCourt.photos().get(1);
+        Photo addedNewCourtPhoto = createdCourt.photos().getFirst();
+        assertNotNull(addedExistingCourtPhoto.id());
+        assertNotNull(addedNewCourtPhoto.id());
+        assertGeneratedPhotoName(addedExistingCourtPhoto.name(), "jpeg");
+        assertGeneratedPhotoName(addedNewCourtPhoto.name(), "png");
+        assertEquals(existingCourtPhotoMimeType, addedExistingCourtPhoto.mimeType());
+        assertEquals(newCourtPhotoMimeType, addedNewCourtPhoto.mimeType());
+        assertEquals((long) existingCourtPhotoBytes.length, addedExistingCourtPhoto.sizeBytes());
+        assertEquals((long) newCourtPhotoBytes.length, addedNewCourtPhoto.sizeBytes());
+        assertEquals(result, assertDoesNotThrow(() -> sportsCenterService.get(sportsCenterId)).orElseThrow());
+        assertEquals(0, jdbcTemplate.queryForObject("SELECT COUNT(*) FROM photos WHERE id = ?", Integer.class,
+                deletedPhotoId));
+        assertEquals(0, jdbcTemplate.queryForObject("SELECT COUNT(*) FROM pending_image_upload", Integer.class));
+        assertEquals(0, jdbcTemplate.queryForObject("SELECT COUNT(*) FROM pending_image_deletion WHERE image_key = ?",
+                Integer.class, deletedImageKey));
+        verify(storageService).upload(existingCourtPhotoBytes, addedExistingCourtPhoto.name(), existingCourtPhotoMimeType);
+        verify(storageService).upload(newCourtPhotoBytes, addedNewCourtPhoto.name(), newCourtPhotoMimeType);
+        verify(storageService).delete(deletedImageKey);
     }
 
     @Test

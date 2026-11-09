@@ -41,8 +41,24 @@ public class PatchSportsCenterRequest {
             @NotNull(message = "Patch courts request must not be null")
             @Valid PatchCourtsRequest> courts = PatchField.empty();
 
+    public PatchField<String> getName() {
+        return name;
+    }
+
+    public PatchField<String> getCity() {
+        return city;
+    }
+
+    public PatchField<String> getAddress() {
+        return address;
+    }
+
     public PatchField<List<UpdateDayScheduleRequest>> getWeekSchedule() {
         return weekSchedule;
+    }
+
+    public PatchField<String> getPhone() {
+        return phone;
     }
 
     public PatchField<PatchCourtsRequest> getCourts() {

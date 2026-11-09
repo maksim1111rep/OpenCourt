@@ -10,6 +10,8 @@ import com.example.opencourt.sportscenters.persistence.TimeRangeEntity;
 import com.example.opencourt.sportscenters.upload.PreparedPhotoMetadata;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.ComponentScan;
+import org.springframework.context.annotation.Configuration;
 import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -23,14 +25,13 @@ import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-@SpringJUnitConfig(classes = {
-        SportsCenterMapper.class,
-        DayScheduleMapper.class,
-        TimeRangeMapper.class,
-        CourtMapper.class,
-        PhotoMapper.class
-})
+@SpringJUnitConfig(SportsCenterMapperIntegrationTest.TestConfig.class)
 public class SportsCenterMapperIntegrationTest {
+
+    @Configuration
+    @ComponentScan(basePackageClasses = SportsCenterMapper.class)
+    static final class TestConfig {}
+
     private final SportsCenterMapper sportsCenterMapper;
 
     @Autowired
@@ -58,7 +59,7 @@ public class SportsCenterMapperIntegrationTest {
     private record PhotoData(
             List<CreatePhotoRequest> photoRequests,
             List<Photo> photoModels,
-            Map<CreatePhotoRequest, PreparedPhotoMetadata> preparedMetadataByPhotoRequest
+            Map<UUID, PreparedPhotoMetadata> metadataByTempId
     ) {
     }
 
@@ -105,15 +106,15 @@ public class SportsCenterMapperIntegrationTest {
                 new CreatePhotoRequest(uuid2, (short) 2));
         PreparedPhotoMetadata photoMetadata1 = new PreparedPhotoMetadata("photo1.jpg", "image/jpeg", 1L);
         PreparedPhotoMetadata photoMetadata2 = new PreparedPhotoMetadata("photo2.png", "image/png", 3L);
-        Map<CreatePhotoRequest, PreparedPhotoMetadata> preparedMetadataByPhotoRequest = Map.of(
-                photoRequests.get(0), photoMetadata1,
-                photoRequests.get(1), photoMetadata2);
+        Map<UUID, PreparedPhotoMetadata> metadataByTempId = Map.of(
+                uuid1, photoMetadata1,
+                uuid2, photoMetadata2);
         List<Photo> photoModels = List.of(
                 new Photo(null, photoMetadata1.name(), photoMetadata1.mimeType(),
                         photoMetadata1.sizeBytes(), photoRequests.get(0).position()),
                 new Photo(null, photoMetadata2.name(), photoMetadata2.mimeType(),
                         photoMetadata2.sizeBytes(), photoRequests.get(1).position()));
-        return new PhotoData(photoRequests, photoModels, preparedMetadataByPhotoRequest);
+        return new PhotoData(photoRequests, photoModels, metadataByTempId);
     }
 
     private CourtsData createCourtsData(PhotoData photoData) {
@@ -150,7 +151,7 @@ public class SportsCenterMapperIntegrationTest {
 
         SportsCenter sportsCenter = assertDoesNotThrow(
                 () -> sportsCenterMapper.toModel(
-                        sportsCenterData.sportsCenterRequest, photoData.preparedMetadataByPhotoRequest));
+                        sportsCenterData.sportsCenterRequest, photoData.metadataByTempId));
         SportsCenter expectedSportsCenter = sportsCenterData.sportsCenterModel;
 
         assertEquals(sportsCenter, expectedSportsCenter);
@@ -187,7 +188,8 @@ public class SportsCenterMapperIntegrationTest {
         SportsCenter sportsCenterModel = new SportsCenter(null, null, sportsCenterName, sportsCenterCity,
                 sportsCenterAddress, new WeekSchedule(dayScheduleMap), sportsCenterPhone, List.of(courtModel));
 
-        SportsCenterEntity sportsCenterEntity = sportsCenterMapper.toEntity(sportsCenterModel);
+        SportsCenterEntity sportsCenterEntity = assertDoesNotThrow(
+                () -> sportsCenterMapper.toEntity(sportsCenterModel));
 
         assertEquals(sportsCenterName, sportsCenterEntity.getName());
         assertEquals(sportsCenterCity, sportsCenterEntity.getCity());
@@ -304,7 +306,7 @@ public class SportsCenterMapperIntegrationTest {
                 sportsCenterCity, sportsCenterAddress, new WeekSchedule(dayScheduleMap), sportsCenterPhone,
                 List.of(expectedCourt));
 
-        SportsCenter actualSportsCenter = sportsCenterMapper.toModel(sportsCenterEntity);
+        SportsCenter actualSportsCenter = assertDoesNotThrow(() -> sportsCenterMapper.toModel(sportsCenterEntity));
 
         assertEquals(expectedSportsCenter, actualSportsCenter);
     }

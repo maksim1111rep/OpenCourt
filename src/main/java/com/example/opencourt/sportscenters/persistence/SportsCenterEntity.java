@@ -84,13 +84,41 @@ public class SportsCenterEntity {
         return version;
     }
 
+    public void setName(String name) {
+        this.name = name;
+    }
+
+    public void setCity(String city) {
+        this.city = city;
+    }
+
+    public void setAddress(String address) {
+        this.address = address;
+    }
+
+    public void setPhone(String phone) {
+        this.phone = phone;
+    }
+
     public void addDaySchedule(DayScheduleEntity daySchedule) {
         weekSchedule.add(daySchedule);
         daySchedule.setSportsCenter(this);
     }
 
+    public void removeDaySchedule(DayScheduleEntity daySchedule) {
+        if (weekSchedule.remove(daySchedule)) {
+            daySchedule.setSportsCenter(null);
+        }
+    }
+
     public void addCourt(CourtEntity court) {
         courts.add(court);
         court.setSportsCenter(this);
+    }
+
+    public void removeCourt(CourtEntity court) {
+        if (courts.remove(court)) {
+            court.setSportsCenter(null);
+        }
     }
 }

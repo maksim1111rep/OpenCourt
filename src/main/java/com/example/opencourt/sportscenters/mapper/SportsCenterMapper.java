@@ -2,7 +2,6 @@ package com.example.opencourt.sportscenters.mapper;
 
 import com.example.opencourt.sportscenters.controller.request.create.CreateCourtRequest;
 import com.example.opencourt.sportscenters.controller.request.create.CreateDayScheduleRequest;
-import com.example.opencourt.sportscenters.controller.request.create.CreatePhotoRequest;
 import com.example.opencourt.sportscenters.controller.request.create.CreateSportsCenterRequest;
 import com.example.opencourt.sportscenters.model.Court;
 import com.example.opencourt.sportscenters.model.*;
@@ -18,6 +17,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 @Component
 public class SportsCenterMapper {
@@ -34,7 +34,7 @@ public class SportsCenterMapper {
 
     public SportsCenter toModel(
             CreateSportsCenterRequest sportsCenterRequest,
-            Map<CreatePhotoRequest, PreparedPhotoMetadata> preparedMetadataByPhotoRequest) {
+            Map<UUID, PreparedPhotoMetadata> metadataByTempId) {
 
         Map<DayOfWeek, DaySchedule> dayScheduleMap = new HashMap<>();
         for (CreateDayScheduleRequest dayScheduleRequest : sportsCenterRequest.weekSchedule()) {
@@ -50,7 +50,7 @@ public class SportsCenterMapper {
 
         List<Court> courts = new ArrayList<>();
         for (CreateCourtRequest courtRequest : sportsCenterRequest.courts()) {
-            courts.add(courtMapper.toModel(courtRequest, preparedMetadataByPhotoRequest));
+            courts.add(courtMapper.toModel(courtRequest, metadataByTempId));
         }
 
         return new SportsCenter(

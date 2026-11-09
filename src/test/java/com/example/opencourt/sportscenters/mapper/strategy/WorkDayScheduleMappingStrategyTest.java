@@ -2,6 +2,8 @@ package com.example.opencourt.sportscenters.mapper.strategy;
 
 import com.example.opencourt.sportscenters.controller.request.create.CreateDayScheduleRequest;
 import com.example.opencourt.sportscenters.controller.request.create.CreateTimeRangeRequest;
+import com.example.opencourt.sportscenters.controller.request.update.UpdateDayScheduleRequest;
+import com.example.opencourt.sportscenters.controller.request.update.UpdateTimeRangeRequest;
 import com.example.opencourt.sportscenters.mapper.TimeRangeMapper;
 import com.example.opencourt.sportscenters.model.DaySchedule;
 import com.example.opencourt.sportscenters.model.DayScheduleWorkDay;
@@ -72,6 +74,29 @@ public class WorkDayScheduleMappingStrategyTest {
     }
 
     @Test
+    public void shouldMapUpdateRequestToModel() {
+        LocalTime startTime1 = LocalTime.of(9, 0), endTime1 = LocalTime.of(10, 0);
+        LocalTime startTime2 = LocalTime.of(11, 0), endTime2 = LocalTime.of(12, 0);
+        UpdateTimeRangeRequest timeRangeRequest1 = new UpdateTimeRangeRequest(startTime1, endTime1);
+        UpdateTimeRangeRequest timeRangeRequest2 = new UpdateTimeRangeRequest(startTime2, endTime2);
+        TimeRange timeRangeModel1 = new TimeRange(null, startTime1, endTime1);
+        TimeRange timeRangeModel2 = new TimeRange(null, startTime2, endTime2);
+        when(timeRangeMapper.toModel(same(timeRangeRequest1))).thenReturn(timeRangeModel1);
+        when(timeRangeMapper.toModel(same(timeRangeRequest2))).thenReturn(timeRangeModel2);
+        UpdateDayScheduleRequest dayScheduleRequest = new UpdateDayScheduleRequest(
+                DayOfWeek.MONDAY, DayType.WORK_DAY, List.of(timeRangeRequest1, timeRangeRequest2));
+        DaySchedule expectedDaySchedule =
+                new DayScheduleWorkDay(null, List.of(timeRangeModel1, timeRangeModel2));
+
+        DaySchedule actualDaySchedule = assertDoesNotThrow(() -> strategy.toModel(dayScheduleRequest));
+
+        assertEquals(expectedDaySchedule, actualDaySchedule);
+        verify(timeRangeMapper).toModel(same(timeRangeRequest1));
+        verify(timeRangeMapper).toModel(same(timeRangeRequest2));
+        verifyNoMoreInteractions(timeRangeMapper);
+    }
+
+    @Test
     public void shouldMapEntityToModelWithRangesAndId() {
         UUID dayScheduleId = UUID.randomUUID();
         DayScheduleEntity dayScheduleEntity =
@@ -102,6 +127,25 @@ public class WorkDayScheduleMappingStrategyTest {
         CreateTimeRangeRequest unprocessedRequest =
                 new CreateTimeRangeRequest(LocalTime.of(10, 10), LocalTime.of(20, 10));
         CreateDayScheduleRequest request = new CreateDayScheduleRequest(
+                DayOfWeek.MONDAY, DayType.WORK_DAY, List.of(failingRequest, unprocessedRequest));
+        RuntimeException expectedException = new RuntimeException("Time range mapping failed");
+        when(timeRangeMapper.toModel(same(failingRequest))).thenThrow(expectedException);
+
+        RuntimeException exception = assertThrows(RuntimeException.class, () -> strategy.toModel(request));
+
+        assertSame(expectedException, exception);
+        verify(timeRangeMapper).toModel(same(failingRequest));
+        verify(timeRangeMapper, never()).toModel(same(unprocessedRequest));
+        verifyNoMoreInteractions(timeRangeMapper);
+    }
+
+    @Test
+    public void shouldPropagateExceptionAndStopUpdateMappingWhenTimeRangeMappingFails() {
+        UpdateTimeRangeRequest failingRequest =
+                new UpdateTimeRangeRequest(LocalTime.of(1, 10), LocalTime.of(3, 10));
+        UpdateTimeRangeRequest unprocessedRequest =
+                new UpdateTimeRangeRequest(LocalTime.of(10, 10), LocalTime.of(20, 10));
+        UpdateDayScheduleRequest request = new UpdateDayScheduleRequest(
                 DayOfWeek.MONDAY, DayType.WORK_DAY, List.of(failingRequest, unprocessedRequest));
         RuntimeException expectedException = new RuntimeException("Time range mapping failed");
         when(timeRangeMapper.toModel(same(failingRequest))).thenThrow(expectedException);

@@ -73,4 +73,8 @@ public class PhotoEntity {
     public void setCourt(CourtEntity court) {
         this.court = court;
     }
+
+    public void setPosition(Short position) {
+        this.position = position;
+    }
 }

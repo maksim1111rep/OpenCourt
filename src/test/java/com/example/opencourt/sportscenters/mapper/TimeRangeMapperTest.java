@@ -1,6 +1,7 @@
 package com.example.opencourt.sportscenters.mapper;
 
 import com.example.opencourt.sportscenters.controller.request.create.CreateTimeRangeRequest;
+import com.example.opencourt.sportscenters.controller.request.update.UpdateTimeRangeRequest;
 import com.example.opencourt.sportscenters.model.TimeRange;
 import com.example.opencourt.sportscenters.persistence.DayScheduleEntity;
 import com.example.opencourt.sportscenters.persistence.TimeRangeEntity;
@@ -25,12 +26,24 @@ public class TimeRangeMapperTest {
     }
 
     @Test
+    public void shouldMapUpdateTimeRangeRequestToModel() {
+        LocalTime startTime = LocalTime.of(9, 30), endTime = LocalTime.of(11, 0);
+        UpdateTimeRangeRequest request = new UpdateTimeRangeRequest(startTime, endTime);
+        TimeRange expectedTimeRange = new TimeRange(null, startTime, endTime);
+
+        TimeRange actualTimeRange = assertDoesNotThrow(() -> timeRangeMapper.toModel(request));
+
+        assertEquals(expectedTimeRange, actualTimeRange);
+    }
+
+    @Test
     public void shouldMapTimeRangeToEntity() {
         LocalTime startTime = LocalTime.of(9, 30), endTime = LocalTime.of(11, 0);
         TimeRange timeRangeModel = new TimeRange(null, startTime, endTime);
         DayScheduleEntity dayScheduleEntity = new DayScheduleEntity();
 
-        TimeRangeEntity timeRangeEntity = timeRangeMapper.toEntity(timeRangeModel, dayScheduleEntity);
+        TimeRangeEntity timeRangeEntity = assertDoesNotThrow(
+                () -> timeRangeMapper.toEntity(timeRangeModel, dayScheduleEntity));
 
         assertNull(timeRangeEntity.getId());
         assertSame(dayScheduleEntity, timeRangeEntity.getDaySchedule());
@@ -46,7 +59,7 @@ public class TimeRangeMapperTest {
         ReflectionTestUtils.setField(timeRangeEntity, "id", timeRangeId);
         TimeRange expectedTimeRange = new TimeRange(timeRangeId, startTime, endTime);
 
-        TimeRange actualTimeRange = timeRangeMapper.toModel(timeRangeEntity);
+        TimeRange actualTimeRange = assertDoesNotThrow(() -> timeRangeMapper.toModel(timeRangeEntity));
 
         assertEquals(expectedTimeRange, actualTimeRange);
     }

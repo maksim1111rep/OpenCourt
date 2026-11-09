@@ -1,6 +1,7 @@
 package com.example.opencourt.sportscenters.mapper.strategy;
 
 import com.example.opencourt.sportscenters.controller.request.create.CreateDayScheduleRequest;
+import com.example.opencourt.sportscenters.controller.request.update.UpdateDayScheduleRequest;
 import com.example.opencourt.sportscenters.model.DaySchedule;
 import com.example.opencourt.sportscenters.model.DayScheduleDayOff;
 import com.example.opencourt.sportscenters.model.DayType;
@@ -17,6 +18,14 @@ public class DayOffScheduleMappingStrategy implements DayScheduleMappingStrategy
 
     @Override
     public DaySchedule toModel(CreateDayScheduleRequest request) {
+        if (!request.ranges().isEmpty()) {
+            throw new IllegalArgumentException("Day off must not contain time ranges");
+        }
+        return new DayScheduleDayOff(null);
+    }
+
+    @Override
+    public DaySchedule toModel(UpdateDayScheduleRequest request) {
         if (!request.ranges().isEmpty()) {
             throw new IllegalArgumentException("Day off must not contain time ranges");
         }

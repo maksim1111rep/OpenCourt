@@ -1,0 +1,486 @@
+package com.example.opencourt.sportscenters.service.patch.apply;
+
+import com.example.opencourt.sportscenters.model.Court;
+import com.example.opencourt.sportscenters.model.CourtConfiguration;
+import com.example.opencourt.sportscenters.model.CourtMarking;
+import com.example.opencourt.sportscenters.model.CourtMaterial;
+import com.example.opencourt.sportscenters.model.CourtType;
+import com.example.opencourt.sportscenters.model.DaySchedule;
+import com.example.opencourt.sportscenters.model.DayScheduleDayOff;
+import com.example.opencourt.sportscenters.model.DayScheduleOpen24Hours;
+import com.example.opencourt.sportscenters.model.DayType;
+import com.example.opencourt.sportscenters.model.Photo;
+import com.example.opencourt.sportscenters.model.SportsCenter;
+import com.example.opencourt.sportscenters.model.WeekSchedule;
+import com.example.opencourt.sportscenters.persistence.CourtEntity;
+import com.example.opencourt.sportscenters.persistence.DayScheduleEntity;
+import com.example.opencourt.sportscenters.persistence.PendingImageDeletionEntity;
+import com.example.opencourt.sportscenters.persistence.PhotoEntity;
+import com.example.opencourt.sportscenters.persistence.SportsCenterEntity;
+import com.example.opencourt.sportscenters.repository.PendingImageDeletionRepository;
+import com.example.opencourt.sportscenters.repository.SportsCenterRepository;
+import com.example.opencourt.sportscenters.service.exception.SportsCenterVersionConflictException;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
+import org.mockito.stubbing.Answer;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+
+import java.time.DayOfWeek;
+import java.time.Duration;
+import java.util.EnumMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+
+import static org.awaitility.Awaitility.await;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
+
+@SpringBootTest
+@Testcontainers
+@ActiveProfiles("test")
+class SportsCenterApplierIntegrationTest {
+
+    @Container
+    @ServiceConnection
+    static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:18");
+
+    @Autowired
+    private SportsCenterApplier sportsCenterApplier;
+
+    @Autowired
+    private SportsCenterRepository sportsCenterRepository;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+
+    @PersistenceContext
+    private EntityManager entityManager;
+
+    @MockitoSpyBean
+    private PendingImageDeletionRepository pendingImageDeletionRepository;
+
+    @MockitoSpyBean
+    private SportsCenterEntitySynchronizer sportsCenterEntitySynchronizer;
+
+    @Test
+    void shouldCommitSynchronizedChangesVersionAndDeletionTasks() {
+        PersistedSportsCenter fixture = persistSportsCenter();
+        String updatedSportsCenterName = "Updated Center";
+        String removedImageKey = fixture.removedPhotoFirstCourt().imageKey();
+        List<String> expectedDeletedImageKeys = List.of(removedImageKey);
+        Court updatedFirstCourt = court(fixture.firstCourtId(), "Court 1", (short) 1,
+                List.of(photo(fixture.firstPhoto(), (short) 1), photo(fixture.secondPhoto(), (short) 2)));
+        SportsCenter plan = plan(fixture, updatedSportsCenterName,
+                List.of(updatedFirstCourt, originalSecondCourt(fixture)), false);
+
+        SportsCenterApplyResult result = assertDoesNotThrow(
+                () -> sportsCenterApplier.apply(fixture.id(), plan));
+
+        assertEquals(expectedDeletedImageKeys, result.deletedImageKeys());
+        assertEquals(fixture.id(), result.sportsCenter().id());
+        assertEquals(updatedSportsCenterName, result.sportsCenter().name());
+        assertEquals(currentVersion(fixture.id()), result.sportsCenter().version());
+        assertEquals(updatedSportsCenterName, centerName(fixture.id()));
+        assertFalse(photoExists(fixture.removedPhotoFirstCourt().id()));
+        assertEquals(1, pendingDeletionCount(removedImageKey));
+        assertTrue(currentVersion(fixture.id()) > fixture.version());
+    }
+
+    @Test
+    void shouldApplyPositionSwapsAndScheduleReplacementUsingDeferredConstraints() {
+        PersistedSportsCenter fixture = persistSportsCenter();
+        Court firstCourt = court(fixture.firstCourtId(), "Court 1", (short) 2,
+                List.of(photo(fixture.firstPhoto(), (short) 2), photo(fixture.secondPhoto(), (short) 1),
+                        photo(fixture.removedPhotoFirstCourt(), (short) 3)));
+        Court secondCourt = secondCourt(fixture, (short) 1);
+        SportsCenter plan = plan(fixture, "Center", List.of(firstCourt, secondCourt), true);
+
+        SportsCenterApplyResult result = assertDoesNotThrow(
+                () -> sportsCenterApplier.apply(fixture.id(), plan));
+
+        assertEquals(List.of(), result.deletedImageKeys());
+        assertEquals(2, courtPosition(fixture.firstCourtId()));
+        assertEquals(1, courtPosition(fixture.secondCourtId()));
+        assertEquals(2, photoPosition(fixture.firstPhoto().id()));
+        assertEquals(1, photoPosition(fixture.secondPhoto().id()));
+        assertEquals(DayType.OPEN_24_HOURS, dayType(fixture.id(), DayOfWeek.MONDAY));
+    }
+
+    @Test
+    void shouldIncrementRootVersionWhenOnlyNestedCourtChanges() {
+        PersistedSportsCenter fixture = persistSportsCenter();
+        String updatedCourtName = "Updated Court";
+        Court updatedCourt = court(fixture.firstCourtId(), updatedCourtName, (short) 1,
+                originalFirstPhotos(fixture));
+        SportsCenter plan = plan(fixture, "Center",
+                List.of(updatedCourt, originalSecondCourt(fixture)), false);
+
+        assertDoesNotThrow(() -> sportsCenterApplier.apply(fixture.id(), plan));
+
+        assertEquals(updatedCourtName, courtName(fixture.firstCourtId()));
+        assertTrue(currentVersion(fixture.id()) > fixture.version());
+    }
+
+    @Test
+    void shouldRejectStaleVersionWithoutChangingDatabase() {
+        PersistedSportsCenter fixture = persistSportsCenter();
+        SportsCenterState expectedState = state(fixture);
+        long staleVersion = fixture.version() - 1;
+        SportsCenter stalePlan = plan(fixture, "Stale update",
+                List.of(originalFirstCourt(fixture), originalSecondCourt(fixture)), false, staleVersion);
+
+        assertThrows(SportsCenterVersionConflictException.class,
+                () -> sportsCenterApplier.apply(fixture.id(), stalePlan));
+
+        assertEquals(expectedState, state(fixture));
+    }
+
+    @Test
+    void shouldRollbackSynchronizedChangesAndDeletionTaskWhenTaskSaveFails() {
+        PersistedSportsCenter fixture = persistSportsCenter();
+        SportsCenterState expectedState = state(fixture);
+        RuntimeException expectedException = new IllegalStateException("Pending deletion task save failed");
+        Court updatedCourt = court(fixture.firstCourtId(), "Updated Court", (short) 1,
+                List.of(photo(fixture.firstPhoto(), (short) 1), photo(fixture.secondPhoto(), (short) 2)));
+        SportsCenter plan = plan(fixture, "Updated Center",
+                List.of(updatedCourt, originalSecondCourt(fixture)), false);
+        Answer<?> repositoryAnswer = Mockito.mockingDetails(pendingImageDeletionRepository)
+                .getMockCreationSettings().getDefaultAnswer();
+
+        doAnswer(invocation -> {
+            Object savedTask = repositoryAnswer.answer(invocation);
+            entityManager.flush();
+            assertNotNull(savedTask);
+            assertEquals("Updated Center", centerName(fixture.id()));
+            assertEquals(1, pendingDeletionCount(fixture.removedPhotoFirstCourt().imageKey()));
+            throw expectedException;
+        }).when(pendingImageDeletionRepository).save(any(PendingImageDeletionEntity.class));
+
+        RuntimeException actualException = assertThrows(RuntimeException.class,
+                () -> sportsCenterApplier.apply(fixture.id(), plan));
+
+        assertSame(expectedException, actualException);
+        assertEquals(expectedState, state(fixture));
+    }
+
+    @Test
+    void shouldRollbackWhenDeferredConstraintFailsAtCommit() {
+        PersistedSportsCenter fixture = persistSportsCenter();
+        SportsCenterState expectedState = state(fixture);
+        SportsCenter plan = plan(fixture, "Updated Center",
+                List.of(originalFirstCourt(fixture), originalSecondCourt(fixture)), false);
+
+        doAnswer(invocation -> {
+            Object result = invocation.callRealMethod();
+            entityManager.flush();
+            int updatedRows = jdbcTemplate.update("UPDATE photos SET position = 1 WHERE id = ?",
+                    fixture.secondPhoto().id());
+            assertEquals(1, updatedRows);
+            assertEquals(2, photoCountAtPosition(fixture.firstCourtId(), 1));
+            return result;
+        }).when(sportsCenterEntitySynchronizer)
+                .synchronize(any(SportsCenterEntity.class), any(SportsCenter.class));
+
+        assertThrows(RuntimeException.class, () -> sportsCenterApplier.apply(fixture.id(), plan));
+
+        assertEquals(expectedState, state(fixture));
+    }
+
+    @Nested
+    class ConcurrentPatches {
+
+        @Test
+        void shouldBlockSecondPatchAndRejectItsStalePlan() throws Exception {
+            PersistedSportsCenter fixture = persistSportsCenter();
+            SportsCenter firstPlan = plan(fixture, "First update",
+                    List.of(originalFirstCourt(fixture), originalSecondCourt(fixture)), false);
+            SportsCenter secondPlan = plan(fixture, "Second update",
+                    List.of(originalFirstCourt(fixture), originalSecondCourt(fixture)), false);
+            CountDownLatch firstReachedSynchronizer = new CountDownLatch(1);
+            CountDownLatch releaseFirstPatch = new CountDownLatch(1);
+            AtomicInteger firstTransactionPid = new AtomicInteger();
+
+            doAnswer(invocation -> {
+                Object result = invocation.callRealMethod();
+                entityManager.flush();
+                firstTransactionPid.set(backendPid());
+                firstReachedSynchronizer.countDown();
+                if (!releaseFirstPatch.await(15, TimeUnit.SECONDS)) {
+                    throw new IllegalStateException("First patch transaction was not released");
+                }
+                return result;
+            }).when(sportsCenterEntitySynchronizer).synchronize(any(SportsCenterEntity.class), any(SportsCenter.class));
+
+            ExecutorService executor = Executors.newFixedThreadPool(2);
+            try {
+                Future<SportsCenterApplyResult> firstPatch = executor.submit(
+                        () -> sportsCenterApplier.apply(fixture.id(), firstPlan));
+                assertTrue(firstReachedSynchronizer.await(10, TimeUnit.SECONDS));
+
+                Future<SportsCenterApplyResult> secondPatch = executor.submit(
+                        () -> sportsCenterApplier.apply(fixture.id(), secondPlan));
+                await().atMost(Duration.ofSeconds(10)).until(() -> isBlockedBy(firstTransactionPid.get()));
+                assertFalse(firstPatch.isDone());
+                assertFalse(secondPatch.isDone());
+
+                releaseFirstPatch.countDown();
+                SportsCenterApplyResult firstResult = assertDoesNotThrow(() -> firstPatch.get(10, TimeUnit.SECONDS));
+                assertEquals(List.of(), firstResult.deletedImageKeys());
+                ExecutionException failure = assertThrows(ExecutionException.class,
+                        () -> secondPatch.get(10, TimeUnit.SECONDS));
+                assertInstanceOf(SportsCenterVersionConflictException.class, failure.getCause());
+                assertEquals("First update", centerName(fixture.id()));
+                assertTrue(currentVersion(fixture.id()) > fixture.version());
+            } finally {
+                releaseFirstPatch.countDown();
+                executor.shutdownNow();
+                assertTrue(executor.awaitTermination(10, TimeUnit.SECONDS));
+            }
+        }
+    }
+
+    private PersistedSportsCenter persistSportsCenter() {
+        SportsCenterEntity sportsCenter = new SportsCenterEntity("Center", "Moscow", "Lenina 1", "+79001234567");
+        for (DayOfWeek day : DayOfWeek.values()) {
+            DayScheduleEntity schedule = new DayScheduleEntity(sportsCenter, day, DayType.DAY_OFF);
+            sportsCenter.addDaySchedule(schedule);
+        }
+
+        CourtEntity firstCourt = courtEntity(sportsCenter, "Court 1", (short) 1, CourtType.INDOOR,
+                CourtConfiguration.TWO_HOOPS, CourtMaterial.WOOD, true, CourtMarking.BASKETBALL_ONLY);
+        PhotoEntity firstPhoto = addPhoto(firstCourt, (short) 1);
+        PhotoEntity secondPhoto = addPhoto(firstCourt, (short) 2);
+        PhotoEntity removedPhotoFirstCourt = addPhoto(firstCourt, (short) 3);
+        sportsCenter.addCourt(firstCourt);
+
+        CourtEntity secondCourt = courtEntity(sportsCenter, "Court 2", (short) 2, CourtType.OUTDOOR,
+                CourtConfiguration.ONE_HOOP, CourtMaterial.ASPHALT, false, CourtMarking.PARTIAL);
+        PhotoEntity removedPhotoSecondCourt = addPhoto(secondCourt, (short) 1);
+        sportsCenter.addCourt(secondCourt);
+
+        sportsCenterRepository.save(sportsCenter);
+        Map<DayOfWeek, UUID> scheduleIds = new EnumMap<>(DayOfWeek.class);
+        sportsCenter.getWeekSchedule().forEach(schedule -> scheduleIds.put(schedule.getDayOfWeek(), schedule.getId()));
+        return new PersistedSportsCenter(sportsCenter.getId(), currentVersion(sportsCenter.getId()),
+                Map.copyOf(scheduleIds), firstCourt.getId(), secondCourt.getId(), testPhoto(firstPhoto),
+                testPhoto(secondPhoto), testPhoto(removedPhotoFirstCourt), testPhoto(removedPhotoSecondCourt));
+    }
+
+    private SportsCenterState state(PersistedSportsCenter fixture) {
+        return new SportsCenterState(centerName(fixture.id()), currentVersion(fixture.id()),
+                courtName(fixture.firstCourtId()), courtPosition(fixture.firstCourtId()),
+                courtPosition(fixture.secondCourtId()), photoPosition(fixture.firstPhoto().id()),
+                photoPosition(fixture.secondPhoto().id()), courtCount(fixture.id()), photoCount(fixture.id()),
+                dayType(fixture.id(), DayOfWeek.MONDAY), pendingDeletionCount(fixture));
+    }
+
+    private SportsCenter plan(PersistedSportsCenter fixture, String name, List<Court> courts,
+                              boolean replaceMonday) {
+        return plan(fixture, name, courts, replaceMonday, fixture.version());
+    }
+
+    private SportsCenter plan(PersistedSportsCenter fixture, String name, List<Court> courts,
+                              boolean replaceMonday, long version) {
+        return new SportsCenter(fixture.id(), version, name, "Moscow", "Lenina 1",
+                weekSchedule(fixture, replaceMonday), "+79001234567", courts);
+    }
+
+    private WeekSchedule weekSchedule(PersistedSportsCenter fixture, boolean replaceMonday) {
+        Map<DayOfWeek, DaySchedule> schedule = new EnumMap<>(DayOfWeek.class);
+        for (DayOfWeek day : DayOfWeek.values()) {
+            DaySchedule daySchedule = replaceMonday && day == DayOfWeek.MONDAY
+                    ? new DayScheduleOpen24Hours(null)
+                    : new DayScheduleDayOff(fixture.scheduleIds().get(day));
+            schedule.put(day, daySchedule);
+        }
+        return new WeekSchedule(schedule);
+    }
+
+    private Court originalFirstCourt(PersistedSportsCenter fixture) {
+        return court(fixture.firstCourtId(), "Court 1", (short) 1, originalFirstPhotos(fixture));
+    }
+
+    private List<Photo> originalFirstPhotos(PersistedSportsCenter fixture) {
+        return List.of(photo(fixture.firstPhoto(), (short) 1), photo(fixture.secondPhoto(), (short) 2),
+                photo(fixture.removedPhotoFirstCourt(), (short) 3));
+    }
+
+    private Court originalSecondCourt(PersistedSportsCenter fixture) {
+        return secondCourt(fixture, (short) 2);
+    }
+
+    private Court secondCourt(PersistedSportsCenter fixture, short position) {
+        return new Court(fixture.secondCourtId(), "Court 2", position, CourtType.OUTDOOR,
+                CourtConfiguration.ONE_HOOP, CourtMaterial.ASPHALT, false, (short) 300,
+                CourtMarking.PARTIAL, List.of(photo(fixture.removedPhotoSecondCourt(), (short) 1)));
+    }
+
+    private Court court(UUID id, String name, short position, List<Photo> photos) {
+        return new Court(id, name, position, CourtType.INDOOR, CourtConfiguration.TWO_HOOPS,
+                CourtMaterial.WOOD, true, (short) 305, CourtMarking.BASKETBALL_ONLY, photos);
+    }
+
+    private CourtEntity courtEntity(SportsCenterEntity sportsCenter, String name, short position, CourtType type,
+                                    CourtConfiguration configuration, CourtMaterial material, boolean lighting,
+                                    CourtMarking marking) {
+        return new CourtEntity(sportsCenter, name, position, type, configuration, material, lighting, (short) 305,
+                marking);
+    }
+
+    private PhotoEntity addPhoto(CourtEntity court, short position) {
+        PhotoEntity photo = new PhotoEntity(court, imageKey(), "image/jpeg", 100L, position);
+        court.addPhoto(photo);
+        return photo;
+    }
+
+    private TestPhoto testPhoto(PhotoEntity photo) {
+        return new TestPhoto(photo.getId(), photo.getName());
+    }
+
+    private Photo photo(TestPhoto photo, short position) {
+        return new Photo(photo.id(), photo.imageKey(), "image/jpeg", 100L, position);
+    }
+
+    private String centerName(UUID sportsCenterId) {
+        return jdbcTemplate.queryForObject("SELECT name FROM sports_center WHERE id = ?", String.class,
+                sportsCenterId);
+    }
+
+    private long currentVersion(UUID sportsCenterId) {
+        return Objects.requireNonNull(jdbcTemplate.queryForObject(
+                "SELECT version FROM sports_center WHERE id = ?", Long.class, sportsCenterId));
+    }
+
+    private String courtName(UUID courtId) {
+        return jdbcTemplate.queryForObject("SELECT name FROM courts WHERE id = ?", String.class, courtId);
+    }
+
+    private int courtPosition(UUID courtId) {
+        return intValue("SELECT position FROM courts WHERE id = ?", courtId);
+    }
+
+    private int photoPosition(UUID photoId) {
+        return intValue("SELECT position FROM photos WHERE id = ?", photoId);
+    }
+
+    private boolean photoExists(UUID photoId) {
+        return intValue("SELECT COUNT(*) FROM photos WHERE id = ?", photoId) > 0;
+    }
+
+    private int courtCount(UUID sportsCenterId) {
+        return intValue("SELECT COUNT(*) FROM courts WHERE sports_center_id = ?", sportsCenterId);
+    }
+
+    private int photoCount(UUID sportsCenterId) {
+        return intValue("""
+                SELECT COUNT(*) FROM photos p
+                JOIN courts c ON c.id = p.court_id
+                WHERE c.sports_center_id = ?
+                """, sportsCenterId);
+    }
+
+    private int photoCountAtPosition(UUID courtId, int position) {
+        return intValue("SELECT COUNT(*) FROM photos WHERE court_id = ? AND position = ?", courtId, position);
+    }
+
+    private DayType dayType(UUID sportsCenterId, DayOfWeek day) {
+        String value = jdbcTemplate.queryForObject("""
+                SELECT day_type FROM day_schedule
+                WHERE sports_center_id = ? AND day_of_week = ?
+                """, String.class, sportsCenterId, day.name());
+        return DayType.valueOf(value);
+    }
+
+    private int pendingDeletionCount(String imageKey) {
+        return intValue("SELECT COUNT(*) FROM pending_image_deletion WHERE image_key = ?", imageKey);
+    }
+
+    private int pendingDeletionCount(PersistedSportsCenter fixture) {
+        return intValue("""
+                SELECT COUNT(*) FROM pending_image_deletion
+                WHERE image_key IN (?, ?, ?, ?)
+                """, fixture.firstPhoto().imageKey(), fixture.secondPhoto().imageKey(),
+                fixture.removedPhotoFirstCourt().imageKey(), fixture.removedPhotoSecondCourt().imageKey());
+    }
+
+    private int backendPid() {
+        return ((Number) entityManager.createNativeQuery("SELECT pg_backend_pid()").getSingleResult()).intValue();
+    }
+
+    private boolean isBlockedBy(int blockingPid) {
+        return Boolean.TRUE.equals(jdbcTemplate.queryForObject("""
+                SELECT EXISTS (
+                    SELECT 1 FROM pg_stat_activity activity
+                    WHERE activity.pid <> ? AND ? = ANY(pg_blocking_pids(activity.pid))
+                )
+                """, Boolean.class, blockingPid, blockingPid));
+    }
+
+    private int intValue(String sql, Object... args) {
+        return Objects.requireNonNull(jdbcTemplate.queryForObject(sql, Integer.class, args));
+    }
+
+    private String imageKey() {
+        return UUID.randomUUID() + ".jpg";
+    }
+
+    private record TestPhoto(UUID id, String imageKey) {
+    }
+
+    private record PersistedSportsCenter(
+            UUID id,
+            long version,
+            Map<DayOfWeek, UUID> scheduleIds,
+            UUID firstCourtId,
+            UUID secondCourtId,
+            TestPhoto firstPhoto,
+            TestPhoto secondPhoto,
+            TestPhoto removedPhotoFirstCourt,
+            TestPhoto removedPhotoSecondCourt
+    ) {
+    }
+
+    private record SportsCenterState(
+            String name,
+            long version,
+            String firstCourtName,
+            int firstCourtPosition,
+            int secondCourtPosition,
+            int firstPhotoPosition,
+            int secondPhotoPosition,
+            int courtCount,
+            int photoCount,
+            DayType mondayType,
+            int pendingDeletionCount
+    ) {
+    }
+}
