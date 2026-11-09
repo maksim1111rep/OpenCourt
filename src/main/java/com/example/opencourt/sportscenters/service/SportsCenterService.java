@@ -1,13 +1,18 @@
 package com.example.opencourt.sportscenters.service;
 
 import com.example.opencourt.sportscenters.controller.request.create.CreateSportsCenterRequest;
+import com.example.opencourt.sportscenters.controller.request.update.PatchSportsCenterRequest;
 import com.example.opencourt.sportscenters.mapper.SportsCenterMapper;
 import com.example.opencourt.sportscenters.model.SportsCenter;
 import com.example.opencourt.sportscenters.persistence.SportsCenterEntity;
 import com.example.opencourt.sportscenters.repository.SportsCenterRepository;
+import com.example.opencourt.sportscenters.service.patch.apply.SportsCenterApplier;
+import com.example.opencourt.sportscenters.service.patch.apply.SportsCenterApplyResult;
+import com.example.opencourt.sportscenters.service.patch.plan.SportsCenterPlanner;
 import com.example.opencourt.sportscenters.upload.PreparedPhotoMetadata;
 import com.example.opencourt.sportscenters.validation.PhotoUploadRequestValidator;
 import com.example.opencourt.sportscenters.validation.UniqueDayOfWeekValidator;
+import com.example.opencourt.sportscenters.validation.UniquePatchRequestIdentifiersValidator;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -26,6 +31,9 @@ public class SportsCenterService {
     private final SportsCenterMapper sportsCenterMapper;
     private final PhotoUploadRequestValidator uploadValidator;
     private final UniqueDayOfWeekValidator uniqueDayOfWeekValidator;
+    private final UniquePatchRequestIdentifiersValidator uniquePatchRequestIdentifiersValidator;
+    private final SportsCenterPlanner sportsCenterPlanner;
+    private final SportsCenterApplier sportsCenterApplier;
     private final PhotoCoordinator photoCoordinator;
     private final SportsCenterRepository sportsCenterRepository;
     private final SportsCenterDeletionTransaction sportsCenterDeletionTransaction;
@@ -33,11 +41,16 @@ public class SportsCenterService {
     @Autowired
     public SportsCenterService(SportsCenterMapper sportsCenterMapper, PhotoUploadRequestValidator uploadValidator,
                                UniqueDayOfWeekValidator uniqueDayOfWeekValidator,
+                               UniquePatchRequestIdentifiersValidator uniquePatchRequestIdentifiersValidator,
+                               SportsCenterPlanner sportsCenterPlanner, SportsCenterApplier sportsCenterApplier,
                                PhotoCoordinator photoCoordinator, SportsCenterRepository sportsCenterRepository,
                                SportsCenterDeletionTransaction sportsCenterDeletionTransaction) {
         this.sportsCenterMapper = sportsCenterMapper;
         this.uploadValidator = uploadValidator;
         this.uniqueDayOfWeekValidator = uniqueDayOfWeekValidator;
+        this.uniquePatchRequestIdentifiersValidator = uniquePatchRequestIdentifiersValidator;
+        this.sportsCenterPlanner = sportsCenterPlanner;
+        this.sportsCenterApplier = sportsCenterApplier;
         this.photoCoordinator = photoCoordinator;
         this.sportsCenterRepository = sportsCenterRepository;
         this.sportsCenterDeletionTransaction = sportsCenterDeletionTransaction;
@@ -81,6 +94,38 @@ public class SportsCenterService {
             return Optional.empty();
         }
         return Optional.of(sportsCenterMapper.toModel(optionalSportsCenterEntity.get()));
+    }
+
+    public SportsCenter patch(UUID sportsCenterId, PatchSportsCenterRequest request,
+                              MultiValueMap<String, MultipartFile> filesString,
+                              Long expectedVersion) throws IOException {
+        uploadValidator.validate(request, filesString);
+        uniqueDayOfWeekValidator.validate(request);
+        uniquePatchRequestIdentifiersValidator.validate(request);
+
+        Map<UUID, MultipartFile> files = new HashMap<>();
+        Map<UUID, PreparedPhotoMetadata> metadataByTempId = new HashMap<>();
+        for (String key : filesString.keySet()) {
+            UUID tempId = UUID.fromString(key);
+            MultipartFile file = filesString.get(key).getFirst();
+            files.put(tempId, file);
+            metadataByTempId.put(tempId, preparePhotoMetadata(file));
+        }
+
+        SportsCenter plannedSportsCenter =
+                sportsCenterPlanner.plan(sportsCenterId, request, metadataByTempId, expectedVersion);
+
+        List<String> attemptedImageKeys = photoCoordinator.upload(files, metadataByTempId);
+        SportsCenterApplyResult applyResult;
+        try {
+            applyResult = sportsCenterApplier.apply(sportsCenterId, plannedSportsCenter);
+        } catch (Exception originalException) {
+            photoCoordinator.compensate(attemptedImageKeys, originalException);
+            throw originalException;
+        }
+        photoCoordinator.delete(applyResult.deletedImageKeys());
+        photoCoordinator.complete(attemptedImageKeys);
+        return applyResult.sportsCenter();
     }
 
     public void delete(UUID sportsCenterId, Long expectedVersion) {
