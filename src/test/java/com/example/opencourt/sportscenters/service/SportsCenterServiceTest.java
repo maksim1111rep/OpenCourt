@@ -3,13 +3,19 @@ package com.example.opencourt.sportscenters.service;
 import com.example.opencourt.sportscenters.controller.request.create.CreateCourtRequest;
 import com.example.opencourt.sportscenters.controller.request.create.CreatePhotoRequest;
 import com.example.opencourt.sportscenters.controller.request.create.CreateSportsCenterRequest;
+import com.example.opencourt.sportscenters.controller.request.update.PatchSportsCenterRequest;
 import com.example.opencourt.sportscenters.mapper.SportsCenterMapper;
 import com.example.opencourt.sportscenters.model.SportsCenter;
 import com.example.opencourt.sportscenters.persistence.SportsCenterEntity;
 import com.example.opencourt.sportscenters.repository.SportsCenterRepository;
+import com.example.opencourt.sportscenters.service.patch.apply.SportsCenterApplier;
+import com.example.opencourt.sportscenters.service.patch.apply.SportsCenterApplyResult;
+import com.example.opencourt.sportscenters.service.patch.plan.SportsCenterPlanner;
+import com.example.opencourt.sportscenters.service.exception.SportsCenterVersionConflictException;
 import com.example.opencourt.sportscenters.upload.PreparedPhotoMetadata;
 import com.example.opencourt.sportscenters.validation.PhotoUploadRequestValidator;
 import com.example.opencourt.sportscenters.validation.UniqueDayOfWeekValidator;
+import com.example.opencourt.sportscenters.validation.UniquePatchRequestIdentifiersValidator;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -46,7 +52,16 @@ public class SportsCenterServiceTest {
     private UniqueDayOfWeekValidator uniqueDayOfWeekValidator;
 
     @Mock
+    private UniquePatchRequestIdentifiersValidator uniquePatchRequestIdentifiersValidator;
+
+    @Mock
+    private SportsCenterPlanner sportsCenterPlanner;
+
+    @Mock
     private PhotoCoordinator photoCoordinator;
+
+    @Mock
+    private SportsCenterApplier sportsCenterApplier;
 
     @Mock
     private SportsCenterRepository sportsCenterRepository;
@@ -199,6 +214,175 @@ public class SportsCenterServiceTest {
     }
 
     @Test
+    public void shouldReturnAppliedSportsCenterWhenPatchSucceeds() throws IOException {
+        UUID sportsCenterId = UUID.randomUUID();
+        long expectedVersion = 1L;
+        PatchSportsCenterRequest request = patchRequest();
+        MockMultipartFile photoFile1 = createPhotoFile("photo1.jpg", "image/jpeg", new byte[]{1, 2, 3});
+        MockMultipartFile photoFile2 = createPhotoFile("photo2.png", "image/png", new byte[]{4, 5});
+        MultiValueMap<String, MultipartFile> files = new LinkedMultiValueMap<>();
+        UUID tempId1 = UUID.fromString(photoFile1.getName());
+        UUID tempId2 = UUID.fromString(photoFile2.getName());
+        files.add(tempId1.toString(), photoFile1);
+        files.add(tempId2.toString(), photoFile2);
+        SportsCenter plannedSportsCenter = mock(SportsCenter.class);
+        SportsCenter savedSportsCenter = mock(SportsCenter.class);
+        List<String> uploadedImageKeys = List.of("new-photo1.jpeg", "new-photo2.png");
+        List<String> deletedImageKeys = List.of("old-photo1.jpg", "old-photo2.png");
+        SportsCenterApplyResult applyResult = new SportsCenterApplyResult(savedSportsCenter, deletedImageKeys);
+        ArgumentCaptor<Map<UUID, PreparedPhotoMetadata>> metadataCaptor = ArgumentCaptor.forClass(Map.class);
+        ArgumentCaptor<Map<UUID, MultipartFile>> filesCaptor = ArgumentCaptor.forClass(Map.class);
+        when(sportsCenterPlanner.plan(eq(sportsCenterId), same(request), anyMap(), eq(expectedVersion)))
+                .thenReturn(plannedSportsCenter);
+        when(photoCoordinator.upload(anyMap(), anyMap())).thenReturn(uploadedImageKeys);
+        when(sportsCenterApplier.apply(sportsCenterId, plannedSportsCenter)).thenReturn(applyResult);
+
+        SportsCenter result = assertDoesNotThrow(
+                () -> sportsCenterService.patch(sportsCenterId, request, files, expectedVersion));
+
+        assertSame(savedSportsCenter, result);
+        verify(uploadValidator).validate(same(request), same(files));
+        verify(uniqueDayOfWeekValidator).validate(same(request));
+        verify(uniquePatchRequestIdentifiersValidator).validate(same(request));
+        InOrder patchOrder = inOrder(sportsCenterPlanner, photoCoordinator, sportsCenterApplier);
+        patchOrder.verify(sportsCenterPlanner).plan(eq(sportsCenterId), same(request), metadataCaptor.capture(),
+                eq(expectedVersion));
+        patchOrder.verify(photoCoordinator).upload(filesCaptor.capture(), same(metadataCaptor.getValue()));
+        patchOrder.verify(sportsCenterApplier).apply(sportsCenterId, plannedSportsCenter);
+        verify(photoCoordinator).delete(deletedImageKeys);
+        verify(photoCoordinator).complete(uploadedImageKeys);
+        assertEquals(Set.of(tempId1, tempId2), metadataCaptor.getValue().keySet());
+        assertEquals(Map.of(tempId1, photoFile1, tempId2, photoFile2), filesCaptor.getValue());
+        PreparedPhotoMetadata metadata1 = metadataCaptor.getValue().get(tempId1);
+        PreparedPhotoMetadata metadata2 = metadataCaptor.getValue().get(tempId2);
+        assertGeneratedPhotoName(metadata1.name(), "jpeg");
+        assertGeneratedPhotoName(metadata2.name(), "png");
+        assertEquals("image/jpeg", metadata1.mimeType());
+        assertEquals("image/png", metadata2.mimeType());
+        assertEquals(3L, metadata1.sizeBytes());
+        assertEquals(2L, metadata2.sizeBytes());
+        verify(photoCoordinator, never()).compensate(anyList(), any(Exception.class));
+    }
+
+    @Test
+    public void shouldStopPatchWhenPhotoUploadValidationFails() {
+        PatchSportsCenterRequest request = patchRequest();
+        MultiValueMap<String, MultipartFile> files = new LinkedMultiValueMap<>();
+        IllegalArgumentException expectedException = new IllegalArgumentException("Invalid photos");
+        doThrow(expectedException).when(uploadValidator).validate(request, files);
+
+        IllegalArgumentException actualException = assertThrows(IllegalArgumentException.class,
+                () -> sportsCenterService.patch(UUID.randomUUID(), request, files, 1L));
+
+        assertSame(expectedException, actualException);
+        verifyNoInteractions(uniqueDayOfWeekValidator, uniquePatchRequestIdentifiersValidator,
+                sportsCenterPlanner, photoCoordinator, sportsCenterApplier);
+    }
+
+    @Test
+    public void shouldStopPatchWhenDayOfWeekValidationFails() {
+        PatchSportsCenterRequest request = patchRequest();
+        MultiValueMap<String, MultipartFile> files = new LinkedMultiValueMap<>();
+        IllegalArgumentException expectedException = new IllegalArgumentException("Duplicate day");
+        doThrow(expectedException).when(uniqueDayOfWeekValidator).validate(request);
+
+        IllegalArgumentException actualException = assertThrows(IllegalArgumentException.class,
+                () -> sportsCenterService.patch(UUID.randomUUID(), request, files, 1L));
+
+        assertSame(expectedException, actualException);
+        verifyNoInteractions(uniquePatchRequestIdentifiersValidator, sportsCenterPlanner,
+                photoCoordinator, sportsCenterApplier);
+    }
+
+    @Test
+    public void shouldStopPatchWhenIdentifierValidationFails() {
+        PatchSportsCenterRequest request = patchRequest();
+        MultiValueMap<String, MultipartFile> files = new LinkedMultiValueMap<>();
+        IllegalArgumentException expectedException = new IllegalArgumentException("Duplicate ID");
+        doThrow(expectedException).when(uniquePatchRequestIdentifiersValidator).validate(request);
+
+        IllegalArgumentException actualException = assertThrows(IllegalArgumentException.class,
+                () -> sportsCenterService.patch(UUID.randomUUID(), request, files, 1L));
+
+        assertSame(expectedException, actualException);
+        verifyNoInteractions(sportsCenterPlanner, photoCoordinator, sportsCenterApplier);
+    }
+
+    @Test
+    public void shouldNotUploadPhotosWhenPatchPlanningFails() {
+        UUID sportsCenterId = UUID.randomUUID();
+        long expectedVersion = 1L;
+        PatchSportsCenterRequest request = patchRequest();
+        MultiValueMap<String, MultipartFile> files = new LinkedMultiValueMap<>();
+        SportsCenterVersionConflictException expectedException = new SportsCenterVersionConflictException();
+        when(sportsCenterPlanner.plan(eq(sportsCenterId), same(request), anyMap(), eq(expectedVersion)))
+                .thenThrow(expectedException);
+
+        SportsCenterVersionConflictException actualException = assertThrows(SportsCenterVersionConflictException.class,
+                () -> sportsCenterService.patch(sportsCenterId, request, files, expectedVersion));
+
+        assertSame(expectedException, actualException);
+        verifyNoInteractions(photoCoordinator, sportsCenterApplier);
+    }
+
+    @Test
+    public void shouldNotApplyPatchWhenPhotoUploadFails() throws IOException {
+        UUID sportsCenterId = UUID.randomUUID();
+        PatchSportsCenterRequest request = patchRequest();
+        MultiValueMap<String, MultipartFile> files = new LinkedMultiValueMap<>();
+        SportsCenter plannedSportsCenter = mock(SportsCenter.class);
+        IOException expectedException = new IOException("Upload failed");
+        when(sportsCenterPlanner.plan(eq(sportsCenterId), same(request), anyMap(), eq(1L)))
+                .thenReturn(plannedSportsCenter);
+        when(photoCoordinator.upload(anyMap(), anyMap())).thenThrow(expectedException);
+
+        IOException actualException = assertThrows(IOException.class,
+                () -> sportsCenterService.patch(sportsCenterId, request, files, 1L));
+
+        assertSame(expectedException, actualException);
+        verifyNoInteractions(sportsCenterApplier);
+        verify(photoCoordinator, never()).compensate(anyList(), any(Exception.class));
+        verify(photoCoordinator, never()).complete(anyList());
+        verify(photoCoordinator, never()).delete(anyList());
+    }
+
+    @Test
+    public void shouldCompensateUploadedPhotosWhenPatchApplyFails() throws IOException {
+        UUID sportsCenterId = UUID.randomUUID();
+        PatchSportsCenterRequest request = patchRequest();
+        MultiValueMap<String, MultipartFile> files = new LinkedMultiValueMap<>();
+        SportsCenter plannedSportsCenter = mock(SportsCenter.class);
+        List<String> uploadedImageKeys = List.of("new-photo1.jpg", "new-photo2.png");
+        SportsCenterVersionConflictException expectedException = new SportsCenterVersionConflictException();
+        when(sportsCenterPlanner.plan(eq(sportsCenterId), same(request), anyMap(), eq(1L)))
+                .thenReturn(plannedSportsCenter);
+        when(photoCoordinator.upload(anyMap(), anyMap())).thenReturn(uploadedImageKeys);
+        when(sportsCenterApplier.apply(sportsCenterId, plannedSportsCenter)).thenThrow(expectedException);
+
+        SportsCenterVersionConflictException actualException = assertThrows(SportsCenterVersionConflictException.class,
+                () -> sportsCenterService.patch(sportsCenterId, request, files, 1L));
+
+        assertSame(expectedException, actualException);
+        verify(photoCoordinator).compensate(uploadedImageKeys, expectedException);
+        verify(photoCoordinator, never()).delete(anyList());
+        verify(photoCoordinator, never()).complete(anyList());
+    }
+
+    @Test
+    public void shouldNotPlanPatchWhenPhotoMimeTypeIsInvalid() {
+        PatchSportsCenterRequest request = patchRequest();
+        MockMultipartFile photoFile = createPhotoFile("photo.pdf", "application/pdf", new byte[]{1, 2, 3});
+        MultiValueMap<String, MultipartFile> files = new LinkedMultiValueMap<>();
+        files.add(photoFile.getName(), photoFile);
+
+        IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
+                () -> sportsCenterService.patch(UUID.randomUUID(), request, files, 1L));
+
+        assertEquals("Invalid stated mime type for file: application/pdf", exception.getMessage());
+        verifyNoInteractions(sportsCenterPlanner, photoCoordinator, sportsCenterApplier);
+    }
+
+    @Test
     public void shouldDeleteSportsCenterAndDelegatePhotoDeletion() {
         UUID sportsCenterId = UUID.randomUUID();
         Long version = 1L;
@@ -229,6 +413,12 @@ public class SportsCenterServiceTest {
 
     private MockMultipartFile createPhotoFile(String originalFilename, String mimeType, byte[] bytes) {
         return new MockMultipartFile(UUID.randomUUID().toString(), originalFilename, mimeType, bytes);
+    }
+
+    private PatchSportsCenterRequest patchRequest() {
+        PatchSportsCenterRequest request = new PatchSportsCenterRequest();
+        request.setName("Updated Center");
+        return request;
     }
 
     private CreateSportsCenterFixture createFixture(MultipartFile... photoFiles) {
