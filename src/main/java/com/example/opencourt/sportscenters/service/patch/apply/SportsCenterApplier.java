@@ -1,5 +1,6 @@
 package com.example.opencourt.sportscenters.service.patch.apply;
 
+import com.example.opencourt.sportscenters.mapper.SportsCenterMapper;
 import com.example.opencourt.sportscenters.model.SportsCenter;
 import com.example.opencourt.sportscenters.persistence.PendingImageDeletionEntity;
 import com.example.opencourt.sportscenters.persistence.SportsCenterEntity;
@@ -21,19 +22,21 @@ public class SportsCenterApplier {
     private final SportsCenterRepository sportsCenterRepository;
     private final PendingImageDeletionRepository pendingImageDeletionRepository;
     private final EntityManager entityManager;
+    private final SportsCenterMapper sportsCenterMapper;
 
     public SportsCenterApplier(SportsCenterEntitySynchronizer sportsCenterEntitySynchronizer,
                                SportsCenterRepository sportsCenterRepository,
                                PendingImageDeletionRepository pendingImageDeletionRepository,
-                               EntityManager entityManager) {
+                               EntityManager entityManager, SportsCenterMapper sportsCenterMapper) {
         this.sportsCenterEntitySynchronizer = sportsCenterEntitySynchronizer;
         this.sportsCenterRepository = sportsCenterRepository;
         this.pendingImageDeletionRepository = pendingImageDeletionRepository;
         this.entityManager = entityManager;
+        this.sportsCenterMapper = sportsCenterMapper;
     }
 
     @Transactional
-    public List<String> apply(UUID sportsCenterId, SportsCenter plannedSportsCenter) {
+    public SportsCenterApplyResult apply(UUID sportsCenterId, SportsCenter plannedSportsCenter) {
         Optional<SportsCenterEntity> optionalSportsCenterEntity = sportsCenterRepository.findLockedById(sportsCenterId);
         if (optionalSportsCenterEntity.isEmpty()) {
             throw new SportsCenterVersionConflictException();
@@ -49,7 +52,9 @@ public class SportsCenterApplier {
         for (String imageKey : imageKeys) {
             pendingImageDeletionRepository.save(new PendingImageDeletionEntity(imageKey));
         }
-        return imageKeys;
+        entityManager.flush();
+        SportsCenter savedSportsCenter = sportsCenterMapper.toModel(sportsCenterEntity);
+        return new SportsCenterApplyResult(savedSportsCenter, imageKeys);
     }
 
     private void deferSynchronizationConstraints() {

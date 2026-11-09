@@ -1,5 +1,6 @@
 package com.example.opencourt.sportscenters.service.patch.apply;
 
+import com.example.opencourt.sportscenters.mapper.SportsCenterMapper;
 import com.example.opencourt.sportscenters.model.DayScheduleDayOff;
 import com.example.opencourt.sportscenters.model.SportsCenter;
 import com.example.opencourt.sportscenters.model.WeekSchedule;
@@ -59,6 +60,9 @@ class SportsCenterApplierTest {
     private EntityManager entityManager;
 
     @Mock
+    private SportsCenterMapper sportsCenterMapper;
+
+    @Mock
     private Query constraintQuery;
 
     @InjectMocks
@@ -75,7 +79,8 @@ class SportsCenterApplierTest {
 
         assertEquals(VERSION_CONFLICT_MESSAGE, exception.getMessage());
         verify(sportsCenterRepository).findLockedById(sportsCenterId);
-        verifyNoInteractions(entityManager, sportsCenterEntitySynchronizer, pendingImageDeletionRepository);
+        verifyNoInteractions(entityManager, sportsCenterEntitySynchronizer, pendingImageDeletionRepository,
+                sportsCenterMapper);
     }
 
     @Test
@@ -92,7 +97,8 @@ class SportsCenterApplierTest {
 
         assertEquals(VERSION_CONFLICT_MESSAGE, exception.getMessage());
         verify(sportsCenterRepository).findLockedById(sportsCenterId);
-        verifyNoInteractions(entityManager, sportsCenterEntitySynchronizer, pendingImageDeletionRepository);
+        verifyNoInteractions(entityManager, sportsCenterEntitySynchronizer, pendingImageDeletionRepository,
+                sportsCenterMapper);
     }
 
     @Test
@@ -104,16 +110,19 @@ class SportsCenterApplierTest {
         Set<String> expectedImageKeys = Set.of(imageKey1, imageKey2);
         SportsCenterEntity sportsCenterEntity = sportsCenterEntity(sportsCenterId, version);
         SportsCenter plannedSportsCenter = sportsCenter(sportsCenterId, version);
+        SportsCenter savedSportsCenter = sportsCenter(sportsCenterId, version + 1);
         when(sportsCenterRepository.findLockedById(sportsCenterId)).thenReturn(Optional.of(sportsCenterEntity));
         when(entityManager.createNativeQuery(anyString())).thenReturn(constraintQuery);
         when(sportsCenterEntitySynchronizer.synchronize(sportsCenterEntity, plannedSportsCenter))
                 .thenReturn(synchronizedImageKeys);
+        when(sportsCenterMapper.toModel(sportsCenterEntity)).thenReturn(savedSportsCenter);
 
-        List<String> actualImageKeys = assertDoesNotThrow(
+        SportsCenterApplyResult result = assertDoesNotThrow(
                 () -> sportsCenterApplier.apply(sportsCenterId, plannedSportsCenter));
 
-        assertEquals(expectedImageKeys.size(), actualImageKeys.size());
-        assertEquals(expectedImageKeys, Set.copyOf(actualImageKeys));
+        assertSame(savedSportsCenter, result.sportsCenter());
+        assertEquals(expectedImageKeys.size(), result.deletedImageKeys().size());
+        assertEquals(expectedImageKeys, Set.copyOf(result.deletedImageKeys()));
         InOrder applicationOrder = inOrder(sportsCenterRepository, entityManager, constraintQuery,
                 sportsCenterEntitySynchronizer);
         applicationOrder.verify(sportsCenterRepository).findLockedById(sportsCenterId);
@@ -132,6 +141,8 @@ class SportsCenterApplierTest {
                 .collect(Collectors.toSet());
         assertEquals(expectedImageKeys.size(), deletionTaskCaptor.getAllValues().size());
         assertEquals(expectedImageKeys, savedImageKeys);
+        verify(entityManager).flush();
+        verify(sportsCenterMapper).toModel(same(sportsCenterEntity));
     }
 
     @Test
@@ -140,16 +151,19 @@ class SportsCenterApplierTest {
         long version = 1L;
         SportsCenterEntity sportsCenterEntity = sportsCenterEntity(sportsCenterId, version);
         SportsCenter plannedSportsCenter = sportsCenter(sportsCenterId, version);
+        SportsCenter savedSportsCenter = sportsCenter(sportsCenterId, version + 1);
         List<String> expectedImageKeys = List.of();
         when(sportsCenterRepository.findLockedById(sportsCenterId)).thenReturn(Optional.of(sportsCenterEntity));
         when(entityManager.createNativeQuery(anyString())).thenReturn(constraintQuery);
         when(sportsCenterEntitySynchronizer.synchronize(sportsCenterEntity, plannedSportsCenter))
                 .thenReturn(expectedImageKeys);
+        when(sportsCenterMapper.toModel(sportsCenterEntity)).thenReturn(savedSportsCenter);
 
-        List<String> actualImageKeys = assertDoesNotThrow(
+        SportsCenterApplyResult result = assertDoesNotThrow(
                 () -> sportsCenterApplier.apply(sportsCenterId, plannedSportsCenter));
 
-        assertEquals(expectedImageKeys, actualImageKeys);
+        assertSame(savedSportsCenter, result.sportsCenter());
+        assertEquals(expectedImageKeys, result.deletedImageKeys());
         verifyNoInteractions(pendingImageDeletionRepository);
     }
 
@@ -169,7 +183,7 @@ class SportsCenterApplierTest {
                 () -> sportsCenterApplier.apply(sportsCenterId, plannedSportsCenter));
 
         assertSame(expectedException, actualException);
-        verifyNoInteractions(pendingImageDeletionRepository);
+        verifyNoInteractions(pendingImageDeletionRepository, sportsCenterMapper);
     }
 
     private static SportsCenterEntity sportsCenterEntity(UUID sportsCenterId, long version) {

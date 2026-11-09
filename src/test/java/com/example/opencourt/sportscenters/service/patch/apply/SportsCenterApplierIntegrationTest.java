@@ -102,10 +102,13 @@ class SportsCenterApplierIntegrationTest {
         SportsCenter plan = plan(fixture, updatedSportsCenterName,
                 List.of(updatedFirstCourt, originalSecondCourt(fixture)), false);
 
-        List<String> actualDeletedImageKeys = assertDoesNotThrow(
+        SportsCenterApplyResult result = assertDoesNotThrow(
                 () -> sportsCenterApplier.apply(fixture.id(), plan));
 
-        assertEquals(expectedDeletedImageKeys, actualDeletedImageKeys);
+        assertEquals(expectedDeletedImageKeys, result.deletedImageKeys());
+        assertEquals(fixture.id(), result.sportsCenter().id());
+        assertEquals(updatedSportsCenterName, result.sportsCenter().name());
+        assertEquals(currentVersion(fixture.id()), result.sportsCenter().version());
         assertEquals(updatedSportsCenterName, centerName(fixture.id()));
         assertFalse(photoExists(fixture.removedPhotoFirstCourt().id()));
         assertEquals(1, pendingDeletionCount(removedImageKey));
@@ -121,10 +124,10 @@ class SportsCenterApplierIntegrationTest {
         Court secondCourt = secondCourt(fixture, (short) 1);
         SportsCenter plan = plan(fixture, "Center", List.of(firstCourt, secondCourt), true);
 
-        List<String> deletedImageKeys = assertDoesNotThrow(
+        SportsCenterApplyResult result = assertDoesNotThrow(
                 () -> sportsCenterApplier.apply(fixture.id(), plan));
 
-        assertEquals(List.of(), deletedImageKeys);
+        assertEquals(List.of(), result.deletedImageKeys());
         assertEquals(2, courtPosition(fixture.firstCourtId()));
         assertEquals(1, courtPosition(fixture.secondCourtId()));
         assertEquals(2, photoPosition(fixture.firstPhoto().id()));
@@ -239,19 +242,19 @@ class SportsCenterApplierIntegrationTest {
 
             ExecutorService executor = Executors.newFixedThreadPool(2);
             try {
-                Future<List<String>> firstPatch = executor.submit(
+                Future<SportsCenterApplyResult> firstPatch = executor.submit(
                         () -> sportsCenterApplier.apply(fixture.id(), firstPlan));
                 assertTrue(firstReachedSynchronizer.await(10, TimeUnit.SECONDS));
 
-                Future<List<String>> secondPatch = executor.submit(
+                Future<SportsCenterApplyResult> secondPatch = executor.submit(
                         () -> sportsCenterApplier.apply(fixture.id(), secondPlan));
                 await().atMost(Duration.ofSeconds(10)).until(() -> isBlockedBy(firstTransactionPid.get()));
                 assertFalse(firstPatch.isDone());
                 assertFalse(secondPatch.isDone());
 
                 releaseFirstPatch.countDown();
-                List<String> firstDeletedImageKeys = assertDoesNotThrow(() -> firstPatch.get(10, TimeUnit.SECONDS));
-                assertEquals(List.of(), firstDeletedImageKeys);
+                SportsCenterApplyResult firstResult = assertDoesNotThrow(() -> firstPatch.get(10, TimeUnit.SECONDS));
+                assertEquals(List.of(), firstResult.deletedImageKeys());
                 ExecutionException failure = assertThrows(ExecutionException.class,
                         () -> secondPatch.get(10, TimeUnit.SECONDS));
                 assertInstanceOf(SportsCenterVersionConflictException.class, failure.getCause());
