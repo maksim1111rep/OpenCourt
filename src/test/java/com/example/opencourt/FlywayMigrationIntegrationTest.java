@@ -113,6 +113,11 @@ public class FlywayMigrationIntegrationTest {
         );
     }
 
+    private void createAppUser(String username) {
+        jdbcTemplate.update("INSERT INTO app_users (username, password_hash, role) VALUES (?, ?, ?)",
+                username, "password-hash", "USER");
+    }
+
     private void deleteSportsCenter(UUID id) {
         jdbcTemplate.update("""
                 DELETE FROM sports_center
@@ -150,7 +155,45 @@ public class FlywayMigrationIntegrationTest {
                 String.class
         );
         assertNotNull(lastSuccessMigration);
-        assertEquals("7", lastSuccessMigration);
+        assertEquals("8", lastSuccessMigration);
+    }
+
+    @Test
+    public void shouldAllowUsernamesThatDifferByCase() {
+        String username = "user1";
+        String otherUsername = "User1";
+
+        assertDoesNotThrow(() -> {
+            createAppUser(username);
+            createAppUser(otherUsername);
+        });
+
+        Integer expectedUserCount = 2;
+        Integer userCount = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM app_users WHERE username IN (?, ?)", Integer.class, username, otherUsername);
+        assertEquals(expectedUserCount, userCount);
+    }
+
+    @Test
+    public void shouldRejectDuplicateAppUsername() {
+        String username = "duplicate_user";
+        createAppUser(username);
+
+        assertThrows(DataIntegrityViolationException.class, () -> createAppUser(username));
+    }
+
+    @Test
+    public void shouldRejectAppUsernameShorterThanFiveCharacters() {
+        String username = "user";
+
+        assertThrows(DataIntegrityViolationException.class, () -> createAppUser(username));
+    }
+
+    @Test
+    public void shouldRejectAppUsernameLongerThan32Characters() {
+        String username = "u".repeat(33);
+
+        assertThrows(DataIntegrityViolationException.class, () -> createAppUser(username));
     }
 
     @Test
