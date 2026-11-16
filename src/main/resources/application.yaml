@@ -11,6 +11,11 @@ app:
       fixed-delay: 10m
   scheduling:
     enabled: true
+  jwt:
+    secret: ${JWT_SECRET}
+    issuer: open-court
+  auth:
+    refresh-token-ttl: 30d
 spring:
   application:
     name: OpenCourt
@@ -48,3 +53,5 @@ spring:
 app:
   scheduling:
     enabled: false
+  jwt:
+    secret: MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=
