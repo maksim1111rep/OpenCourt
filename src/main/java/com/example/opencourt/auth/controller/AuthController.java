@@ -1,0 +1,29 @@
+package com.example.opencourt.auth.controller;
+
+import com.example.opencourt.auth.controller.response.LoginResponse;
+import com.example.opencourt.auth.service.AuthService;
+import com.example.opencourt.auth.controller.request.RegisterRequest;
+import jakarta.validation.Valid;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+@RequestMapping("/auth")
+public class AuthController {
+
+    private final AuthService authService;
+
+    public AuthController(AuthService authService) {
+        this.authService = authService;
+    }
+
+    @PostMapping("/register")
+    public ResponseEntity<LoginResponse> registerUser(@Valid @RequestBody RegisterRequest registerRequest) {
+        LoginResponse loginResponse = authService.register(registerRequest);
+        return ResponseEntity.status(HttpStatus.CREATED).body(loginResponse);
+    }
+}
