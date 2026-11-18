@@ -3,6 +3,7 @@ package com.example.opencourt.auth.service;
 import com.example.opencourt.auth.controller.request.LoginRequest;
 import com.example.opencourt.auth.controller.request.RegisterRequest;
 import com.example.opencourt.auth.controller.response.LoginResponse;
+import com.example.opencourt.auth.exception.InvalidRefreshTokenException;
 import com.example.opencourt.auth.exception.UsernameAlreadyExistsException;
 import com.example.opencourt.auth.persistence.AuthRefreshTokenEntity;
 import com.example.opencourt.auth.persistence.AuthSessionEntity;
@@ -28,6 +29,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -73,6 +75,9 @@ public class AuthServiceTest {
 
     @Mock
     private AuthLoginTransaction authLoginTransaction;
+
+    @Mock
+    private AuthRefreshTransaction authRefreshTransaction;
 
     @InjectMocks
     private AuthService authService;
@@ -200,4 +205,41 @@ public class AuthServiceTest {
         verifyNoInteractions(authLoginTransaction, refreshTokenHasher);
     }
 
+    @Test
+    public void shouldDelegateRefreshWhenTokenExists() {
+        String refreshToken = "refresh-token";
+        String tokenHash = "token-hash";
+        Long sessionId = 2L;
+        AppUserEntity user = new AppUserEntity(1L, "user1", "encoded-password", UserRole.USER);
+        AuthSessionEntity session = new AuthSessionEntity(sessionId, user, null);
+        Instant expiresAt = Instant.now().plusSeconds(60);
+        AuthRefreshTokenEntity savedToken = new AuthRefreshTokenEntity(session, tokenHash, expiresAt);
+        LoginResponse expectedResponse = new LoginResponse("access-token", "new-refresh-token", "Bearer");
+        when(refreshTokenHasher.sha256(refreshToken)).thenReturn(tokenHash);
+        when(authRefreshTokenRepository.findByTokenHash(tokenHash)).thenReturn(Optional.of(savedToken));
+        when(authRefreshTransaction.refresh(sessionId, tokenHash)).thenReturn(expectedResponse);
+
+        LoginResponse response = assertDoesNotThrow(() -> authService.refresh(refreshToken));
+
+        assertEquals(expectedResponse, response);
+        verify(authRefreshTokenRepository).findByTokenHash(tokenHash);
+        verifyNoMoreInteractions(authRefreshTokenRepository);
+        verify(authRefreshTransaction).refresh(sessionId, tokenHash);
+        verifyNoInteractions(appUserRepository, authSessionRepository, jwtService, appUserMapper, passwordEncoder);
+    }
+
+    @Test
+    public void shouldRejectRefreshWhenTokenDoesNotExist() {
+        String refreshToken = "unknown-token";
+        String tokenHash = "unknown-hash";
+        when(refreshTokenHasher.sha256(refreshToken)).thenReturn(tokenHash);
+        when(authRefreshTokenRepository.findByTokenHash(tokenHash)).thenReturn(Optional.empty());
+
+        assertThrows(InvalidRefreshTokenException.class, () -> authService.refresh(refreshToken));
+
+        verify(authRefreshTokenRepository).findByTokenHash(tokenHash);
+        verifyNoMoreInteractions(authRefreshTokenRepository);
+        verifyNoInteractions(authRefreshTransaction, authSessionRepository, appUserRepository, jwtService,
+                appUserMapper, passwordEncoder);
+    }
 }
