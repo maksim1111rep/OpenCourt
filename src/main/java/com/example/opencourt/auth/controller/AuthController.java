@@ -1,10 +1,12 @@
 package com.example.opencourt.auth.controller;
 
 import com.example.opencourt.auth.controller.request.LoginRequest;
+import com.example.opencourt.auth.controller.request.RefreshTokenRequest;
 import com.example.opencourt.auth.controller.response.LoginResponse;
 import com.example.opencourt.auth.service.AuthService;
 import com.example.opencourt.auth.controller.request.RegisterRequest;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -31,6 +33,12 @@ public class AuthController {
     @PostMapping("/login")
     public ResponseEntity<LoginResponse> login(@Valid @RequestBody LoginRequest loginRequest) {
         LoginResponse loginResponse = authService.login(loginRequest);
+        return ResponseEntity.status(HttpStatus.OK).body(loginResponse);
+    }
+
+    @PostMapping("/refresh")
+    public ResponseEntity<LoginResponse> refresh(@Valid @RequestBody RefreshTokenRequest refreshTokenRequest) {
+        LoginResponse loginResponse = authService.refresh(refreshTokenRequest.refreshToken());
         return ResponseEntity.status(HttpStatus.OK).body(loginResponse);
     }
 

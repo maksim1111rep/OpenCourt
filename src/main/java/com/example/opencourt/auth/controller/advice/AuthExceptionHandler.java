@@ -1,6 +1,8 @@
 package com.example.opencourt.auth.controller.advice;
 
 import com.example.opencourt.auth.exception.AccountVersionChangedException;
+import com.example.opencourt.auth.exception.InvalidRefreshTokenException;
+import com.example.opencourt.auth.exception.ReusedRefreshTokenException;
 import com.example.opencourt.auth.exception.UsernameAlreadyExistsException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
@@ -26,4 +28,17 @@ public class AuthExceptionHandler {
         return problemDetail;
     }
 
+    @ExceptionHandler(InvalidRefreshTokenException.class)
+    public ProblemDetail handleInvalidRefreshTokenException(InvalidRefreshTokenException exception) {
+        ProblemDetail problemDetail = ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED, exception.getMessage());
+        problemDetail.setTitle("Invalid refresh token");
+        return problemDetail;
+    }
+
+    @ExceptionHandler(ReusedRefreshTokenException.class)
+    public ProblemDetail handleReusedRefreshTokenException(ReusedRefreshTokenException exception) {
+        ProblemDetail problemDetail = ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED, exception.getMessage());
+        problemDetail.setTitle("Reused refresh token");
+        return problemDetail;
+    }
 }

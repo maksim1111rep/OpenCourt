@@ -4,12 +4,15 @@ import com.example.opencourt.auth.controller.request.LoginRequest;
 import com.example.opencourt.auth.controller.request.RegisterRequest;
 import com.example.opencourt.auth.controller.response.LoginResponse;
 import com.example.opencourt.auth.exception.AccountVersionChangedException;
+import com.example.opencourt.auth.exception.InvalidRefreshTokenException;
+import com.example.opencourt.auth.exception.ReusedRefreshTokenException;
 import com.example.opencourt.auth.exception.UsernameAlreadyExistsException;
 import com.example.opencourt.auth.service.AuthService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.http.MediaType;
@@ -18,8 +21,10 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import tools.jackson.databind.ObjectMapper;
 
+import java.util.Map;
 import java.util.stream.Stream;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -132,6 +137,60 @@ public class AuthControllerTest {
                         .content(objectMapper.writeValueAsBytes(request)))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.detail").value(expectedDetail));
+    }
+
+    @Test
+    public void shouldReturnOkWithTokensWhenRefreshSucceeds() throws Exception {
+        String refreshToken = "old-refresh-token";
+        LoginResponse expectedResponse = new LoginResponse("access-token", "new-refresh-token", "Bearer");
+        when(authService.refresh(refreshToken)).thenReturn(expectedResponse);
+
+        assertDoesNotThrow(() -> mockMvc.perform(post("/auth/refresh").contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsBytes(Map.of("refreshToken", refreshToken)))))
+                .andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.accessToken").value(expectedResponse.accessToken()))
+                .andExpect(jsonPath("$.refreshToken").value(expectedResponse.refreshToken()))
+                .andExpect(jsonPath("$.tokenType").value(expectedResponse.tokenType()));
+
+        verify(authService).refresh(refreshToken);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "",
+            "{}",
+            "{\"refreshToken\":null}",
+            "{\"refreshToken\":\"\"}",
+            "{\"refreshToken\":\" \"}",
+            "\"refresh-token\"",
+            "{"
+    })
+    public void shouldReturnBadRequestWhenRefreshBodyIsInvalid(String body) throws Exception {
+        mockMvc.perform(post("/auth/refresh").contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(authService);
+    }
+
+    @ParameterizedTest
+    @MethodSource("rejectedRefreshTokens")
+    public void shouldReturnUnauthorizedWhenRefreshIsRejected(RuntimeException exception, String expectedDetail)
+            throws Exception {
+        String refreshToken = "refresh-token";
+        when(authService.refresh(refreshToken)).thenThrow(exception);
+
+        mockMvc.perform(post("/auth/refresh").contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsBytes(Map.of("refreshToken", refreshToken))))
+                .andExpect(status().isUnauthorized())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.detail").value(expectedDetail));
+    }
+
+    private static Stream<Arguments> rejectedRefreshTokens() {
+        return Stream.of(
+                Arguments.of(new InvalidRefreshTokenException(), "Invalid refresh token"),
+                Arguments.of(new ReusedRefreshTokenException(), "Refresh token has already been used"));
     }
 
     private static Stream<Arguments> invalidRegistrationRequests() {
