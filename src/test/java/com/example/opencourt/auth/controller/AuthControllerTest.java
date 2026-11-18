@@ -1,7 +1,9 @@
 package com.example.opencourt.auth.controller;
 
+import com.example.opencourt.auth.controller.request.LoginRequest;
 import com.example.opencourt.auth.controller.request.RegisterRequest;
 import com.example.opencourt.auth.controller.response.LoginResponse;
+import com.example.opencourt.auth.exception.AccountVersionChangedException;
 import com.example.opencourt.auth.exception.UsernameAlreadyExistsException;
 import com.example.opencourt.auth.service.AuthService;
 import org.junit.jupiter.api.Test;
@@ -11,6 +13,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.http.MediaType;
+import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import tools.jackson.databind.ObjectMapper;
@@ -78,6 +81,59 @@ public class AuthControllerTest {
         verify(authService).register(request);
     }
 
+    @Test
+    public void shouldReturnOkWithTokensWhenLoginSucceeds() throws Exception {
+        LoginRequest request = new LoginRequest("user1", "password123");
+        LoginResponse expectedResponse = new LoginResponse("access-token", "refresh-token", "Bearer");
+        when(authService.login(request)).thenReturn(expectedResponse);
+
+        mockMvc.perform(post("/auth/login").contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsBytes(request)))
+                .andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.accessToken").value(expectedResponse.accessToken()))
+                .andExpect(jsonPath("$.refreshToken").value(expectedResponse.refreshToken()))
+                .andExpect(jsonPath("$.tokenType").value(expectedResponse.tokenType()));
+
+        verify(authService).login(request);
+    }
+
+    @ParameterizedTest
+    @MethodSource("invalidLoginCredentials")
+    public void shouldReturnUnauthorizedWhenLoginCredentialsAreInvalid(LoginRequest request) throws Exception {
+        String expectedDetail = "Invalid username or password";
+        when(authService.login(request)).thenThrow(new BadCredentialsException(expectedDetail));
+
+        mockMvc.perform(post("/auth/login").contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsBytes(request)))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.detail").value(expectedDetail));
+
+        verify(authService).login(request);
+    }
+
+    @ParameterizedTest
+    @MethodSource("invalidLoginRequests")
+    public void shouldReturnBadRequestWhenLoginDataIsInvalid(LoginRequest request) throws Exception {
+        mockMvc.perform(post("/auth/login").contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsBytes(request)))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(authService);
+    }
+
+    @Test
+    public void shouldReturnUnauthorizedWhenAccountVersionConflictReachesController() throws Exception {
+        LoginRequest request = new LoginRequest("user1", "password123");
+        String expectedDetail = "Invalid username or password";
+        when(authService.login(request)).thenThrow(new AccountVersionChangedException());
+
+        mockMvc.perform(post("/auth/login").contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsBytes(request)))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.detail").value(expectedDetail));
+    }
+
     private static Stream<Arguments> invalidRegistrationRequests() {
         return Stream.of(
                 Arguments.of(new RegisterRequest(null, "password123")),
@@ -90,5 +146,21 @@ public class AuthControllerTest {
                 Arguments.of(new RegisterRequest("user1", "pass123")),
                 Arguments.of(new RegisterRequest("user1", "p".repeat(65))),
                 Arguments.of(new RegisterRequest("user1", "password 123")));
+    }
+
+    private static Stream<Arguments> invalidLoginCredentials() {
+        return Stream.of(
+                Arguments.of(new LoginRequest("unknown", "password123")),
+                Arguments.of(new LoginRequest("user1", "wrong-password")));
+    }
+
+    private static Stream<Arguments> invalidLoginRequests() {
+        return Stream.of(
+                Arguments.of(new LoginRequest(null, "password123")),
+                Arguments.of(new LoginRequest("", "password123")),
+                Arguments.of(new LoginRequest(" ", "password123")),
+                Arguments.of(new LoginRequest("user1", null)),
+                Arguments.of(new LoginRequest("user1", "")),
+                Arguments.of(new LoginRequest("user1", " ")));
     }
 }

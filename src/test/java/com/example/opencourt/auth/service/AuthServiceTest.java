@@ -1,5 +1,6 @@
 package com.example.opencourt.auth.service;
 
+import com.example.opencourt.auth.controller.request.LoginRequest;
 import com.example.opencourt.auth.controller.request.RegisterRequest;
 import com.example.opencourt.auth.controller.response.LoginResponse;
 import com.example.opencourt.auth.exception.UsernameAlreadyExistsException;
@@ -19,10 +20,15 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.Duration;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -61,6 +67,12 @@ public class AuthServiceTest {
 
     @Mock
     private RefreshTokenHasher refreshTokenHasher;
+
+    @Mock
+    private AuthenticationManager authenticationManager;
+
+    @Mock
+    private AuthLoginTransaction authLoginTransaction;
 
     @InjectMocks
     private AuthService authService;
@@ -140,4 +152,52 @@ public class AuthServiceTest {
         verifyNoInteractions(authSessionRepository, authRefreshTokenRepository, appUserMapper, jwtService,
                 refreshTokenHasher);
     }
+
+    @Test
+    public void shouldIssueTokensWhenCredentialsAreValid() {
+        Long userId = 1L;
+        long userVersion = 3L;
+        String username = "user1";
+        String password = "password123";
+        String refreshTokenHash = "refresh-token-hash";
+        String accessToken = "access-token";
+        LoginRequest request = new LoginRequest(username, password);
+        AppUserEntity userEntity = new AppUserEntity(userId, username, "encoded-password", UserRole.USER);
+        ReflectionTestUtils.setField(userEntity, "version", userVersion);
+        AppUserDetails userDetails = new AppUserDetails(userEntity);
+        Authentication authentication = UsernamePasswordAuthenticationToken.authenticated(userDetails, null, List.of());
+        ArgumentCaptor<Authentication> authenticationCaptor = ArgumentCaptor.forClass(Authentication.class);
+        when(authenticationManager.authenticate(any(Authentication.class))).thenReturn(authentication);
+        when(refreshTokenHasher.sha256(anyString())).thenReturn(refreshTokenHash);
+        when(authLoginTransaction.issueAccessToken(userId, userVersion, refreshTokenHash)).thenReturn(accessToken);
+
+        LoginResponse response = assertDoesNotThrow(() -> authService.login(request));
+
+        assertEquals(accessToken, response.accessToken());
+        assertDoesNotThrow(() -> UUID.fromString(response.refreshToken()));
+        assertEquals("Bearer", response.tokenType());
+        verify(authenticationManager).authenticate(authenticationCaptor.capture());
+        assertEquals(username, authenticationCaptor.getValue().getPrincipal());
+        assertEquals(password, authenticationCaptor.getValue().getCredentials());
+        verify(refreshTokenHasher).sha256(response.refreshToken());
+        verify(authLoginTransaction).issueAccessToken(userId, userVersion, refreshTokenHash);
+    }
+
+    @Test
+    public void shouldRejectLoginWhenCredentialsAreInvalid() {
+        String username = "user1";
+        String password = "wrong-password";
+        LoginRequest request = new LoginRequest(username, password);
+        ArgumentCaptor<Authentication> authenticationCaptor = ArgumentCaptor.forClass(Authentication.class);
+        when(authenticationManager.authenticate(any(Authentication.class)))
+                .thenThrow(new BadCredentialsException("Bad credentials"));
+
+        assertThrows(BadCredentialsException.class, () -> authService.login(request));
+
+        verify(authenticationManager).authenticate(authenticationCaptor.capture());
+        assertEquals(username, authenticationCaptor.getValue().getPrincipal());
+        assertEquals(password, authenticationCaptor.getValue().getCredentials());
+        verifyNoInteractions(authLoginTransaction, refreshTokenHasher);
+    }
+
 }
