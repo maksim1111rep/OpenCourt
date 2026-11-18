@@ -1,5 +1,6 @@
 package com.example.opencourt.auth.controller;
 
+import com.example.opencourt.auth.controller.request.LoginRequest;
 import com.example.opencourt.auth.controller.response.LoginResponse;
 import com.example.opencourt.auth.service.AuthService;
 import com.example.opencourt.auth.controller.request.RegisterRequest;
@@ -26,4 +27,11 @@ public class AuthController {
         LoginResponse loginResponse = authService.register(registerRequest);
         return ResponseEntity.status(HttpStatus.CREATED).body(loginResponse);
     }
+
+    @PostMapping("/login")
+    public ResponseEntity<LoginResponse> login(@Valid @RequestBody LoginRequest loginRequest) {
+        LoginResponse loginResponse = authService.login(loginRequest);
+        return ResponseEntity.status(HttpStatus.OK).body(loginResponse);
+    }
+
 }
