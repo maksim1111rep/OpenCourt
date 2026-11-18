@@ -141,6 +141,7 @@ public class FlywayMigrationIntegrationTest {
 
     @Test
     public void applicationShouldStartWithMigratedDatabase() {
+        String expectedVersion = "9";
         String lastSuccessMigration = jdbcTemplate.queryForObject(
                 """
                         WITH max_version_installed_rank AS (
@@ -155,7 +156,30 @@ public class FlywayMigrationIntegrationTest {
                 String.class
         );
         assertNotNull(lastSuccessMigration);
-        assertEquals("8", lastSuccessMigration);
+        assertEquals(expectedVersion, lastSuccessMigration);
+    }
+
+    @Test
+    @Transactional
+    public void shouldDefaultAppUserVersionToZeroWhenVersionIsOmitted() {
+        String username = "new_user";
+        Long expectedVersion = 0L;
+
+        assertDoesNotThrow(() -> createAppUser(username));
+
+        Long version = jdbcTemplate.queryForObject(
+                "SELECT version FROM app_users WHERE username = ?", Long.class, username);
+        assertEquals(expectedVersion, version);
+    }
+
+    @Test
+    public void shouldRejectAppUserWhenVersionIsNull() {
+        String username = "null_version_user";
+
+        assertThrows(DataIntegrityViolationException.class, () -> jdbcTemplate.update("""
+                INSERT INTO app_users (username, password_hash, role, version)
+                VALUES (?, 'password-hash', 'USER', NULL)
+                """, username));
     }
 
     @Test

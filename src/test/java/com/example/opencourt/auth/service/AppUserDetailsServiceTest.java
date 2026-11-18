@@ -11,12 +11,14 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.util.Optional;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -32,13 +34,19 @@ public class AppUserDetailsServiceTest {
 
     @Test
     public void shouldLoadUserDetailsWhenUsernameExists() {
+        Long userId = 1L;
+        long userVersion = 3L;
         String username = "user1";
         String passwordHash = "encoded-password";
-        AppUserEntity user = new AppUserEntity(1L, username, passwordHash, UserRole.CENTER_ADMIN);
+        AppUserEntity user = new AppUserEntity(userId, username, passwordHash, UserRole.CENTER_ADMIN);
+        ReflectionTestUtils.setField(user, "version", userVersion);
         when(appUserRepository.findByUsername(username)).thenReturn(Optional.of(user));
 
         UserDetails userDetails = assertDoesNotThrow(() -> appUserDetailsService.loadUserByUsername(username));
 
+        AppUserDetails principal = assertInstanceOf(AppUserDetails.class, userDetails);
+        assertEquals(userId, principal.getUserId());
+        assertEquals(userVersion, principal.getVersion());
         assertEquals(username, userDetails.getUsername());
         assertEquals(passwordHash, userDetails.getPassword());
         assertEquals(Set.of(new SimpleGrantedAuthority("ROLE_CENTER_ADMIN")), Set.copyOf(userDetails.getAuthorities()));

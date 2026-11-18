@@ -2,7 +2,6 @@ package com.example.opencourt.auth.service;
 
 import com.example.opencourt.user.persistence.AppUserEntity;
 import com.example.opencourt.user.AppUserRepository;
-import org.springframework.security.core.userdetails.User;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
@@ -25,10 +24,6 @@ public class AppUserDetailsService implements UserDetailsService {
         if (optionalAppUserEntity.isEmpty()) {
             throw new UsernameNotFoundException(username);
         }
-        AppUserEntity user = optionalAppUserEntity.get();
-        return User.withUsername(user.getUsername())
-                .password(user.getPasswordHash())
-                .roles(user.getRole().name())
-                .build();
+        return new AppUserDetails(optionalAppUserEntity.get());
     }
 }

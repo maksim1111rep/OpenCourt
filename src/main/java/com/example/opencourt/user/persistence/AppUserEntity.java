@@ -22,6 +22,9 @@ public class AppUserEntity {
     @Column(nullable = false)
     private UserRole role;
 
+    @Version
+    private long version;
+
     public AppUserEntity() {}
 
     public AppUserEntity(String username, String passwordHash) {
@@ -51,5 +54,9 @@ public class AppUserEntity {
 
     public UserRole getRole() {
         return role;
+    }
+
+    public long getVersion() {
+        return version;
     }
 }
