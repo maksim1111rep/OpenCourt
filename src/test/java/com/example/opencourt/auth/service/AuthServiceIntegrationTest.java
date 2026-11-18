@@ -1,7 +1,9 @@
 package com.example.opencourt.auth.service;
 
+import com.example.opencourt.auth.controller.request.LoginRequest;
 import com.example.opencourt.auth.controller.request.RegisterRequest;
 import com.example.opencourt.auth.controller.response.LoginResponse;
+import com.example.opencourt.auth.exception.AccountVersionChangedException;
 import com.example.opencourt.auth.exception.UsernameAlreadyExistsException;
 import com.example.opencourt.auth.persistence.AuthRefreshTokenEntity;
 import com.example.opencourt.auth.persistence.AuthSessionEntity;
@@ -19,6 +21,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -27,6 +32,7 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Iterator;
 import java.util.UUID;
@@ -37,13 +43,17 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
+import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 
 @SpringBootTest
 @Testcontainers
@@ -56,6 +66,12 @@ public class AuthServiceIntegrationTest {
 
     @Autowired
     private AuthService authService;
+
+    @Autowired
+    private AuthLoginTransaction authLoginTransaction;
+
+    @MockitoSpyBean
+    private AuthenticationManager authenticationManager;
 
     @MockitoSpyBean
     private AppUserRepository appUserRepository;
@@ -115,6 +131,178 @@ public class AuthServiceIntegrationTest {
         AuthSessionEntity savedSession = authSessionRepository.findById(savedToken.getSession().getId()).orElseThrow();
         assertEquals(savedUser.getId(), savedSession.getUser().getId());
         assertNull(savedSession.getRevokedAt());
+    }
+
+    @Test
+    public void shouldCreateSessionWhenLoginCredentialsAreValid() {
+        String username = "user1", password = "password123";
+        Duration refreshTokenTtl = Duration.ofDays(30);
+        AppUserEntity user = appUserRepository.save(new AppUserEntity(username, passwordEncoder.encode(password)));
+        Long expectedUserId = user.getId();
+        LoginRequest request = new LoginRequest(username, password);
+
+        Instant beforeLogin = Instant.now();
+        LoginResponse response = assertDoesNotThrow(() -> authService.login(request));
+        Instant afterLogin = Instant.now();
+
+        assertFalse(response.accessToken().isBlank());
+        assertDoesNotThrow(() -> UUID.fromString(response.refreshToken()));
+        assertEquals("Bearer", response.tokenType());
+        String tokenHash = refreshTokenHasher.sha256(response.refreshToken());
+        Iterator<AuthRefreshTokenEntity> savedTokens = authRefreshTokenRepository.findAll().iterator();
+        assertTrue(savedTokens.hasNext());
+        AuthRefreshTokenEntity savedToken = savedTokens.next();
+        assertFalse(savedTokens.hasNext());
+        assertEquals(tokenHash, savedToken.getTokenHash());
+        AuthSessionEntity savedSession = authSessionRepository.findById(savedToken.getSession().getId()).orElseThrow();
+        assertEquals(expectedUserId, savedSession.getUser().getId());
+        assertNull(savedSession.getRevokedAt());
+        assertNull(savedToken.getUsedAt());
+        assertFalse(savedToken.getExpiresAt().isBefore(beforeLogin.plus(refreshTokenTtl)));
+        assertFalse(savedToken.getExpiresAt().isAfter(afterLogin.plus(refreshTokenTtl)));
+    }
+
+    @Test
+    public void shouldRejectSessionCreationWhenUserVersionIsStale() {
+        AppUserEntity user = appUserRepository.save(new AppUserEntity("user1", "encoded-password"));
+        Long userId = user.getId();
+        long authenticatedVersion = user.getVersion();
+        changeUserRole(userId, UserRole.CENTER_ADMIN);
+
+        assertThrows(AccountVersionChangedException.class,
+                () -> authLoginTransaction.issueAccessToken(userId, authenticatedVersion, "refresh-token-hash"));
+
+        assertEquals(0, authSessionRepository.count());
+        assertEquals(0, authRefreshTokenRepository.count());
+    }
+
+    @Test
+    public void shouldRetryLoginWhenRoleChangesAfterAuthentication() throws Exception {
+        String username = "user1", password = "password123";
+        Long userId = appUserRepository.save(new AppUserEntity(username, passwordEncoder.encode(password))).getId();
+        LoginRequest request = new LoginRequest(username, password);
+        CountDownLatch authenticationCompleted = new CountDownLatch(1);
+        CountDownLatch continueLogin = new CountDownLatch(1);
+        AtomicBoolean firstAuthentication = new AtomicBoolean(true);
+
+        doAnswer(invocation -> {
+            Authentication authentication = (Authentication) invocation.callRealMethod();
+            if (firstAuthentication.compareAndSet(true, false)) {
+                authenticationCompleted.countDown();
+                assertTrue(continueLogin.await(10, TimeUnit.SECONDS), "Login was not released after authentication");
+            }
+            return authentication;
+        }).when(authenticationManager).authenticate(any(Authentication.class));
+
+        try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
+            Future<LoginResponse> login = executor.submit(() -> authService.login(request));
+            try {
+                assertTrue(authenticationCompleted.await(5, TimeUnit.SECONDS), "Authentication did not complete");
+                Future<Integer> update = executor.submit(() -> changeUserRole(userId, UserRole.CENTER_ADMIN));
+                assertEquals(1, update.get(5, TimeUnit.SECONDS));
+                continueLogin.countDown();
+
+                assertDoesNotThrow(() -> login.get(5, TimeUnit.SECONDS));
+                verify(authenticationManager, times(2)).authenticate(any(Authentication.class));
+                assertEquals(1, authSessionRepository.count());
+                assertEquals(1, authRefreshTokenRepository.count());
+            } finally {
+                continueLogin.countDown();
+            }
+        }
+    }
+
+    @Test
+    public void shouldRejectOldPasswordWhenPasswordChangesBeforeLoginRetry() {
+        String username = "user1", password = "password123";
+        String newPasswordHash = passwordEncoder.encode("new-password123");
+        Long userId = appUserRepository.save(new AppUserEntity(username, passwordEncoder.encode(password))).getId();
+        LoginRequest request = new LoginRequest(username, password);
+        afterSuccessfulAuthentication(() -> assertEquals(1, jdbcTemplate.update(
+                "UPDATE app_users SET password_hash = ?, version = version + 1 WHERE id = ?",
+                newPasswordHash, userId)));
+
+        assertThrows(BadCredentialsException.class, () -> authService.login(request));
+
+        verify(authenticationManager, times(2)).authenticate(any(Authentication.class));
+        assertEquals(0, authSessionRepository.count());
+        assertEquals(0, authRefreshTokenRepository.count());
+    }
+
+    @Test
+    public void shouldRejectLoginWithoutRetryWhenUserIsDeletedAfterAuthentication() {
+        String username = "user1", password = "password123";
+        Long userId = appUserRepository.save(new AppUserEntity(username, passwordEncoder.encode(password))).getId();
+        LoginRequest request = new LoginRequest(username, password);
+        afterSuccessfulAuthentication(() -> assertEquals(1,
+                jdbcTemplate.update("DELETE FROM app_users WHERE id = ?", userId)));
+
+        assertThrows(BadCredentialsException.class, () -> authService.login(request));
+
+        verify(authenticationManager).authenticate(any(Authentication.class));
+        assertEquals(0, authSessionRepository.count());
+        assertEquals(0, authRefreshTokenRepository.count());
+    }
+
+    @Test
+    public void shouldRejectLoginWhenUserVersionChangesOnBothAttempts() {
+        String username = "user1", password = "password123";
+        Long userId = appUserRepository.save(new AppUserEntity(username, passwordEncoder.encode(password))).getId();
+        LoginRequest request = new LoginRequest(username, password);
+        afterSuccessfulAuthentication(() -> assertEquals(1, changeUserRole(userId, UserRole.CENTER_ADMIN)));
+
+        assertThrows(AccountVersionChangedException.class, () -> authService.login(request));
+
+        verify(authenticationManager, times(2)).authenticate(any(Authentication.class));
+        assertEquals(0, authSessionRepository.count());
+        assertEquals(0, authRefreshTokenRepository.count());
+    }
+
+    @Test
+    public void shouldDelayUserUpdateUntilLoginCommits() throws Exception {
+        String username = "user1", password = "password123";
+        Long userId = appUserRepository.save(new AppUserEntity(username, passwordEncoder.encode(password))).getId();
+        LoginRequest request = new LoginRequest(username, password);
+        CountDownLatch signingStarted = new CountDownLatch(1);
+        CountDownLatch continueLogin = new CountDownLatch(1);
+        AtomicInteger loginPid = new AtomicInteger();
+
+        doAnswer(invocation -> {
+            loginPid.set(jdbcTemplate.queryForObject("SELECT pg_backend_pid()", Integer.class));
+            signingStarted.countDown();
+            assertTrue(continueLogin.await(10, TimeUnit.SECONDS), "Login was not released during JWT signing");
+            return invocation.callRealMethod();
+        }).when(jwtService).generateAccessToken(any(), anyLong());
+
+        try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
+            Future<LoginResponse> login = executor.submit(() -> authService.login(request));
+            try {
+                assertTrue(signingStarted.await(5, TimeUnit.SECONDS), "Login did not reach JWT signing");
+                Future<Integer> update = executor.submit(() -> changeUserRole(userId, UserRole.CENTER_ADMIN));
+                await().atMost(Duration.ofSeconds(5)).until(() -> isUserUpdateBlockedBy(loginPid.get()));
+                continueLogin.countDown();
+
+                assertDoesNotThrow(() -> login.get(5, TimeUnit.SECONDS));
+                assertEquals(1, update.get(5, TimeUnit.SECONDS));
+                assertEquals(1, authSessionRepository.count());
+            } finally {
+                continueLogin.countDown();
+            }
+        }
+    }
+
+    @Test
+    public void shouldRollBackLoginWhenAccessTokenGenerationFails() {
+        String username = "user1", password = "password123";
+        appUserRepository.save(new AppUserEntity(username, passwordEncoder.encode(password)));
+        LoginRequest request = new LoginRequest(username, password);
+        doThrow(new IllegalStateException("JWT generation failed"))
+                .when(jwtService).generateAccessToken(any(), anyLong());
+
+        assertThrows(IllegalStateException.class, () -> authService.login(request));
+
+        assertEquals(0, authSessionRepository.count());
+        assertEquals(0, authRefreshTokenRepository.count());
     }
 
     @Test
@@ -187,5 +375,28 @@ public class AuthServiceIntegrationTest {
                 executorService.shutdownNow();
             }
         }
+    }
+
+    private void afterSuccessfulAuthentication(Runnable action) {
+        doAnswer(invocation -> {
+            Object authentication = invocation.callRealMethod();
+            action.run();
+            return authentication;
+        }).when(authenticationManager).authenticate(any(Authentication.class));
+    }
+
+    private int changeUserRole(Long userId, UserRole role) {
+        return jdbcTemplate.update("UPDATE app_users SET role = ?, version = version + 1 WHERE id = ?",
+                role.name(), userId);
+    }
+
+    private boolean isUserUpdateBlockedBy(int blockingPid) {
+        return Boolean.TRUE.equals(jdbcTemplate.queryForObject("""
+                SELECT EXISTS (
+                    SELECT 1 FROM pg_stat_activity
+                    WHERE query LIKE 'UPDATE app_users SET role = %'
+                      AND ? = ANY(pg_blocking_pids(pid))
+                )
+                """, Boolean.class, blockingPid));
     }
 }
