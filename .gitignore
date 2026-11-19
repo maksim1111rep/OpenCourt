@@ -1,7 +1,8 @@
-HELP.md
 .aws
+.jwt
 .gradle
 build/
+output/
 !gradle/wrapper/gradle-wrapper.jar
 !**/src/main/**/build/
 !**/src/test/**/build/
@@ -37,6 +38,6 @@ out/
 ### VS Code ###
 .vscode/
 
-
-AGENTS.md
+*.md
+!README.md
 .env
