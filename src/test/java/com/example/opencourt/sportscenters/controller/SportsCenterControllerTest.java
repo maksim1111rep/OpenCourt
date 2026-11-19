@@ -3,6 +3,7 @@ package com.example.opencourt.sportscenters.controller;
 import com.example.opencourt.sportscenters.controller.etag.InvalidEntityTagException;
 import com.example.opencourt.sportscenters.controller.etag.VersionEntityTagCodec;
 import com.example.opencourt.sportscenters.controller.request.create.*;
+import com.example.opencourt.sportscenters.controller.request.update.PatchSportsCenterRequest;
 import com.example.opencourt.sportscenters.model.CourtConfiguration;
 import com.example.opencourt.sportscenters.model.CourtMarking;
 import com.example.opencourt.sportscenters.model.CourtMaterial;
@@ -16,6 +17,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
@@ -35,7 +37,9 @@ import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -43,6 +47,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @WebMvcTest(SportsCenterController.class)
+@Import({PatchFieldValidatorConfig.class, PatchFieldValueExtractor.class})
 public class SportsCenterControllerTest {
 
     @Autowired
@@ -106,6 +111,7 @@ public class SportsCenterControllerTest {
                         .part(metadataPart)
                         .file(photoFile1)
                         .file(photoFile2)
+                        .with(httpRequest -> { httpRequest.setMethod("POST"); return httpRequest; })
                         .accept(MediaType.APPLICATION_JSON))
                 .andExpectAll(status().isCreated(), content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON),
                         jsonPath("$.id").value(createdSportsCenterId.toString()));
@@ -148,6 +154,39 @@ public class SportsCenterControllerTest {
                 .andExpectAll(status().isNotFound(), content().string(""));
 
         verify(sportsCenterService).get(sportsCenterId);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    public void shouldPatchSportsCenterWhenValidData() throws Exception {
+        UUID sportsCenterId = UUID.randomUUID();
+        String updatedName = "Updated Center";
+        String entityTag = "\"5\"";
+        Long expectedVersion = 5L;
+        MockPart metadataPart = new MockPart("metadata", ("{\"name\":\"" + updatedName + "\"}").getBytes());
+        metadataPart.getHeaders().setContentType(MediaType.APPLICATION_JSON);
+        SportsCenter updatedSportsCenter = mock(SportsCenter.class);
+        when(updatedSportsCenter.id()).thenReturn(sportsCenterId);
+        when(versionEntityTagCodec.parseVersion(entityTag)).thenReturn(expectedVersion);
+        when(sportsCenterService.patch(eq(sportsCenterId), any(), any(), eq(expectedVersion)))
+                .thenReturn(updatedSportsCenter);
+
+        mockMvc.perform(multipart("/sports-centers/{id}", sportsCenterId)
+                        .part(metadataPart)
+                        .with(httpRequest -> { httpRequest.setMethod("PATCH"); return httpRequest; })
+                        .header(HttpHeaders.IF_MATCH, entityTag)
+                        .accept(MediaType.APPLICATION_JSON))
+                .andExpectAll(status().isOk(), content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON),
+                        jsonPath("$.id").value(sportsCenterId.toString()));
+
+        ArgumentCaptor<PatchSportsCenterRequest> requestCaptor = ArgumentCaptor.forClass(PatchSportsCenterRequest.class);
+        ArgumentCaptor<MultiValueMap<String, MultipartFile>> filesCaptor = ArgumentCaptor.forClass(MultiValueMap.class);
+        verify(versionEntityTagCodec).parseVersion(entityTag);
+        verify(sportsCenterService).patch(eq(sportsCenterId), requestCaptor.capture(), filesCaptor.capture(),
+                eq(expectedVersion));
+        assertTrue(requestCaptor.getValue().getName().isPresent());
+        assertEquals(updatedName, requestCaptor.getValue().getName().getValue());
+        assertTrue(filesCaptor.getValue().isEmpty());
     }
 
     @Test
