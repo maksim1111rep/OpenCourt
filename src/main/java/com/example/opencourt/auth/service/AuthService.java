@@ -40,6 +40,7 @@ public class AuthService {
     private final AuthenticationManager authenticationManager;
     private final AuthLoginTransaction authLoginTransaction;
     private final AuthRefreshTransaction authRefreshTransaction;
+    private final AuthLogoutTransaction authLogoutTransaction;
     private final JwtService jwtService;
     private final AppUserMapper appUserMapper;
     private final RefreshTokenHasher refreshTokenHasher;
@@ -48,7 +49,8 @@ public class AuthService {
                        AuthRefreshTokenRepository authRefreshTokenRepository,
                        PasswordEncoder passwordEncoder, AuthenticationManager authenticationManager,
                        AuthLoginTransaction authLoginTransaction, AuthRefreshTransaction authRefreshTransaction,
-                       JwtService jwtService, AppUserMapper appUserMapper, RefreshTokenHasher refreshTokenHasher) {
+                       AuthLogoutTransaction authLogoutTransaction, JwtService jwtService, AppUserMapper appUserMapper,
+                       RefreshTokenHasher refreshTokenHasher) {
         this.appUserRepository = appUserRepository;
         this.authSessionRepository = authSessionRepository;
         this.authRefreshTokenRepository = authRefreshTokenRepository;
@@ -56,6 +58,7 @@ public class AuthService {
         this.authenticationManager = authenticationManager;
         this.authLoginTransaction = authLoginTransaction;
         this.authRefreshTransaction = authRefreshTransaction;
+        this.authLogoutTransaction = authLogoutTransaction;
         this.jwtService = jwtService;
         this.appUserMapper = appUserMapper;
         this.refreshTokenHasher = refreshTokenHasher;
@@ -102,5 +105,12 @@ public class AuthService {
         AuthRefreshTokenEntity authRefreshTokenEntity = authRefreshTokenRepository.findByTokenHash(tokenHash)
                 .orElseThrow(InvalidRefreshTokenException::new);
         return authRefreshTransaction.refresh(authRefreshTokenEntity.getSession().getId(), tokenHash);
+    }
+
+    public void logout(String refreshToken) {
+        String tokenHash = refreshTokenHasher.sha256(refreshToken);
+        AuthRefreshTokenEntity authRefreshTokenEntity = authRefreshTokenRepository.findByTokenHash(tokenHash)
+                .orElseThrow(InvalidRefreshTokenException::new);
+        authLogoutTransaction.logout(authRefreshTokenEntity.getSession().getId(), tokenHash);
     }
 }

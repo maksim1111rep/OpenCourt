@@ -1,12 +1,12 @@
 package com.example.opencourt.auth.controller;
 
 import com.example.opencourt.auth.controller.request.LoginRequest;
+import com.example.opencourt.auth.controller.request.LogoutRequest;
 import com.example.opencourt.auth.controller.request.RefreshTokenRequest;
 import com.example.opencourt.auth.controller.response.LoginResponse;
 import com.example.opencourt.auth.service.AuthService;
 import com.example.opencourt.auth.controller.request.RegisterRequest;
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.NotBlank;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -42,4 +42,9 @@ public class AuthController {
         return ResponseEntity.status(HttpStatus.OK).body(loginResponse);
     }
 
+    @PostMapping("/logout")
+    public ResponseEntity<Void> logout(@Valid @RequestBody LogoutRequest logoutRequest) {
+        authService.logout(logoutRequest.refreshToken());
+        return ResponseEntity.noContent().build();
+    }
 }
