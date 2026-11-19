@@ -25,6 +25,7 @@ import java.util.Map;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -185,6 +186,51 @@ public class AuthControllerTest {
                 .andExpect(status().isUnauthorized())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
                 .andExpect(jsonPath("$.detail").value(expectedDetail));
+    }
+
+    @Test
+    public void shouldReturnNoContentWhenLogoutSucceeds() throws Exception {
+        String refreshToken = "refresh-token";
+
+        assertDoesNotThrow(() -> mockMvc.perform(post("/auth/logout").contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsBytes(Map.of("refreshToken", refreshToken)))))
+                .andExpect(status().isNoContent())
+                .andExpect(content().string(""));
+
+        verify(authService).logout(refreshToken);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "",
+            "{}",
+            "{\"refreshToken\":null}",
+            "{\"refreshToken\":\"\"}",
+            "{\"refreshToken\":\" \"}",
+            "\"refresh-token\"",
+            "{"
+    })
+    public void shouldReturnBadRequestWhenLogoutBodyIsInvalid(String body) throws Exception {
+        mockMvc.perform(post("/auth/logout").contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(authService);
+    }
+
+    @ParameterizedTest
+    @MethodSource("rejectedRefreshTokens")
+    public void shouldReturnUnauthorizedWhenLogoutIsRejected(RuntimeException exception, String expectedDetail)
+            throws Exception {
+        String refreshToken = "refresh-token";
+        doThrow(exception).when(authService).logout(refreshToken);
+
+        mockMvc.perform(post("/auth/logout").contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsBytes(Map.of("refreshToken", refreshToken))))
+                .andExpect(status().isUnauthorized())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.detail").value(expectedDetail));
+
+        verify(authService).logout(refreshToken);
     }
 
     private static Stream<Arguments> rejectedRefreshTokens() {
