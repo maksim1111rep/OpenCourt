@@ -79,6 +79,9 @@ public class AuthServiceTest {
     @Mock
     private AuthRefreshTransaction authRefreshTransaction;
 
+    @Mock
+    private AuthLogoutTransaction authLogoutTransaction;
+
     @InjectMocks
     private AuthService authService;
 
@@ -240,6 +243,42 @@ public class AuthServiceTest {
         verify(authRefreshTokenRepository).findByTokenHash(tokenHash);
         verifyNoMoreInteractions(authRefreshTokenRepository);
         verifyNoInteractions(authRefreshTransaction, authSessionRepository, appUserRepository, jwtService,
+                appUserMapper, passwordEncoder);
+    }
+
+    @Test
+    public void shouldDelegateLogoutWhenTokenExists() {
+        String refreshToken = "refresh-token";
+        String tokenHash = "token-hash";
+        Long sessionId = 2L;
+        AppUserEntity user = new AppUserEntity(1L, "user1", "encoded-password", UserRole.USER);
+        AuthSessionEntity session = new AuthSessionEntity(sessionId, user, null);
+        AuthRefreshTokenEntity savedToken =
+                new AuthRefreshTokenEntity(session, tokenHash, Instant.now().plusSeconds(3600));
+        when(refreshTokenHasher.sha256(refreshToken)).thenReturn(tokenHash);
+        when(authRefreshTokenRepository.findByTokenHash(tokenHash)).thenReturn(Optional.of(savedToken));
+
+        assertDoesNotThrow(() -> authService.logout(refreshToken));
+
+        verify(refreshTokenHasher).sha256(refreshToken);
+        verify(authRefreshTokenRepository).findByTokenHash(tokenHash);
+        verifyNoMoreInteractions(authRefreshTokenRepository);
+        verify(authLogoutTransaction).logout(sessionId, tokenHash);
+        verifyNoInteractions(authSessionRepository, appUserRepository, jwtService, appUserMapper, passwordEncoder);
+    }
+
+    @Test
+    public void shouldRejectLogoutWhenTokenDoesNotExist() {
+        String refreshToken = "unknown-token";
+        String tokenHash = "unknown-hash";
+        when(refreshTokenHasher.sha256(refreshToken)).thenReturn(tokenHash);
+        when(authRefreshTokenRepository.findByTokenHash(tokenHash)).thenReturn(Optional.empty());
+
+        assertThrows(InvalidRefreshTokenException.class, () -> authService.logout(refreshToken));
+
+        verify(authRefreshTokenRepository).findByTokenHash(tokenHash);
+        verifyNoMoreInteractions(authRefreshTokenRepository);
+        verifyNoInteractions(authLogoutTransaction, authSessionRepository, appUserRepository, jwtService,
                 appUserMapper, passwordEncoder);
     }
 }
