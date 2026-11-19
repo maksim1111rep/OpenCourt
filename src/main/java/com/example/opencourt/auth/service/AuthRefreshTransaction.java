@@ -41,7 +41,7 @@ public class AuthRefreshTransaction {
         this.authRefreshTokenRepository = authRefreshTokenRepository;
     }
 
-    @Transactional(noRollbackFor = ReusedRefreshTokenException.class)
+    @Transactional(noRollbackFor = {InvalidRefreshTokenException.class, ReusedRefreshTokenException.class})
     public LoginResponse refresh(Long sessionId, String tokenHash) {
         AuthSessionEntity authSession = authSessionRepository.findByIdForUpdate(sessionId)
                 .orElseThrow(InvalidRefreshTokenException::new);
@@ -55,6 +55,7 @@ public class AuthRefreshTransaction {
             throw new ReusedRefreshTokenException();
         }
         if (!authRefreshToken.getExpiresAt().isAfter(Instant.now())) {
+            authSession.setRevokedAt(Instant.now());
             throw new InvalidRefreshTokenException();
         }
         authRefreshToken.setUsedAt(Instant.now());

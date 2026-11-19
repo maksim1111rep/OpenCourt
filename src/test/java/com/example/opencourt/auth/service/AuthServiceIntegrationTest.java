@@ -358,6 +358,21 @@ public class AuthServiceIntegrationTest {
         assertEquals(1, authRefreshTokenRepository.count());
     }
 
+    @Test
+    public void shouldPersistSessionRevocationWhenUnusedRefreshTokenExpires() {
+        String refreshToken = "expired-refresh-token";
+        AuthSessionEntity session = saveSession(null);
+        String tokenHash = refreshTokenHasher.sha256(refreshToken);
+        AuthRefreshTokenEntity token = new AuthRefreshTokenEntity(session, tokenHash, Instant.now().minusSeconds(1));
+        authRefreshTokenRepository.save(token);
+
+        assertThrows(InvalidRefreshTokenException.class, () -> authService.refresh(refreshToken));
+
+        assertNotNull(authSessionRepository.findById(session.getId()).orElseThrow().getRevokedAt());
+        assertNull(savedRefreshToken(refreshToken).getUsedAt());
+        assertEquals(1, authRefreshTokenRepository.count());
+    }
+
     @ParameterizedTest(name = "token was used: {0}")
     @ValueSource(booleans = {false, true})
     public void shouldRejectRefreshWhenSessionIsAlreadyRevoked(boolean tokenWasUsed) {

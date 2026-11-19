@@ -143,7 +143,7 @@ public class AuthRefreshTransactionTest {
         assertThrows(InvalidRefreshTokenException.class, () -> authRefreshTransaction.refresh(sessionId, tokenHash));
 
         assertNull(expiredToken.getUsedAt());
-        assertNull(session.getRevokedAt());
+        assertNotNull(session.getRevokedAt());
         assertNoTokensIssued();
     }
 
