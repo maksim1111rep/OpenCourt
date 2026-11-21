@@ -28,7 +28,7 @@ public class SportsCenterUpdater {
         WeekSchedule weekSchedule = updateWeekSchedule(currentSportsCenter, request);
         List<Court> courts = updateCourts(currentSportsCenter, request, metadataByTempId);
 
-        return new SportsCenter(currentSportsCenter.id(), currentSportsCenter.version(),
+        return new SportsCenter(currentSportsCenter.id(), currentSportsCenter.version(), currentSportsCenter.approved(),
                 updatedValue(request.getName(), currentSportsCenter.name()),
                 updatedValue(request.getCity(), currentSportsCenter.city()),
                 updatedValue(request.getAddress(), currentSportsCenter.address()), weekSchedule,

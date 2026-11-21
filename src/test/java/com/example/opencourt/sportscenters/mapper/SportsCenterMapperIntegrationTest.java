@@ -135,7 +135,7 @@ public class SportsCenterMapperIntegrationTest {
         CreateSportsCenterRequest sportsCenterRequest = new CreateSportsCenterRequest(
                 "Center", "Moscow", "Lenina 1", dayScheduleData.dayScheduleRequests,
                 "+79001234589", courtsData.courtRequests);
-        SportsCenter sportsCenterModel = new SportsCenter(null, null, "Center", "Moscow",
+        SportsCenter sportsCenterModel = new SportsCenter(null, null, false, "Center", "Moscow",
                 "Lenina 1", new WeekSchedule(dayScheduleData.dayScheduleMap), "+79001234589",
                 courtsData.courtModels);
         return new SportsCenterData(sportsCenterRequest, sportsCenterModel);
@@ -185,7 +185,7 @@ public class SportsCenterMapperIntegrationTest {
         Photo photoModel = new Photo(null, photoName, mimeType, sizeBytes, photoPosition);
         Court courtModel = new Court(null, courtName, courtPosition, courtType, courtConfiguration,
                 courtMaterial, courtLighting, courtHeight, courtMarking, List.of(photoModel));
-        SportsCenter sportsCenterModel = new SportsCenter(null, null, sportsCenterName, sportsCenterCity,
+        SportsCenter sportsCenterModel = new SportsCenter(null, null, false, sportsCenterName, sportsCenterCity,
                 sportsCenterAddress, new WeekSchedule(dayScheduleMap), sportsCenterPhone, List.of(courtModel));
 
         SportsCenterEntity sportsCenterEntity = assertDoesNotThrow(
@@ -302,9 +302,9 @@ public class SportsCenterMapperIntegrationTest {
         Photo expectedPhoto = new Photo(photoId, photoName, mimeType, sizeBytes, photoPosition);
         Court expectedCourt = new Court(courtId, courtName, courtPosition, courtType, courtConfiguration,
                 courtMaterial, courtLighting, courtHeight, courtMarking, List.of(expectedPhoto));
-        SportsCenter expectedSportsCenter = new SportsCenter(sportsCenterId, sportsCenterVersion, sportsCenterName,
-                sportsCenterCity, sportsCenterAddress, new WeekSchedule(dayScheduleMap), sportsCenterPhone,
-                List.of(expectedCourt));
+        SportsCenter expectedSportsCenter = new SportsCenter(sportsCenterId, sportsCenterVersion, false,
+                sportsCenterName, sportsCenterCity, sportsCenterAddress, new WeekSchedule(dayScheduleMap),
+                sportsCenterPhone, List.of(expectedCourt));
 
         SportsCenter actualSportsCenter = assertDoesNotThrow(() -> sportsCenterMapper.toModel(sportsCenterEntity));
 

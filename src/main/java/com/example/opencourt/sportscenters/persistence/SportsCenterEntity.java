@@ -27,7 +27,7 @@ public class SportsCenterEntity {
     private String phone;
 
     @Column(name = "approved", nullable = false)
-    private boolean approved;
+    private boolean approved = false;
 
     @OneToMany(
             mappedBy = "sportsCenter",

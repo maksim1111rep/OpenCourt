@@ -115,8 +115,8 @@ public class SportsCenterUpdaterIntegrationTest {
         Court currentUpdatedCourt = defaultCourt(updatedCourtId, "Court 3", (short) 3,
                 List.of(removedPhoto, retainedPhoto));
         WeekSchedule currentWeekSchedule = weekSchedule();
-        SportsCenter currentSportsCenter = new SportsCenter(sportsCenterId, sportsCenterVersion, "Center", "Moscow",
-                "Lenina 1", currentWeekSchedule, "+79001234567",
+        SportsCenter currentSportsCenter = new SportsCenter(sportsCenterId, sportsCenterVersion, false, "Center",
+                "Moscow", "Lenina 1", currentWeekSchedule, "+79001234567",
                 List.of(unchangedCourt, deletedCourt, currentUpdatedCourt));
 
         DayOfWeek open24HoursDay = DayOfWeek.MONDAY;
@@ -181,7 +181,7 @@ public class SportsCenterUpdaterIntegrationTest {
         Photo expectedCreatedCourtPhoto = new Photo(null, createdCourtPhotoName, createdCourtPhotoMimeType,
                 createdCourtPhotoSizeBytes, createdCourtPhotoPosition);
         Court expectedCreatedCourt = court(null, createdCourtValues, List.of(expectedCreatedCourtPhoto));
-        SportsCenter expectedSportsCenter = new SportsCenter(sportsCenterId, sportsCenterVersion, updatedName,
+        SportsCenter expectedSportsCenter = new SportsCenter(sportsCenterId, sportsCenterVersion, false, updatedName,
                 updatedCity, updatedAddress, expectedWeekSchedule, updatedPhone,
                 List.of(unchangedCourt, expectedUpdatedCourt, expectedCreatedCourt));
 

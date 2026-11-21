@@ -53,8 +53,7 @@ public class SportsCenterMapper {
             courts.add(courtMapper.toModel(courtRequest, metadataByTempId));
         }
 
-        return new SportsCenter(
-                null, null, sportsCenterRequest.name(), sportsCenterRequest.city(),
+        return new SportsCenter(null, null, false, sportsCenterRequest.name(), sportsCenterRequest.city(),
                 sportsCenterRequest.address(), weekSchedule, sportsCenterRequest.phone(), courts);
     }
 
@@ -93,7 +92,7 @@ public class SportsCenterMapper {
         }
 
         return new SportsCenter(sportsCenterEntity.getId(), sportsCenterEntity.getVersion(),
-                sportsCenterEntity.getName(), sportsCenterEntity.getCity(), sportsCenterEntity.getAddress(),
-                weekSchedule, sportsCenterEntity.getPhone(), courts);
+                sportsCenterEntity.isApproved(), sportsCenterEntity.getName(), sportsCenterEntity.getCity(),
+                sportsCenterEntity.getAddress(), weekSchedule, sportsCenterEntity.getPhone(), courts);
     }
 }
