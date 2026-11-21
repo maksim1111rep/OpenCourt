@@ -131,6 +131,37 @@ public class SportsCenterControllerTest {
     }
 
     @Test
+    public void shouldRejectApprovalFieldWhenCreatingSportsCenter() throws Exception {
+        String metadata = """
+                {"name":"Center","city":"Moscow","address":"Lenina 1","weekSchedule":[],
+                 "phone":"+79001234567","courts":[],"approved":true}
+                """;
+        MockPart metadataPart = new MockPart("metadata", metadata.getBytes());
+        metadataPart.getHeaders().setContentType(MediaType.APPLICATION_JSON);
+
+        mockMvc.perform(multipart("/sports-centers").part(metadataPart))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(sportsCenterService);
+    }
+
+    @Test
+    public void shouldRejectUnknownNestedFieldWhenCreatingSportsCenter() throws Exception {
+        String metadata = """
+                {"name":"Center","city":"Moscow","address":"Lenina 1",
+                 "weekSchedule":[{"dayOfWeek":"MONDAY","dayType":"DAY_OFF","ranges":[],"unexpected":1}],
+                 "phone":"+79001234567","courts":[]}
+                """;
+        MockPart metadataPart = new MockPart("metadata", metadata.getBytes());
+        metadataPart.getHeaders().setContentType(MediaType.APPLICATION_JSON);
+
+        mockMvc.perform(multipart("/sports-centers").part(metadataPart))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(sportsCenterService);
+    }
+
+    @Test
     public void shouldReturnSportsCenterWhenIdExists() throws Exception {
         UUID sportsCenterId = UUID.randomUUID();
         SportsCenter expectedSportsCenter = mock(SportsCenter.class);
@@ -187,6 +218,21 @@ public class SportsCenterControllerTest {
         assertTrue(requestCaptor.getValue().getName().isPresent());
         assertEquals(updatedName, requestCaptor.getValue().getName().getValue());
         assertTrue(filesCaptor.getValue().isEmpty());
+    }
+
+    @Test
+    public void shouldRejectUnknownFieldWhenPatchingSportsCenter() throws Exception {
+        UUID sportsCenterId = UUID.randomUUID();
+        MockPart metadataPart = new MockPart("metadata", "{\"name\":\"Updated Center\",\"approved\":true}".getBytes());
+        metadataPart.getHeaders().setContentType(MediaType.APPLICATION_JSON);
+
+        mockMvc.perform(multipart("/sports-centers/{id}", sportsCenterId)
+                        .part(metadataPart)
+                        .with(httpRequest -> { httpRequest.setMethod("PATCH"); return httpRequest; })
+                        .header(HttpHeaders.IF_MATCH, "\"5\""))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(sportsCenterService);
     }
 
     @Test
