@@ -213,7 +213,7 @@ public class SportsCenterMapperTest {
         List<CourtEntity> courtEntityList = List.of(courtEntity1, courtEntity2);
         String sportsCenterName = "Center", sportsCenterCity = "Moscow";
         String sportsCenterAddress = "Lenina 1", sportsCenterPhone = "+79001234589";
-        SportsCenter sportsCenterModel = new SportsCenter(null, null, sportsCenterName, sportsCenterCity,
+        SportsCenter sportsCenterModel = new SportsCenter(null, null, false, sportsCenterName, sportsCenterCity,
                 sportsCenterAddress, new WeekSchedule(dayScheduleModels), sportsCenterPhone,
                 List.of(courtModel1, courtModel2));
 
@@ -262,6 +262,7 @@ public class SportsCenterMapperTest {
                 sportsCenterName, sportsCenterCity, sportsCenterAddress, sportsCenterPhone);
         ReflectionTestUtils.setField(sportsCenterEntity, "id", sportsCenterId);
         ReflectionTestUtils.setField(sportsCenterEntity, "version", sportsCenterVersion);
+        sportsCenterEntity.approve();
 
         Map<DayOfWeek, DayScheduleEntity> dayScheduleEntities = new HashMap<>();
         Map<DayOfWeek, DaySchedule> dayScheduleModels = new HashMap<>();
@@ -284,9 +285,9 @@ public class SportsCenterMapperTest {
                 null, null, null, null, null, null, List.of());
         when(courtMapper.toModel(courtEntity1)).thenReturn(courtModel1);
         when(courtMapper.toModel(courtEntity2)).thenReturn(courtModel2);
-        SportsCenter expectedSportsCenter = new SportsCenter(sportsCenterId, sportsCenterVersion, sportsCenterName,
-                sportsCenterCity, sportsCenterAddress, new WeekSchedule(dayScheduleModels), sportsCenterPhone,
-                List.of(courtModel1, courtModel2));
+        SportsCenter expectedSportsCenter = new SportsCenter(sportsCenterId, sportsCenterVersion, true,
+                sportsCenterName, sportsCenterCity, sportsCenterAddress, new WeekSchedule(dayScheduleModels),
+                sportsCenterPhone, List.of(courtModel1, courtModel2));
 
         SportsCenter actualSportsCenter = assertDoesNotThrow(() -> sportsCenterMapper.toModel(sportsCenterEntity));
 

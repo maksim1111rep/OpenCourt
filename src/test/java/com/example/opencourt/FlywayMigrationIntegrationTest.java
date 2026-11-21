@@ -141,7 +141,7 @@ public class FlywayMigrationIntegrationTest {
 
     @Test
     public void applicationShouldStartWithMigratedDatabase() {
-        String expectedVersion = "9";
+        String expectedVersion = "10";
         String lastSuccessMigration = jdbcTemplate.queryForObject(
                 """
                         WITH max_version_installed_rank AS (

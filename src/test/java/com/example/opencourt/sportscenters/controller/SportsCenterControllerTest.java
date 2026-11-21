@@ -114,7 +114,8 @@ public class SportsCenterControllerTest {
                         .with(httpRequest -> { httpRequest.setMethod("POST"); return httpRequest; })
                         .accept(MediaType.APPLICATION_JSON))
                 .andExpectAll(status().isCreated(), content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON),
-                        jsonPath("$.id").value(createdSportsCenterId.toString()));
+                        jsonPath("$.id").value(createdSportsCenterId.toString()),
+                        jsonPath("$.approved").value(false));
 
         ArgumentCaptor<CreateSportsCenterRequest> requestCaptor =
                 ArgumentCaptor.forClass(CreateSportsCenterRequest.class);
@@ -131,17 +132,49 @@ public class SportsCenterControllerTest {
     }
 
     @Test
+    public void shouldRejectApprovalFieldWhenCreatingSportsCenter() throws Exception {
+        String metadata = """
+                {"name":"Center","city":"Moscow","address":"Lenina 1","weekSchedule":[],
+                 "phone":"+79001234567","courts":[],"approved":true}
+                """;
+        MockPart metadataPart = new MockPart("metadata", metadata.getBytes());
+        metadataPart.getHeaders().setContentType(MediaType.APPLICATION_JSON);
+
+        mockMvc.perform(multipart("/sports-centers").part(metadataPart))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(sportsCenterService);
+    }
+
+    @Test
+    public void shouldRejectUnknownNestedFieldWhenCreatingSportsCenter() throws Exception {
+        String metadata = """
+                {"name":"Center","city":"Moscow","address":"Lenina 1",
+                 "weekSchedule":[{"dayOfWeek":"MONDAY","dayType":"DAY_OFF","ranges":[],"unexpected":1}],
+                 "phone":"+79001234567","courts":[]}
+                """;
+        MockPart metadataPart = new MockPart("metadata", metadata.getBytes());
+        metadataPart.getHeaders().setContentType(MediaType.APPLICATION_JSON);
+
+        mockMvc.perform(multipart("/sports-centers").part(metadataPart))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(sportsCenterService);
+    }
+
+    @Test
     public void shouldReturnSportsCenterWhenIdExists() throws Exception {
         UUID sportsCenterId = UUID.randomUUID();
         SportsCenter expectedSportsCenter = mock(SportsCenter.class);
 
         when(sportsCenterService.get(sportsCenterId)).thenReturn(Optional.of(expectedSportsCenter));
         when(expectedSportsCenter.id()).thenReturn(sportsCenterId);
+        when(expectedSportsCenter.approved()).thenReturn(true);
 
         mockMvc.perform(get("/sports-centers/{id}", sportsCenterId)
                         .accept(MediaType.APPLICATION_JSON))
                 .andExpectAll(status().isOk(), content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON),
-                        jsonPath("$.id").value(sportsCenterId.toString()));
+                        jsonPath("$.id").value(sportsCenterId.toString()), jsonPath("$.approved").value(true));
         verify(sportsCenterService).get(sportsCenterId);
     }
 
@@ -167,6 +200,7 @@ public class SportsCenterControllerTest {
         metadataPart.getHeaders().setContentType(MediaType.APPLICATION_JSON);
         SportsCenter updatedSportsCenter = mock(SportsCenter.class);
         when(updatedSportsCenter.id()).thenReturn(sportsCenterId);
+        when(updatedSportsCenter.approved()).thenReturn(true);
         when(versionEntityTagCodec.parseVersion(entityTag)).thenReturn(expectedVersion);
         when(sportsCenterService.patch(eq(sportsCenterId), any(), any(), eq(expectedVersion)))
                 .thenReturn(updatedSportsCenter);
@@ -177,7 +211,7 @@ public class SportsCenterControllerTest {
                         .header(HttpHeaders.IF_MATCH, entityTag)
                         .accept(MediaType.APPLICATION_JSON))
                 .andExpectAll(status().isOk(), content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON),
-                        jsonPath("$.id").value(sportsCenterId.toString()));
+                        jsonPath("$.id").value(sportsCenterId.toString()), jsonPath("$.approved").value(true));
 
         ArgumentCaptor<PatchSportsCenterRequest> requestCaptor = ArgumentCaptor.forClass(PatchSportsCenterRequest.class);
         ArgumentCaptor<MultiValueMap<String, MultipartFile>> filesCaptor = ArgumentCaptor.forClass(MultiValueMap.class);
@@ -187,6 +221,21 @@ public class SportsCenterControllerTest {
         assertTrue(requestCaptor.getValue().getName().isPresent());
         assertEquals(updatedName, requestCaptor.getValue().getName().getValue());
         assertTrue(filesCaptor.getValue().isEmpty());
+    }
+
+    @Test
+    public void shouldRejectUnknownFieldWhenPatchingSportsCenter() throws Exception {
+        UUID sportsCenterId = UUID.randomUUID();
+        MockPart metadataPart = new MockPart("metadata", "{\"name\":\"Updated Center\",\"approved\":true}".getBytes());
+        metadataPart.getHeaders().setContentType(MediaType.APPLICATION_JSON);
+
+        mockMvc.perform(multipart("/sports-centers/{id}", sportsCenterId)
+                        .part(metadataPart)
+                        .with(httpRequest -> { httpRequest.setMethod("PATCH"); return httpRequest; })
+                        .header(HttpHeaders.IF_MATCH, "\"5\""))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(sportsCenterService);
     }
 
     @Test

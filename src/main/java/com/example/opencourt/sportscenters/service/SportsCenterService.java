@@ -89,11 +89,11 @@ public class SportsCenterService {
 
     @Transactional(readOnly = true)
     public Optional<SportsCenter> get(UUID sportsCenterId) {
-        Optional<SportsCenterEntity> optionalSportsCenterEntity = sportsCenterRepository.findById(sportsCenterId);
-        if (optionalSportsCenterEntity.isEmpty()) {
+        Optional<SportsCenterEntity> approvedCenter = sportsCenterRepository.findByIdAndApprovedTrue(sportsCenterId);
+        if (approvedCenter.isEmpty()) {
             return Optional.empty();
         }
-        return Optional.of(sportsCenterMapper.toModel(optionalSportsCenterEntity.get()));
+        return Optional.of(sportsCenterMapper.toModel(approvedCenter.get()));
     }
 
     public SportsCenter patch(UUID sportsCenterId, PatchSportsCenterRequest request,

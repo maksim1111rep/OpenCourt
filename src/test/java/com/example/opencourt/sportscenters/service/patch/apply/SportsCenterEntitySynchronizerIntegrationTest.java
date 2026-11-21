@@ -161,7 +161,7 @@ public class SportsCenterEntitySynchronizerIntegrationTest {
         Court newCourt = new Court(null, "New Court", (short) 2, CourtType.INDOOR,
                 CourtConfiguration.TWO_HOOPS, CourtMaterial.WOOD, true, (short) 305,
                 CourtMarking.BASKETBALL_ONLY, List.of(newPhoto));
-        return new SportsCenter(currentEntity.getId(), currentEntity.getVersion(), "Updated Center",
+        return new SportsCenter(currentEntity.getId(), currentEntity.getVersion(), false, "Updated Center",
                 "Saint Petersburg", "Nevsky 1", new WeekSchedule(schedule), "+79001234568",
                 List.of(retainedCourt, newCourt));
     }

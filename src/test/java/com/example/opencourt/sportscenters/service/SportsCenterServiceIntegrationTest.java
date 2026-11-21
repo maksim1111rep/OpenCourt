@@ -96,6 +96,7 @@ public class SportsCenterServiceIntegrationTest {
         SportsCenter sportsCenter = sportsCenterService.create(fixture.request(), fixture.files());
 
         assertNotNull(sportsCenter.id());
+        assertFalse(sportsCenter.approved());
 
         Map<DayOfWeek, DaySchedule> dayScheduleMap = sportsCenter.weekSchedule().schedule();
         for (Map.Entry<DayOfWeek, ExpectedDaySchedule> entry : fixture.expectedWeekSchedule().entrySet()) {
@@ -138,19 +139,24 @@ public class SportsCenterServiceIntegrationTest {
             }
         }
 
-        assertNotNull(entityManager.find(SportsCenterEntity.class, sportsCenter.id()));
+        SportsCenterEntity savedSportsCenter = entityManager.find(SportsCenterEntity.class, sportsCenter.id());
+        assertNotNull(savedSportsCenter);
+        assertFalse(savedSportsCenter.isApproved());
     }
 
     @Test
-    public void shouldReturnSportsCenterWhenIdExists() {
+    public void shouldReturnSportsCenterWhenApproved() {
         String imageKey1 = "get-photo1.jpg", imageKey2 = "get-photo2.png";
         SportsCenterEntity sportsCenterEntity = createSportsCenterWithPhotos(imageKey1, imageKey2);
         UUID sportsCenterId = sportsCenterEntity.getId();
+        sportsCenterEntity.approve();
+        sportsCenterRepository.save(sportsCenterEntity);
 
         Optional<SportsCenter> optionalSportsCenter = assertDoesNotThrow(() -> sportsCenterService.get(sportsCenterId));
         assertTrue(optionalSportsCenter.isPresent());
         SportsCenter sportsCenter = optionalSportsCenter.get();
         assertEquals(sportsCenterId, sportsCenter.id());
+        assertTrue(sportsCenter.approved());
         assertEquals(sportsCenterEntity.getName(), sportsCenter.name());
         assertEquals(DayOfWeek.values().length, sportsCenter.weekSchedule().schedule().size());
         DaySchedule mondaySchedule = sportsCenter.weekSchedule().schedule().get(DayOfWeek.MONDAY);
@@ -161,11 +167,22 @@ public class SportsCenterServiceIntegrationTest {
     }
 
     @Test
-    public void shouldReturnPersistedSportsCenterWhenPatchSucceeds() throws IOException {
+    public void shouldReturnEmptyWhenSportsCenterIsPending() {
+        SportsCenterEntity pendingCenter = createSportsCenterWithPhotos("get-pending1.jpg", "get-pending2.png");
+
+        Optional<SportsCenter> result = assertDoesNotThrow(() -> sportsCenterService.get(pendingCenter.getId()));
+
+        assertTrue(result.isEmpty());
+    }
+
+    @Test
+    public void shouldReturnPersistedSportsCenterWhenApprovedCenterIsPatched() throws IOException {
         String updatedCenterName = "Updated Center", updatedCourtName = "Updated Court", newCourtName = "New Court";
         String retainedImageKey = "retained-photo.jpg", deletedImageKey = "deleted-photo.png";
         String existingCourtPhotoMimeType = "image/jpeg", newCourtPhotoMimeType = "image/png";
         SportsCenterEntity originalEntity = createSportsCenterWithPhotos(retainedImageKey, deletedImageKey);
+        originalEntity.approve();
+        originalEntity = sportsCenterRepository.save(originalEntity);
         UUID sportsCenterId = originalEntity.getId();
         long originalVersion = originalEntity.getVersion();
         CourtEntity originalCourt = originalEntity.getCourts().getFirst();
@@ -207,6 +224,7 @@ public class SportsCenterServiceIntegrationTest {
                 originalVersion));
 
         assertEquals(sportsCenterId, result.id());
+        assertTrue(result.approved());
         assertEquals(updatedCenterName, result.name());
         assertTrue(result.version() > originalVersion);
         assertEquals(2, result.courts().size());
@@ -238,6 +256,24 @@ public class SportsCenterServiceIntegrationTest {
         verify(storageService).upload(existingCourtPhotoBytes, addedExistingCourtPhoto.name(), existingCourtPhotoMimeType);
         verify(storageService).upload(newCourtPhotoBytes, addedNewCourtPhoto.name(), newCourtPhotoMimeType);
         verify(storageService).delete(deletedImageKey);
+    }
+
+    @Test
+    public void shouldKeepSportsCenterPendingWhenPatched() {
+        SportsCenterEntity pendingCenter = createSportsCenterWithPhotos("pending-photo1.jpg", "pending-photo2.png");
+        UUID sportsCenterId = pendingCenter.getId();
+        String updatedName = "Updated Pending Center";
+        PatchSportsCenterRequest request = new PatchSportsCenterRequest();
+        request.setName(updatedName);
+
+        SportsCenter result = assertDoesNotThrow(() -> sportsCenterService.patch(sportsCenterId, request,
+                new LinkedMultiValueMap<>(), pendingCenter.getVersion()));
+
+        assertFalse(result.approved());
+
+        SportsCenterEntity updatedCenter = sportsCenterRepository.findById(sportsCenterId).orElseThrow();
+        assertEquals(updatedName, updatedCenter.getName());
+        assertFalse(updatedCenter.isApproved());
     }
 
     @Test

@@ -103,6 +103,7 @@ public class SportsCenterEntityPersistenceIntegrationTest {
                 SportsCenterEntity.class, persistedTestData.sportsCenterId);
         assertEquals(savedSportsCenter.getId(), loadedSportsCenter.getId());
         assertEquals(savedSportsCenter.getName(), loadedSportsCenter.getName());
+        assertFalse(loadedSportsCenter.isApproved());
 
         // Проверка связи центра с расписанием и их равенство
         List<DayScheduleEntity> checkWeekSchedule = loadedSportsCenter.getWeekSchedule();
@@ -148,6 +149,21 @@ public class SportsCenterEntityPersistenceIntegrationTest {
         assertEquals(loadedCourtEntity, loadedPhotoEntity.getCourt());
         assertEquals(savedPhotoEntity.getName(), loadedPhotoEntity.getName());
         assertEquals(savedPhotoEntity.getPosition(), loadedPhotoEntity.getPosition());
+    }
+
+    @Test
+    @Transactional
+    public void shouldPersistApprovalWhenSportsCenterIsApproved() {
+        PersistedTestData persistedTestData = fillDatabaseAndClearEntityManager();
+        SportsCenterEntity sportsCenter = entityManager.find(SportsCenterEntity.class, persistedTestData.sportsCenterId);
+
+        sportsCenter.approve();
+        entityManager.flush();
+        entityManager.clear();
+
+        SportsCenterEntity loadedSportsCenter = entityManager.find(SportsCenterEntity.class,
+                persistedTestData.sportsCenterId);
+        assertTrue(loadedSportsCenter.isApproved());
     }
 
     @Test
