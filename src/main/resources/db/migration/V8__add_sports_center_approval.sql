@@ -1,0 +1,2 @@
+ALTER TABLE sports_center
+    ADD COLUMN approved BOOLEAN NOT NULL DEFAULT FALSE;

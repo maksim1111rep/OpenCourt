@@ -150,7 +150,7 @@ public class FlywayMigrationIntegrationTest {
                 String.class
         );
         assertNotNull(lastSuccessMigration);
-        assertEquals("7", lastSuccessMigration);
+        assertEquals("8", lastSuccessMigration);
     }
 
     @Test
