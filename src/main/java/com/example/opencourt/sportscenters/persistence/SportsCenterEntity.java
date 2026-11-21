@@ -26,6 +26,9 @@ public class SportsCenterEntity {
     @Column(name = "phone", nullable = false, length = 12)
     private String phone;
 
+    @Column(name = "approved", nullable = false)
+    private boolean approved;
+
     @OneToMany(
             mappedBy = "sportsCenter",
             cascade = CascadeType.ALL,
@@ -72,6 +75,10 @@ public class SportsCenterEntity {
         return phone;
     }
 
+    public boolean isApproved() {
+        return approved;
+    }
+
     public List<DayScheduleEntity> getWeekSchedule() {
         return List.copyOf(weekSchedule);
     }
@@ -98,6 +105,10 @@ public class SportsCenterEntity {
 
     public void setPhone(String phone) {
         this.phone = phone;
+    }
+
+    public void approve() {
+        approved = true;
     }
 
     public void addDaySchedule(DayScheduleEntity daySchedule) {

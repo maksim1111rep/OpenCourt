@@ -114,7 +114,8 @@ public class SportsCenterControllerTest {
                         .with(httpRequest -> { httpRequest.setMethod("POST"); return httpRequest; })
                         .accept(MediaType.APPLICATION_JSON))
                 .andExpectAll(status().isCreated(), content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON),
-                        jsonPath("$.id").value(createdSportsCenterId.toString()));
+                        jsonPath("$.id").value(createdSportsCenterId.toString()),
+                        jsonPath("$.approved").doesNotHaveJsonPath());
 
         ArgumentCaptor<CreateSportsCenterRequest> requestCaptor =
                 ArgumentCaptor.forClass(CreateSportsCenterRequest.class);
