@@ -96,6 +96,7 @@ public class SportsCenterServiceIntegrationTest {
         SportsCenter sportsCenter = sportsCenterService.create(fixture.request(), fixture.files());
 
         assertNotNull(sportsCenter.id());
+        assertFalse(sportsCenter.approved());
 
         Map<DayOfWeek, DaySchedule> dayScheduleMap = sportsCenter.weekSchedule().schedule();
         for (Map.Entry<DayOfWeek, ExpectedDaySchedule> entry : fixture.expectedWeekSchedule().entrySet()) {
@@ -155,6 +156,7 @@ public class SportsCenterServiceIntegrationTest {
         assertTrue(optionalSportsCenter.isPresent());
         SportsCenter sportsCenter = optionalSportsCenter.get();
         assertEquals(sportsCenterId, sportsCenter.id());
+        assertTrue(sportsCenter.approved());
         assertEquals(sportsCenterEntity.getName(), sportsCenter.name());
         assertEquals(DayOfWeek.values().length, sportsCenter.weekSchedule().schedule().size());
         DaySchedule mondaySchedule = sportsCenter.weekSchedule().schedule().get(DayOfWeek.MONDAY);
@@ -222,6 +224,7 @@ public class SportsCenterServiceIntegrationTest {
                 originalVersion));
 
         assertEquals(sportsCenterId, result.id());
+        assertTrue(result.approved());
         assertEquals(updatedCenterName, result.name());
         assertTrue(result.version() > originalVersion);
         assertEquals(2, result.courts().size());
@@ -263,8 +266,10 @@ public class SportsCenterServiceIntegrationTest {
         PatchSportsCenterRequest request = new PatchSportsCenterRequest();
         request.setName(updatedName);
 
-        assertDoesNotThrow(() -> sportsCenterService.patch(sportsCenterId, request, new LinkedMultiValueMap<>(),
-                pendingCenter.getVersion()));
+        SportsCenter result = assertDoesNotThrow(() -> sportsCenterService.patch(sportsCenterId, request,
+                new LinkedMultiValueMap<>(), pendingCenter.getVersion()));
+
+        assertFalse(result.approved());
 
         SportsCenterEntity updatedCenter = sportsCenterRepository.findById(sportsCenterId).orElseThrow();
         assertEquals(updatedName, updatedCenter.getName());

@@ -196,7 +196,7 @@ public class SportsCenterPlannerTest {
     }
 
     private static SportsCenter sportsCenter(UUID id, String name) {
-        return new SportsCenter(id, 5L, name, "Moscow", "Lenina 1", weekSchedule(), "+79001234567", List.of());
+        return new SportsCenter(id, 5L, false, name, "Moscow", "Lenina 1", weekSchedule(), "+79001234567", List.of());
     }
 
     private static WeekSchedule weekSchedule() {
