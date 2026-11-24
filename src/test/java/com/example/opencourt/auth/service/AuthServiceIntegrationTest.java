@@ -29,7 +29,11 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.core.GrantedAuthority;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
@@ -40,8 +44,10 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.Collection;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
@@ -102,6 +108,12 @@ public class AuthServiceIntegrationTest {
     private JwtService jwtService;
 
     @Autowired
+    private JwtDecoder jwtDecoder;
+
+    @Autowired
+    private DatabaseJwtAuthoritiesConverter jwtAuthoritiesConverter;
+
+    @Autowired
     private JdbcTemplate jdbcTemplate;
 
     @MockitoBean
@@ -144,6 +156,32 @@ public class AuthServiceIntegrationTest {
         AuthSessionEntity savedSession = authSessionRepository.findById(savedToken.getSession().getId()).orElseThrow();
         assertEquals(savedUser.getId(), savedSession.getUser().getId());
         assertNull(savedSession.getRevokedAt());
+    }
+
+    @Test
+    public void shouldReadRemainingRolesFromDatabaseWhenSameJwtIsUsedAfterRoleRevocation() {
+        String username = "creator";
+        RegisterRequest request = new RegisterRequest(username, "password123");
+        LoginResponse response = assertDoesNotThrow(() -> authService.register(request));
+        Long userId = appUserRepository.findByUsername(username).orElseThrow().getId();
+        Jwt jwt = assertDoesNotThrow(() -> jwtDecoder.decode(response.accessToken()));
+        jdbcTemplate.update("""
+                INSERT INTO app_users_role (user_id, role)
+                VALUES (?, 'CENTER_CREATOR'), (?, 'CENTER_ADMIN')
+                """, userId, userId);
+        Set<SimpleGrantedAuthority> expectedInitialAuthorities = Set.of(new SimpleGrantedAuthority("ROLE_USER"),
+                new SimpleGrantedAuthority("ROLE_CENTER_CREATOR"), new SimpleGrantedAuthority("ROLE_CENTER_ADMIN"));
+        Set<SimpleGrantedAuthority> expectedRemainingAuthorities = Set.of(
+                new SimpleGrantedAuthority("ROLE_USER"), new SimpleGrantedAuthority("ROLE_CENTER_ADMIN"));
+
+        Collection<GrantedAuthority> initialAuthorities = assertDoesNotThrow(() -> jwtAuthoritiesConverter.convert(jwt));
+
+        jdbcTemplate.update("DELETE FROM app_users_role WHERE user_id = ? AND role = 'CENTER_CREATOR'", userId);
+        Collection<GrantedAuthority> remainingAuthorities =
+                assertDoesNotThrow(() -> jwtAuthoritiesConverter.convert(jwt));
+
+        assertEquals(expectedInitialAuthorities, Set.copyOf(initialAuthorities));
+        assertEquals(expectedRemainingAuthorities, Set.copyOf(remainingAuthorities));
     }
 
     @Test
