@@ -17,6 +17,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
 import java.time.LocalTime;
+import java.util.List;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -121,6 +122,14 @@ public class FlywayMigrationIntegrationTest {
                 """, Long.class, username);
     }
 
+    private void createAppUserRole(Long userId, String role) {
+        jdbcTemplate.update("INSERT INTO app_users_role (user_id, role) VALUES (?, ?)", userId, role);
+    }
+
+    private int deleteAppUser(Long userId) {
+        return jdbcTemplate.update("DELETE FROM app_users WHERE id = ?", userId);
+    }
+
     private void deleteSportsCenter(UUID id) {
         jdbcTemplate.update("""
                 DELETE FROM sports_center
@@ -221,6 +230,39 @@ public class FlywayMigrationIntegrationTest {
         String username = "u".repeat(33);
 
         assertThrows(DataIntegrityViolationException.class, () -> createAppUser(username));
+    }
+
+    @Test
+    @Transactional
+    public void shouldDeleteAllRolesWhenAppUserIsDeleted() {
+        Long userId = createAppUser("creator");
+        createAppUserRole(userId, "USER");
+        createAppUserRole(userId, "CENTER_CREATOR");
+        Integer expectedDeletedUserCount = 1;
+        Integer expectedRemainingRoleCount = 0;
+
+        Integer deletedUserCount = assertDoesNotThrow(() -> deleteAppUser(userId));
+
+        Integer remainingRoleCount = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM app_users_role WHERE user_id = ?", Integer.class, userId);
+        assertEquals(expectedDeletedUserCount, deletedUserCount);
+        assertEquals(expectedRemainingRoleCount, remainingRoleCount);
+    }
+
+    @Test
+    @Transactional
+    public void shouldKeepOtherUsersRolesWhenAppUserIsDeleted() {
+        Long deletedUserId = createAppUser("creator");
+        Long remainingUserId = createAppUser("player");
+        createAppUserRole(deletedUserId, "USER");
+        createAppUserRole(remainingUserId, "USER");
+        List<String> expectedRoles = List.of("USER");
+
+        assertDoesNotThrow(() -> deleteAppUser(deletedUserId));
+
+        List<String> remainingRoles = jdbcTemplate.queryForList(
+                "SELECT role FROM app_users_role WHERE user_id = ?", String.class, remainingUserId);
+        assertEquals(expectedRoles, remainingRoles);
     }
 
     @Test
