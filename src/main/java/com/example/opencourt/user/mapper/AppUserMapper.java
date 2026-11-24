@@ -8,6 +8,6 @@ import org.springframework.stereotype.Component;
 public class AppUserMapper {
 
     public AppUser toModel(AppUserEntity entity) {
-        return new AppUser(entity.getId(), entity.getUsername(), entity.getRole());
+        return new AppUser(entity.getId(), entity.getUsername(), entity.getRoles());
     }
 }

@@ -25,6 +25,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -74,8 +75,9 @@ public class AuthRefreshTransactionTest {
         String oldTokenHash = "old-token-hash";
         String newTokenHash = "new-token-hash";
         String accessToken = "access-token";
-        AppUserEntity userEntity = new AppUserEntity(1L, "user1", "encoded-password", UserRole.USER);
-        AppUser appUser = new AppUser(1L, "user1", UserRole.USER);
+        Set<UserRole> roles = Set.of(UserRole.USER);
+        AppUserEntity userEntity = new AppUserEntity(1L, "user1", "encoded-password", roles);
+        AppUser appUser = new AppUser(1L, "user1", roles);
         AuthSessionEntity session = new AuthSessionEntity(sessionId, userEntity, null);
         AuthRefreshTokenEntity oldToken = new AuthRefreshTokenEntity(
                 session, oldTokenHash, Instant.now().plus(Duration.ofDays(1)));
@@ -190,7 +192,7 @@ public class AuthRefreshTransactionTest {
     }
 
     private AuthSessionEntity session(Long sessionId, Instant revokedAt) {
-        AppUserEntity user = new AppUserEntity(1L, "user1", "encoded-password", UserRole.USER);
+        AppUserEntity user = new AppUserEntity(1L, "user1", "encoded-password", Set.of(UserRole.USER));
         return new AuthSessionEntity(sessionId, user, revokedAt);
     }
 

@@ -32,6 +32,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
@@ -98,8 +99,9 @@ public class AuthServiceTest {
         String refreshTokenHash = "refresh-token-hash";
         String accessToken = "access-token";
         RegisterRequest request = new RegisterRequest(username, password);
-        AppUserEntity savedUser = new AppUserEntity(1L, username, passwordHash, UserRole.USER);
-        AppUser appUser = new AppUser(1L, username, UserRole.USER);
+        Set<UserRole> roles = Set.of(UserRole.USER);
+        AppUserEntity savedUser = new AppUserEntity(1L, username, passwordHash, roles);
+        AppUser appUser = new AppUser(1L, username, roles);
         AuthSessionEntity savedSession = new AuthSessionEntity(2L, savedUser, null);
         ArgumentCaptor<AuthSessionEntity> sessionCaptor = ArgumentCaptor.forClass(AuthSessionEntity.class);
         ArgumentCaptor<AuthRefreshTokenEntity> tokenCaptor = ArgumentCaptor.forClass(AuthRefreshTokenEntity.class);
@@ -170,7 +172,7 @@ public class AuthServiceTest {
         String refreshTokenHash = "refresh-token-hash";
         String accessToken = "access-token";
         LoginRequest request = new LoginRequest(username, password);
-        AppUserEntity userEntity = new AppUserEntity(userId, username, "encoded-password", UserRole.USER);
+        AppUserEntity userEntity = new AppUserEntity(userId, username, "encoded-password", Set.of(UserRole.USER));
         ReflectionTestUtils.setField(userEntity, "version", userVersion);
         AppUserDetails userDetails = new AppUserDetails(userEntity);
         Authentication authentication = UsernamePasswordAuthenticationToken.authenticated(userDetails, null, List.of());
@@ -213,7 +215,7 @@ public class AuthServiceTest {
         String refreshToken = "refresh-token";
         String tokenHash = "token-hash";
         Long sessionId = 2L;
-        AppUserEntity user = new AppUserEntity(1L, "user1", "encoded-password", UserRole.USER);
+        AppUserEntity user = new AppUserEntity(1L, "user1", "encoded-password", Set.of(UserRole.USER));
         AuthSessionEntity session = new AuthSessionEntity(sessionId, user, null);
         Instant expiresAt = Instant.now().plusSeconds(60);
         AuthRefreshTokenEntity savedToken = new AuthRefreshTokenEntity(session, tokenHash, expiresAt);
@@ -251,7 +253,7 @@ public class AuthServiceTest {
         String refreshToken = "refresh-token";
         String tokenHash = "token-hash";
         Long sessionId = 2L;
-        AppUserEntity user = new AppUserEntity(1L, "user1", "encoded-password", UserRole.USER);
+        AppUserEntity user = new AppUserEntity(1L, "user1", "encoded-password", Set.of(UserRole.USER));
         AuthSessionEntity session = new AuthSessionEntity(sessionId, user, null);
         AuthRefreshTokenEntity savedToken =
                 new AuthRefreshTokenEntity(session, tokenHash, Instant.now().plusSeconds(3600));

@@ -18,6 +18,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.time.Instant;
 import java.util.Optional;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -135,7 +136,7 @@ public class AuthLogoutTransactionTest {
     }
 
     private AuthSessionEntity session(Long sessionId, Instant revokedAt) {
-        AppUserEntity user = new AppUserEntity(1L, "user1", "encoded-password", UserRole.USER);
+        AppUserEntity user = new AppUserEntity(1L, "user1", "encoded-password", Set.of(UserRole.USER));
         return new AuthSessionEntity(sessionId, user, revokedAt);
     }
 

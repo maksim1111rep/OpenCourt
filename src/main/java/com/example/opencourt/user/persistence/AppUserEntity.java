@@ -3,6 +3,9 @@ package com.example.opencourt.user.persistence;
 import com.example.opencourt.user.model.UserRole;
 import jakarta.persistence.*;
 
+import java.util.HashSet;
+import java.util.Set;
+
 
 @Entity
 @Table(name = "app_users")
@@ -18,26 +21,30 @@ public class AppUserEntity {
     @Column(nullable = false, length = 255)
     private String passwordHash;
 
+    @ElementCollection(fetch = FetchType.LAZY)
+    @CollectionTable(name = "app_users_role",
+            joinColumns = @JoinColumn(name = "user_id"))
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false)
-    private UserRole role;
+    @Column(name = "role", nullable = false, length = 32)
+    private Set<UserRole> roles;
 
     @Version
     private long version;
 
-    public AppUserEntity() {}
+    public AppUserEntity() {
+    }
 
     public AppUserEntity(String username, String passwordHash) {
         this.username = username;
         this.passwordHash = passwordHash;
-        this.role = UserRole.USER;
+        this.roles = Set.of(UserRole.USER);
     }
 
-    public AppUserEntity(Long id, String username, String passwordHash, UserRole role) {
+    public AppUserEntity(Long id, String username, String passwordHash, Set<UserRole> roles) {
         this.id = id;
         this.username = username;
         this.passwordHash = passwordHash;
-        this.role = role;
+        this.roles = new HashSet<>(roles);
     }
 
     public Long getId() {
@@ -52,8 +59,8 @@ public class AppUserEntity {
         return passwordHash;
     }
 
-    public UserRole getRole() {
-        return role;
+    public Set<UserRole> getRoles() {
+        return Set.copyOf(roles);
     }
 
     public long getVersion() {

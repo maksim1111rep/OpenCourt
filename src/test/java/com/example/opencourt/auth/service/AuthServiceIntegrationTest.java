@@ -41,6 +41,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Iterator;
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
@@ -108,7 +109,7 @@ public class AuthServiceIntegrationTest {
 
     @AfterEach
     public void clearTables() {
-        jdbcTemplate.execute("TRUNCATE TABLE auth_refresh_tokens, app_users, auth_sessions");
+        jdbcTemplate.execute("TRUNCATE TABLE auth_refresh_tokens, auth_sessions, app_users_role, app_users");
     }
 
     @Test
@@ -124,7 +125,10 @@ public class AuthServiceIntegrationTest {
         AppUserEntity savedUser = appUserRepository.findByUsername(username).orElseThrow();
         assertNotNull(savedUser.getId());
         assertEquals(username, savedUser.getUsername());
-        assertEquals(UserRole.USER, savedUser.getRole());
+        List<String> expectedRoles = List.of("USER");
+        List<String> savedRoles = jdbcTemplate.queryForList(
+                "SELECT role FROM app_users_role WHERE user_id = ?", String.class, savedUser.getId());
+        assertEquals(expectedRoles, savedRoles);
         assertTrue(passwordEncoder.matches(password, savedUser.getPasswordHash()));
 
         String refreshTokenHash = refreshTokenHasher.sha256(response.refreshToken());
@@ -176,7 +180,7 @@ public class AuthServiceIntegrationTest {
         AppUserEntity user = appUserRepository.save(new AppUserEntity("user1", "encoded-password"));
         Long userId = user.getId();
         long authenticatedVersion = user.getVersion();
-        changeUserRole(userId, UserRole.CENTER_ADMIN);
+        assertEquals(1, incrementUserVersion(userId));
 
         assertThrows(AccountVersionChangedException.class,
                 () -> authLoginTransaction.issueAccessToken(userId, authenticatedVersion, "refresh-token-hash"));
@@ -207,7 +211,8 @@ public class AuthServiceIntegrationTest {
             Future<LoginResponse> login = executor.submit(() -> authService.login(request));
             try {
                 assertTrue(authenticationCompleted.await(5, TimeUnit.SECONDS), "Authentication did not complete");
-                Future<Integer> update = executor.submit(() -> changeUserRole(userId, UserRole.CENTER_ADMIN));
+                Future<Integer> update = executor.submit(() -> grantRoleAndIncrementUserVersion(userId,
+                        UserRole.CENTER_ADMIN));
                 assertEquals(1, update.get(5, TimeUnit.SECONDS));
                 continueLogin.countDown();
 
@@ -258,7 +263,7 @@ public class AuthServiceIntegrationTest {
         String username = "user1", password = "password123";
         Long userId = appUserRepository.save(new AppUserEntity(username, passwordEncoder.encode(password))).getId();
         LoginRequest request = new LoginRequest(username, password);
-        afterSuccessfulAuthentication(() -> assertEquals(1, changeUserRole(userId, UserRole.CENTER_ADMIN)));
+        afterSuccessfulAuthentication(() -> assertEquals(1, incrementUserVersion(userId)));
 
         assertThrows(AccountVersionChangedException.class, () -> authService.login(request));
 
@@ -287,7 +292,7 @@ public class AuthServiceIntegrationTest {
             Future<LoginResponse> login = executor.submit(() -> authService.login(request));
             try {
                 assertTrue(signingStarted.await(5, TimeUnit.SECONDS), "Login did not reach JWT signing");
-                Future<Integer> update = executor.submit(() -> changeUserRole(userId, UserRole.CENTER_ADMIN));
+                Future<Integer> update = executor.submit(() -> incrementUserVersion(userId));
                 await().atMost(Duration.ofSeconds(5)).until(() -> isUserUpdateBlockedBy(loginPid.get()));
                 continueLogin.countDown();
 
@@ -704,16 +709,26 @@ public class AuthServiceIntegrationTest {
         }).when(authenticationManager).authenticate(any(Authentication.class));
     }
 
-    private int changeUserRole(Long userId, UserRole role) {
-        return jdbcTemplate.update("UPDATE app_users SET role = ?, version = version + 1 WHERE id = ?",
-                role.name(), userId);
+    private int incrementUserVersion(Long userId) {
+        return jdbcTemplate.update("UPDATE app_users SET version = version + 1 WHERE id = ?", userId);
+    }
+
+    private int grantRoleAndIncrementUserVersion(Long userId, UserRole role) {
+        return jdbcTemplate.update("""
+                WITH updated_user AS (
+                    UPDATE app_users SET version = version + 1 WHERE id = ?
+                    RETURNING id
+                )
+                INSERT INTO app_users_role (user_id, role)
+                SELECT id, ? FROM updated_user
+                """, userId, role.name());
     }
 
     private boolean isUserUpdateBlockedBy(int blockingPid) {
         return Boolean.TRUE.equals(jdbcTemplate.queryForObject("""
                 SELECT EXISTS (
                     SELECT 1 FROM pg_stat_activity
-                    WHERE query LIKE 'UPDATE app_users SET role = %'
+                    WHERE query LIKE 'UPDATE app_users SET version = %'
                       AND ? = ANY(pg_blocking_pids(pid))
                 )
                 """, Boolean.class, blockingPid));

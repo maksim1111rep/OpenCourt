@@ -5,6 +5,8 @@ import com.example.opencourt.user.model.UserRole;
 import com.example.opencourt.user.model.AppUser;
 import org.junit.jupiter.api.Test;
 
+import java.util.Set;
+
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
@@ -16,8 +18,9 @@ public class AppUserMapperTest {
     public void shouldMapAppUserEntityToModel() {
         Long userId = 1L;
         String username = "user1";
-        AppUserEntity entity = new AppUserEntity(userId, username, "encoded-password", UserRole.USER);
-        AppUser expectedUser = new AppUser(userId, username, UserRole.USER);
+        Set<UserRole> roles = Set.of(UserRole.USER, UserRole.CENTER_ADMIN, UserRole.CENTER_CREATOR);
+        AppUserEntity entity = new AppUserEntity(userId, username, "encoded-password", roles);
+        AppUser expectedUser = new AppUser(userId, username, roles);
 
         AppUser result = assertDoesNotThrow(() -> appUserMapper.toModel(entity));
 

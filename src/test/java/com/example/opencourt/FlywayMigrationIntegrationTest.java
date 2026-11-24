@@ -113,9 +113,12 @@ public class FlywayMigrationIntegrationTest {
         );
     }
 
-    private void createAppUser(String username) {
-        jdbcTemplate.update("INSERT INTO app_users (username, password_hash, role) VALUES (?, ?, ?)",
-                username, "password-hash", "USER");
+    private Long createAppUser(String username) {
+        return jdbcTemplate.queryForObject("""
+                INSERT INTO app_users (username, password_hash)
+                VALUES (?, 'password-hash')
+                RETURNING id
+                """, Long.class, username);
     }
 
     private void deleteSportsCenter(UUID id) {
@@ -141,7 +144,7 @@ public class FlywayMigrationIntegrationTest {
 
     @Test
     public void applicationShouldStartWithMigratedDatabase() {
-        String expectedVersion = "10";
+        String expectedVersion = "11";
         String lastSuccessMigration = jdbcTemplate.queryForObject(
                 """
                         WITH max_version_installed_rank AS (
@@ -177,8 +180,8 @@ public class FlywayMigrationIntegrationTest {
         String username = "null_version_user";
 
         assertThrows(DataIntegrityViolationException.class, () -> jdbcTemplate.update("""
-                INSERT INTO app_users (username, password_hash, role, version)
-                VALUES (?, 'password-hash', 'USER', NULL)
+                INSERT INTO app_users (username, password_hash, version)
+                VALUES (?, 'password-hash', NULL)
                 """, username));
     }
 

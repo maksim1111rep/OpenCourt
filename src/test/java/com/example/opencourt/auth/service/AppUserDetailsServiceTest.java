@@ -38,7 +38,10 @@ public class AppUserDetailsServiceTest {
         long userVersion = 3L;
         String username = "user1";
         String passwordHash = "encoded-password";
-        AppUserEntity user = new AppUserEntity(userId, username, passwordHash, UserRole.CENTER_ADMIN);
+        Set<UserRole> roles = Set.of(UserRole.USER, UserRole.CENTER_ADMIN);
+        Set<SimpleGrantedAuthority> expectedAuthorities = Set.of(
+                new SimpleGrantedAuthority("ROLE_USER"), new SimpleGrantedAuthority("ROLE_CENTER_ADMIN"));
+        AppUserEntity user = new AppUserEntity(userId, username, passwordHash, roles);
         ReflectionTestUtils.setField(user, "version", userVersion);
         when(appUserRepository.findByUsername(username)).thenReturn(Optional.of(user));
 
@@ -49,7 +52,7 @@ public class AppUserDetailsServiceTest {
         assertEquals(userVersion, principal.getVersion());
         assertEquals(username, userDetails.getUsername());
         assertEquals(passwordHash, userDetails.getPassword());
-        assertEquals(Set.of(new SimpleGrantedAuthority("ROLE_CENTER_ADMIN")), Set.copyOf(userDetails.getAuthorities()));
+        assertEquals(expectedAuthorities, Set.copyOf(userDetails.getAuthorities()));
         verify(appUserRepository).findByUsername(username);
     }
 

@@ -17,10 +17,15 @@ public interface AppUserRepository extends CrudRepository<AppUserEntity, Long> {
     boolean existsByUsername(String username);
 
     @Query(value = """
-            INSERT INTO app_users (username, password_hash, role)
-            VALUES (:username, :passwordHash, 'USER')
-            ON CONFLICT (username) DO NOTHING
-            RETURNING id ;
+            WITH inserted_user AS (
+                INSERT INTO app_users (username, password_hash)
+                VALUES (:username, :passwordHash)
+                ON CONFLICT (username) DO NOTHING
+                RETURNING id
+            )
+            INSERT INTO app_users_role (user_id, role)
+            SELECT id, 'USER' FROM inserted_user
+            RETURNING user_id
             """, nativeQuery = true)
     Optional<Long> insertUserIfAbsent(@Param("username") String username,
                                       @Param("passwordHash") String passwordHash);

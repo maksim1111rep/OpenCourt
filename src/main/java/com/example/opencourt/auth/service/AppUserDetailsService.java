@@ -6,6 +6,7 @@ import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Optional;
 
@@ -19,11 +20,10 @@ public class AppUserDetailsService implements UserDetailsService {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public UserDetails loadUserByUsername(String username) {
-        Optional<AppUserEntity> optionalAppUserEntity = appUserRepository.findByUsername(username);
-        if (optionalAppUserEntity.isEmpty()) {
-            throw new UsernameNotFoundException(username);
-        }
-        return new AppUserDetails(optionalAppUserEntity.get());
+        AppUserEntity appUserEntity = appUserRepository.findByUsername(username)
+                .orElseThrow(() -> new UsernameNotFoundException(username));
+        return new AppUserDetails(appUserEntity);
     }
 }
