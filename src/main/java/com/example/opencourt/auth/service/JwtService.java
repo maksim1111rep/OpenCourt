@@ -24,6 +24,9 @@ public class JwtService {
     @Value("${app.jwt.issuer}")
     private String issuer;
 
+    @Value("${app.auth.access-token-ttl}")
+    private Duration accessTokenTtl;
+
     public String generateAccessToken(AppUser user, Long sessionId) {
         Instant now = Instant.now();
         JwtClaimsSet claims = JwtClaimsSet.builder()
@@ -31,7 +34,7 @@ public class JwtService {
                 .claim("sessionId", sessionId)
                 .issuer(issuer)
                 .issuedAt(now)
-                .expiresAt(now.plus(Duration.ofMinutes(15)))
+                .expiresAt(now.plus(accessTokenTtl))
                 .build();
         JwsHeader header = JwsHeader
                 .with(MacAlgorithm.HS256)
