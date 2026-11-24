@@ -1,5 +1,6 @@
 package com.example.opencourt.sportscenters.controller;
 
+import com.example.opencourt.auth.service.DatabaseJwtAuthoritiesConverter;
 import com.example.opencourt.sportscenters.controller.etag.InvalidEntityTagException;
 import com.example.opencourt.sportscenters.controller.etag.VersionEntityTagCodec;
 import com.example.opencourt.sportscenters.controller.request.create.*;
@@ -17,6 +18,8 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.ComponentScan;
+import org.springframework.context.annotation.FilterType;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -46,7 +49,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-@WebMvcTest(SportsCenterController.class)
+@WebMvcTest(controllers = SportsCenterController.class, excludeFilters = @ComponentScan.Filter(
+        type = FilterType.ASSIGNABLE_TYPE, classes = DatabaseJwtAuthoritiesConverter.class))
 @Import({PatchFieldValidatorConfig.class, PatchFieldValueExtractor.class})
 public class SportsCenterControllerTest {
 
