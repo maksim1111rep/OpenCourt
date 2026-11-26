@@ -58,7 +58,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.HEAD, "/sports-centers/{id}").permitAll()
                         .requestMatchers(HttpMethod.POST, "/sports-centers").hasAnyRole("HEAD_ADMIN", "CENTER_CREATOR")
                         .requestMatchers(HttpMethod.PATCH, "/sports-centers/{id}")
-                        .hasAnyRole("HEAD_ADMIN", "CENTER_CREATOR")
+                        .hasAnyRole("HEAD_ADMIN", "CENTER_CREATOR", "CENTER_ADMIN")
                         .requestMatchers(HttpMethod.DELETE, "/sports-centers/{id}")
                         .hasAnyRole("HEAD_ADMIN", "CENTER_CREATOR")
                         .anyRequest().denyAll())

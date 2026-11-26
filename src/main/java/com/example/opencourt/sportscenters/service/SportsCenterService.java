@@ -105,6 +105,13 @@ public class SportsCenterService {
         return sportsCenter.getOwnerId();
     }
 
+    @Transactional(readOnly = true)
+    public boolean isAdmin(UUID sportsCenterId, Long userId) {
+        SportsCenterEntity sportsCenter = sportsCenterRepository.findById(sportsCenterId)
+                .orElseThrow(() -> new SportsCenterNotFoundException(sportsCenterId));
+        return sportsCenter.getAdminIds().contains(userId);
+    }
+
     public SportsCenter patch(UUID sportsCenterId, PatchSportsCenterRequest request,
                               MultiValueMap<String, MultipartFile> filesString,
                               Long expectedVersion) throws IOException {

@@ -62,7 +62,7 @@ public class SportsCenterController {
             @RequestParam MultiValueMap<String, MultipartFile> files,
             @RequestHeader(value = HttpHeaders.IF_MATCH, required = false) String ifMatch,
             JwtAuthenticationToken authentication) throws IOException {
-        checkOwnership(id, authentication);
+        checkPatchAccess(id, authentication);
         Long expectedVersion = versionEntityTagCodec.parseVersion(ifMatch);
         SportsCenter sportsCenter = sportsCenterService.patch(id, request, files, expectedVersion);
         return new ResponseEntity<>(new SportsCenterResponse(sportsCenter), HttpStatus.OK);
@@ -80,6 +80,24 @@ public class SportsCenterController {
         }
         Long expectedVersion = versionEntityTagCodec.parseVersion(ifMatch);
         sportsCenterService.delete(id, expectedVersion);
+    }
+
+    private void checkPatchAccess(UUID sportsCenterId, JwtAuthenticationToken authentication) {
+        boolean isHeadAdmin = authentication.getAuthorities().stream()
+                .anyMatch(authority -> authority.getAuthority().equals("ROLE_HEAD_ADMIN"));
+        if (isHeadAdmin) {
+            return;
+        }
+        Long userId = jwtIdExtractor.extractUserId(authentication.getToken());
+        Long ownerId = sportsCenterService.getOwnerId(sportsCenterId);
+        if (userId.equals(ownerId)) {
+            return;
+        }
+        boolean isCenterAdmin = authentication.getAuthorities().stream()
+                .anyMatch(authority -> authority.getAuthority().equals("ROLE_CENTER_ADMIN"));
+        if (!isCenterAdmin || !sportsCenterService.isAdmin(sportsCenterId, userId)) {
+            throw new AccessDeniedException("User is not an owner or an assigned administrator of the sports center");
+        }
     }
 
     private void checkOwnership(UUID sportsCenterId, JwtAuthenticationToken authentication) {

@@ -3,7 +3,9 @@ package com.example.opencourt.sportscenters.persistence;
 import jakarta.persistence.*;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 @Entity
@@ -31,6 +33,11 @@ public class SportsCenterEntity {
 
     @Column(name = "owner_id")
     private Long ownerId;
+
+    @ElementCollection(fetch = FetchType.LAZY)
+    @CollectionTable(name = "sports_center_admin", joinColumns = @JoinColumn(name = "sports_center_id"))
+    @Column(name = "user_id", nullable = false)
+    private Set<Long> adminIds = new HashSet<>();
 
     @OneToMany(
             mappedBy = "sportsCenter",
@@ -88,6 +95,10 @@ public class SportsCenterEntity {
 
     public void setOwnerId(Long ownerId) {
         this.ownerId = ownerId;
+    }
+
+    public Set<Long> getAdminIds() {
+        return Set.copyOf(adminIds);
     }
 
     public List<DayScheduleEntity> getWeekSchedule() {
