@@ -24,6 +24,8 @@ import com.example.opencourt.user.AppUserRepository;
 import com.example.opencourt.user.model.AppUser;
 import com.example.opencourt.user.model.UserRole;
 import com.example.opencourt.user.persistence.AppUserEntity;
+import jakarta.servlet.DispatcherType;
+import jakarta.servlet.RequestDispatcher;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -40,6 +42,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.AbstractMockHttpServletRequestBuilder;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import tools.jackson.databind.ObjectMapper;
 
 import java.time.DayOfWeek;
@@ -61,9 +64,13 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.head;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest({AuthController.class, SportsCenterController.class})
@@ -405,6 +412,89 @@ public class SecurityConfigHttpTest {
                 .andExpect(status().isForbidden());
 
         verifySportsCenterMutation(method, sportsCenterId);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "GET, /unknown",
+            "PUT, /sports-centers/00000000-0000-0000-0000-000000000001",
+            "GET, /error"
+    })
+    public void shouldReturnUnauthorizedWhenUnlistedRequestHasNoToken(String method, String path) throws Exception {
+        assertDoesNotThrow(() -> mockMvc.perform(request(HttpMethod.valueOf(method), path)))
+                .andExpect(status().isUnauthorized());
+
+        verifyNoInteractions(authService, sportsCenterService);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "GET, /unknown, USER",
+            "GET, /unknown, HEAD_ADMIN",
+            "PUT, /sports-centers/00000000-0000-0000-0000-000000000001, USER",
+            "PUT, /sports-centers/00000000-0000-0000-0000-000000000001, HEAD_ADMIN",
+            "GET, /error, USER",
+            "GET, /error, HEAD_ADMIN"
+    })
+    public void shouldReturnForbiddenWhenUnlistedRequestHasValidToken(String method, String path, UserRole role)
+            throws Exception {
+        Long userId = 5L;
+        AppUserEntity user = new AppUserEntity(userId, "user5", "encoded-password", EnumSet.of(UserRole.USER, role));
+        String accessToken = accessTokenForActiveSession(user);
+        when(appUserRepository.findById(userId)).thenReturn(Optional.of(user));
+
+        assertDoesNotThrow(() -> mockMvc.perform(request(HttpMethod.valueOf(method), path)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)))
+                .andExpect(status().isForbidden());
+
+        verifyNoInteractions(authService, sportsCenterService);
+    }
+
+    @Test
+    public void shouldAllowHeadRequestForExistingSportsCenterWithoutToken() throws Exception {
+        UUID sportsCenterId = UUID.randomUUID();
+        SportsCenter sportsCenter = mock(SportsCenter.class);
+        when(sportsCenterService.get(sportsCenterId)).thenReturn(Optional.of(sportsCenter));
+
+        assertDoesNotThrow(() -> mockMvc.perform(head("/sports-centers/{id}", sportsCenterId)))
+                .andExpect(status().isOk());
+
+        verify(sportsCenterService).get(sportsCenterId);
+    }
+
+    @Test
+    public void shouldReturnNotFoundForHeadRequestWhenSportsCenterDoesNotExist() throws Exception {
+        UUID sportsCenterId = UUID.randomUUID();
+        when(sportsCenterService.get(sportsCenterId)).thenReturn(Optional.empty());
+
+        assertDoesNotThrow(() -> mockMvc.perform(head("/sports-centers/{id}", sportsCenterId)))
+                .andExpect(status().isNotFound())
+                .andExpect(content().string(""));
+
+        verify(sportsCenterService).get(sportsCenterId);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    public void shouldPreserveInternalServerErrorDuringErrorDispatch(boolean authenticated) throws Exception {
+        int expectedStatus = 500;
+        MockHttpServletRequestBuilder errorRequest = get("/error")
+                .with(httpRequest -> { httpRequest.setDispatcherType(DispatcherType.ERROR); return httpRequest; })
+                .requestAttr(RequestDispatcher.ERROR_STATUS_CODE, expectedStatus)
+                .requestAttr(RequestDispatcher.ERROR_REQUEST_URI, "/sports-centers");
+        if (authenticated) {
+            Long userId = 5L;
+            AppUserEntity user = new AppUserEntity(userId, "user5", "encoded-password", Set.of(UserRole.USER));
+            String accessToken = accessTokenForActiveSession(user);
+            when(appUserRepository.findById(userId)).thenReturn(Optional.of(user));
+            errorRequest.header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken);
+        }
+
+        assertDoesNotThrow(() -> mockMvc.perform(errorRequest))
+                .andExpect(status().is(expectedStatus))
+                .andExpect(jsonPath("$.status").value(expectedStatus));
+
+        verifyNoInteractions(authService, sportsCenterService);
     }
 
     private AbstractMockHttpServletRequestBuilder<?> sportsCenterRequest(String method, UUID sportsCenterId) {

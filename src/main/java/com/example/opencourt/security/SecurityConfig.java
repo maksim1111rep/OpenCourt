@@ -2,6 +2,7 @@ package com.example.opencourt.security;
 
 import com.example.opencourt.auth.service.DatabaseJwtAuthoritiesConverter;
 import com.nimbusds.jose.jwk.source.ImmutableSecret;
+import jakarta.servlet.DispatcherType;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -48,17 +49,19 @@ public class SecurityConfig {
                 .formLogin(form -> form.disable())
                 .httpBasic(basic -> basic.disable())
                 .authorizeHttpRequests(auth -> auth
+                        .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers(HttpMethod.POST, "/auth/register").permitAll()
                         .requestMatchers(HttpMethod.POST, "/auth/login").permitAll()
                         .requestMatchers(HttpMethod.POST, "/auth/refresh").permitAll()
                         .requestMatchers(HttpMethod.POST, "/auth/logout").permitAll()
                         .requestMatchers(HttpMethod.GET, "/sports-centers/{id}").permitAll()
+                        .requestMatchers(HttpMethod.HEAD, "/sports-centers/{id}").permitAll()
                         .requestMatchers(HttpMethod.POST, "/sports-centers").hasAnyRole("HEAD_ADMIN", "CENTER_CREATOR")
                         .requestMatchers(HttpMethod.PATCH, "/sports-centers/{id}")
                         .hasAnyRole("HEAD_ADMIN", "CENTER_CREATOR")
                         .requestMatchers(HttpMethod.DELETE, "/sports-centers/{id}")
                         .hasAnyRole("HEAD_ADMIN", "CENTER_CREATOR")
-                        .anyRequest().permitAll())
+                        .anyRequest().denyAll())
                 .oauth2ResourceServer(oauth2 -> oauth2.jwt(Customizer.withDefaults()));
         return http.build();
     }
