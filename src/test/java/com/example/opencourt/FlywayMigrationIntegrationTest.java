@@ -5,6 +5,8 @@ import com.example.opencourt.sportscenters.persistence.PendingImageUploadEntity;
 import com.example.opencourt.sportscenters.repository.PendingImageDeletionRepository;
 import com.example.opencourt.sportscenters.repository.PendingImageUploadRepository;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
@@ -153,7 +155,7 @@ public class FlywayMigrationIntegrationTest {
 
     @Test
     public void applicationShouldStartWithMigratedDatabase() {
-        String expectedVersion = "12";
+        String expectedVersion = "13";
         String lastSuccessMigration = jdbcTemplate.queryForObject(
                 """
                         WITH max_version_installed_rank AS (
@@ -263,6 +265,74 @@ public class FlywayMigrationIntegrationTest {
         List<String> remainingRoles = jdbcTemplate.queryForList(
                 "SELECT role FROM app_users_role WHERE user_id = ?", String.class, remainingUserId);
         assertEquals(expectedRoles, remainingRoles);
+    }
+
+    @Test
+    public void shouldRejectDuplicateSportsCenterAdminAssignment() {
+        UUID sportsCenterId = createSportsCenter("Center", "Moscow", "Lenina 1", "+79001234567");
+        Long userId = createAppUser("duplicate_admin");
+        jdbcTemplate.update("INSERT INTO sports_center_admin (sports_center_id, user_id) VALUES (?, ?)",
+                sportsCenterId, userId);
+
+        assertThrows(DataIntegrityViolationException.class, () -> jdbcTemplate.update(
+                "INSERT INTO sports_center_admin (sports_center_id, user_id) VALUES (?, ?)", sportsCenterId, userId));
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    public void shouldRejectSportsCenterAdminAssignmentWhenReferencedEntityIsMissing(boolean missingCenter) {
+        UUID sportsCenterId = missingCenter ? UUID.randomUUID()
+                : createSportsCenter("Center", "Moscow", "Lenina 1", "+79001234567");
+        Long userId = missingCenter ? createAppUser("missing_center_admin") : Long.MAX_VALUE;
+
+        assertThrows(DataIntegrityViolationException.class, () -> jdbcTemplate.update(
+                "INSERT INTO sports_center_admin (sports_center_id, user_id) VALUES (?, ?)", sportsCenterId, userId));
+    }
+
+    @Test
+    @Transactional
+    public void shouldDeleteOnlyRelatedAdminAssignmentsWhenSportsCenterIsDeleted() {
+        UUID deletedCenterId = createSportsCenter("Center 1", "Moscow", "Lenina 1", "+79001234567");
+        UUID remainingCenterId = createSportsCenter("Center 2", "Moscow", "Lenina 2", "+79001234568");
+        Long adminId1 = createAppUser("center_admin1");
+        Long adminId2 = createAppUser("center_admin2");
+        jdbcTemplate.update("""
+                INSERT INTO sports_center_admin (sports_center_id, user_id) VALUES (?, ?), (?, ?), (?, ?)
+                """, deletedCenterId, adminId1, deletedCenterId, adminId2, remainingCenterId, adminId1);
+        Integer expectedDeletedCenterAssignmentCount = 0;
+        List<Long> expectedRemainingAdminIds = List.of(adminId1);
+
+        assertDoesNotThrow(() -> deleteSportsCenter(deletedCenterId));
+
+        Integer deletedCenterAssignmentCount = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM sports_center_admin WHERE sports_center_id = ?", Integer.class, deletedCenterId);
+        List<Long> remainingAdminIds = jdbcTemplate.queryForList(
+                "SELECT user_id FROM sports_center_admin WHERE sports_center_id = ?", Long.class, remainingCenterId);
+        assertEquals(expectedDeletedCenterAssignmentCount, deletedCenterAssignmentCount);
+        assertEquals(expectedRemainingAdminIds, remainingAdminIds);
+    }
+
+    @Test
+    @Transactional
+    public void shouldDeleteOnlyRelatedAdminAssignmentsWhenUserIsDeleted() {
+        UUID sportsCenterId1 = createSportsCenter("Center 1", "Moscow", "Lenina 1", "+79001234567");
+        UUID sportsCenterId2 = createSportsCenter("Center 2", "Moscow", "Lenina 2", "+79001234568");
+        Long deletedUserId = createAppUser("deleted_admin");
+        Long remainingUserId = createAppUser("remaining_admin");
+        jdbcTemplate.update("""
+                INSERT INTO sports_center_admin (sports_center_id, user_id) VALUES (?, ?), (?, ?), (?, ?)
+                """, sportsCenterId1, deletedUserId, sportsCenterId2, deletedUserId, sportsCenterId1, remainingUserId);
+        Integer expectedDeletedUserAssignmentCount = 0;
+        List<UUID> expectedRemainingCenterIds = List.of(sportsCenterId1);
+
+        assertDoesNotThrow(() -> deleteAppUser(deletedUserId));
+
+        Integer deletedUserAssignmentCount = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM sports_center_admin WHERE user_id = ?", Integer.class, deletedUserId);
+        List<UUID> remainingCenterIds = jdbcTemplate.queryForList(
+                "SELECT sports_center_id FROM sports_center_admin WHERE user_id = ?", UUID.class, remainingUserId);
+        assertEquals(expectedDeletedUserAssignmentCount, deletedUserAssignmentCount);
+        assertEquals(expectedRemainingCenterIds, remainingCenterIds);
     }
 
     @Test

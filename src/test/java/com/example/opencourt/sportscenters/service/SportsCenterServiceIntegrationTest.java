@@ -12,10 +12,14 @@ import com.example.opencourt.sportscenters.persistence.PhotoEntity;
 import com.example.opencourt.sportscenters.persistence.SportsCenterEntity;
 import com.example.opencourt.sportscenters.persistence.TimeRangeEntity;
 import com.example.opencourt.sportscenters.repository.SportsCenterRepository;
+import com.example.opencourt.sportscenters.service.exception.SportsCenterNotFoundException;
 import com.example.opencourt.storage.StorageService;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
@@ -182,6 +186,92 @@ public class SportsCenterServiceIntegrationTest {
     }
 
     @Test
+    public void shouldRecognizeEveryAssignedSportsCenterAdmin() {
+        SportsCenterEntity sportsCenter = createSportsCenter();
+        Long adminId1 = createAppUser("admin1");
+        Long adminId2 = createAppUser("admin2");
+        jdbcTemplate.update("INSERT INTO sports_center_admin (sports_center_id, user_id) VALUES (?, ?), (?, ?)",
+                sportsCenter.getId(), adminId1, sportsCenter.getId(), adminId2);
+
+        boolean isAdmin1 = assertDoesNotThrow(() -> sportsCenterService.isAdmin(sportsCenter.getId(), adminId1));
+        boolean isAdmin2 = assertDoesNotThrow(() -> sportsCenterService.isAdmin(sportsCenter.getId(), adminId2));
+
+        assertTrue(isAdmin1);
+        assertTrue(isAdmin2);
+    }
+
+    @Test
+    public void shouldRecognizeAdminOnlyForAssignedSportsCenters() {
+        SportsCenterEntity sportsCenter1 = createSportsCenter();
+        SportsCenterEntity sportsCenter2 = createSportsCenter();
+        SportsCenterEntity otherSportsCenter = createSportsCenter();
+        Long adminId = createAppUser("shared_admin");
+        jdbcTemplate.update("INSERT INTO sports_center_admin (sports_center_id, user_id) VALUES (?, ?), (?, ?)",
+                sportsCenter1.getId(), adminId, sportsCenter2.getId(), adminId);
+
+        boolean isAdmin1 = assertDoesNotThrow(() -> sportsCenterService.isAdmin(sportsCenter1.getId(), adminId));
+        boolean isAdmin2 = assertDoesNotThrow(() -> sportsCenterService.isAdmin(sportsCenter2.getId(), adminId));
+        boolean isAdminOfOtherCenter =
+                assertDoesNotThrow(() -> sportsCenterService.isAdmin(otherSportsCenter.getId(), adminId));
+
+        assertTrue(isAdmin1);
+        assertTrue(isAdmin2);
+        assertFalse(isAdminOfOtherCenter);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"false, false", "false, true", "true, false", "true, true"})
+    public void shouldRecognizeAdminRegardlessOfApprovalAndOwnership(boolean approved, boolean hasOwner) {
+        SportsCenterEntity sportsCenter = createSportsCenter();
+        Long adminId = createAppUser("admin_" + approved + "_" + hasOwner);
+        if (approved) {
+            sportsCenter.approve();
+        }
+        if (hasOwner) {
+            sportsCenter.setOwnerId(createAppUser("owner_" + approved + "_" + hasOwner));
+        }
+        sportsCenterRepository.save(sportsCenter);
+        jdbcTemplate.update("INSERT INTO sports_center_admin (sports_center_id, user_id) VALUES (?, ?)",
+                sportsCenter.getId(), adminId);
+
+        boolean isAdmin = assertDoesNotThrow(() -> sportsCenterService.isAdmin(sportsCenter.getId(), adminId));
+
+        assertTrue(isAdmin);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    public void shouldReturnPersistedOwnerIdRegardlessOfApproval(boolean approved) {
+        Long expectedOwnerId = createAppUser("get_owner_" + approved);
+        SportsCenterEntity sportsCenter = createSportsCenter();
+        sportsCenter.setOwnerId(expectedOwnerId);
+        if (approved) {
+            sportsCenter.approve();
+        }
+        sportsCenterRepository.save(sportsCenter);
+
+        Long ownerId = assertDoesNotThrow(() -> sportsCenterService.getOwnerId(sportsCenter.getId()));
+
+        assertEquals(expectedOwnerId, ownerId);
+    }
+
+    @Test
+    public void shouldReturnNullOwnerIdWhenPersistedSportsCenterHasNoOwner() {
+        SportsCenterEntity sportsCenter = createSportsCenter();
+
+        Long ownerId = assertDoesNotThrow(() -> sportsCenterService.getOwnerId(sportsCenter.getId()));
+
+        assertNull(ownerId);
+    }
+
+    @Test
+    public void shouldThrowNotFoundWhenGettingOwnerOfMissingSportsCenter() {
+        UUID sportsCenterId = UUID.randomUUID();
+
+        assertThrows(SportsCenterNotFoundException.class, () -> sportsCenterService.getOwnerId(sportsCenterId));
+    }
+
+    @Test
     public void shouldReturnPersistedSportsCenterWhenApprovedCenterIsPatched() throws IOException {
         String updatedCenterName = "Updated Center", updatedCourtName = "Updated Court", newCourtName = "New Court";
         String retainedImageKey = "retained-photo.jpg", deletedImageKey = "deleted-photo.png";
@@ -336,6 +426,17 @@ public class SportsCenterServiceIntegrationTest {
         assertEquals(expectedPendingImageKeys, pendingImageKeys);
         verify(storageService).delete(failedImageKey);
         verify(storageService).delete(deletedImageKey);
+    }
+
+    private SportsCenterEntity createSportsCenter() {
+        SportsCenterEntity sportsCenter = new SportsCenterEntity("Center", "Moscow", "Lenina 1", "+79001234567");
+        return sportsCenterRepository.save(sportsCenter);
+    }
+
+    private Long createAppUser(String username) {
+        return jdbcTemplate.queryForObject("""
+                INSERT INTO app_users (username, password_hash) VALUES (?, 'encoded-password') RETURNING id
+                """, Long.class, username);
     }
 
     private SportsCenterEntity createSportsCenterWithPhotos(String imageKey1, String imageKey2) {

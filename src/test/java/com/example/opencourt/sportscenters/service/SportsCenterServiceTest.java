@@ -151,6 +151,58 @@ public class SportsCenterServiceTest {
         verify(sportsCenterRepository).findById(sportsCenterId);
     }
 
+    @ParameterizedTest
+    @ValueSource(longs = {5L, 6L})
+    public void shouldReturnTrueWhenUserIsAmongSportsCenterAdmins(Long userId) {
+        UUID sportsCenterId = UUID.randomUUID();
+        SportsCenterEntity sportsCenter = mock(SportsCenterEntity.class);
+        when(sportsCenter.getAdminIds()).thenReturn(Set.of(5L, 6L));
+        when(sportsCenterRepository.findById(sportsCenterId)).thenReturn(Optional.of(sportsCenter));
+
+        boolean isAdmin = assertDoesNotThrow(() -> sportsCenterService.isAdmin(sportsCenterId, userId));
+
+        assertTrue(isAdmin);
+        verify(sportsCenterRepository).findById(sportsCenterId);
+    }
+
+    @Test
+    public void shouldReturnFalseWhenUserIsNotAmongSportsCenterAdmins() {
+        UUID sportsCenterId = UUID.randomUUID();
+        Long userId = 7L;
+        SportsCenterEntity sportsCenter = mock(SportsCenterEntity.class);
+        when(sportsCenter.getAdminIds()).thenReturn(Set.of(5L, 6L));
+        when(sportsCenterRepository.findById(sportsCenterId)).thenReturn(Optional.of(sportsCenter));
+
+        boolean isAdmin = assertDoesNotThrow(() -> sportsCenterService.isAdmin(sportsCenterId, userId));
+
+        assertFalse(isAdmin);
+        verify(sportsCenterRepository).findById(sportsCenterId);
+    }
+
+    @Test
+    public void shouldReturnFalseWhenSportsCenterHasNoAdmins() {
+        UUID sportsCenterId = UUID.randomUUID();
+        Long userId = 5L;
+        SportsCenterEntity sportsCenter = new SportsCenterEntity();
+        when(sportsCenterRepository.findById(sportsCenterId)).thenReturn(Optional.of(sportsCenter));
+
+        boolean isAdmin = assertDoesNotThrow(() -> sportsCenterService.isAdmin(sportsCenterId, userId));
+
+        assertFalse(isAdmin);
+        verify(sportsCenterRepository).findById(sportsCenterId);
+    }
+
+    @Test
+    public void shouldThrowNotFoundWhenCheckingAdminOfMissingSportsCenter() {
+        UUID sportsCenterId = UUID.randomUUID();
+        Long userId = 5L;
+        when(sportsCenterRepository.findById(sportsCenterId)).thenReturn(Optional.empty());
+
+        assertThrows(SportsCenterNotFoundException.class, () -> sportsCenterService.isAdmin(sportsCenterId, userId));
+
+        verify(sportsCenterRepository).findById(sportsCenterId);
+    }
+
     @Test
     public void shouldCreateSportsCenterWhenValidData() throws IOException {
         Long ownerId = 5L;

@@ -66,6 +66,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -363,7 +364,7 @@ public class SecurityConfigHttpTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"PATCH, USER", "DELETE, USER", "PATCH, CENTER_ADMIN", "DELETE, CENTER_ADMIN"})
+    @CsvSource({"PATCH, USER", "DELETE, USER", "DELETE, CENTER_ADMIN"})
     public void shouldRejectSportsCenterMutationWhenOwnerRoleIsNotAllowed(String method, UserRole role)
             throws Exception {
         Long userId = 5L;
@@ -382,13 +383,13 @@ public class SecurityConfigHttpTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"PATCH, 200", "DELETE, 204"})
-    public void shouldAllowSportsCenterMutationWhenCreatorOwnsCenter(String method, int expectedStatus)
+    @CsvSource({"PATCH, CENTER_CREATOR, 200", "DELETE, CENTER_CREATOR, 204", "PATCH, CENTER_ADMIN, 200"})
+    public void shouldAllowSportsCenterMutationWhenOwnerRoleIsAllowed(String method, UserRole role, int expectedStatus)
             throws Exception {
         Long userId = 5L;
         UUID sportsCenterId = UUID.randomUUID();
         AppUserEntity user = new AppUserEntity(userId, "user5", "encoded-password",
-                Set.of(UserRole.USER, UserRole.CENTER_CREATOR));
+                Set.of(UserRole.USER, role));
         String accessToken = accessTokenForActiveSession(user);
         when(appUserRepository.findById(userId)).thenReturn(Optional.of(user));
         when(sportsCenterService.getOwnerId(sportsCenterId)).thenReturn(userId);
@@ -401,6 +402,96 @@ public class SecurityConfigHttpTest {
                 .andExpect(status().is(expectedStatus));
 
         verifySportsCenterMutation(method, sportsCenterId);
+    }
+
+    @ParameterizedTest
+    @CsvSource(value = {"6, false", "NULL, false", "6, true"}, nullValues = "NULL")
+    public void shouldAllowPatchingWhenCenterAdminIsAssigned(Long ownerId, boolean hasCreatorRole) throws Exception {
+        Long userId = 5L;
+        UUID sportsCenterId = UUID.randomUUID();
+        Set<UserRole> roles = EnumSet.of(UserRole.USER, UserRole.CENTER_ADMIN);
+        if (hasCreatorRole) {
+            roles.add(UserRole.CENTER_CREATOR);
+        }
+        AppUserEntity user = new AppUserEntity(userId, "user5", "encoded-password", roles);
+        String accessToken = accessTokenForActiveSession(user);
+        when(appUserRepository.findById(userId)).thenReturn(Optional.of(user));
+        when(sportsCenterService.getOwnerId(sportsCenterId)).thenReturn(ownerId);
+        when(sportsCenterService.isAdmin(sportsCenterId, userId)).thenReturn(true);
+        when(versionEntityTagCodec.parseVersion(ENTITY_TAG)).thenReturn(EXPECTED_VERSION);
+        when(sportsCenterService.patch(eq(sportsCenterId), any(), any(), eq(EXPECTED_VERSION)))
+                .thenReturn(mock(SportsCenter.class));
+
+        assertDoesNotThrow(() -> mockMvc.perform(sportsCenterRequest("PATCH", sportsCenterId)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)))
+                .andExpect(status().isOk());
+
+        verifySportsCenterMutation("PATCH", sportsCenterId);
+    }
+
+    @ParameterizedTest
+    @CsvSource(value = {"6", "NULL"}, nullValues = "NULL")
+    public void shouldRejectPatchingWhenCenterAdminIsNotOwnerOrAssigned(Long ownerId) throws Exception {
+        Long userId = 5L;
+        UUID sportsCenterId = UUID.randomUUID();
+        AppUserEntity user = new AppUserEntity(userId, "user5", "encoded-password",
+                Set.of(UserRole.USER, UserRole.CENTER_ADMIN));
+        String accessToken = accessTokenForActiveSession(user);
+        when(appUserRepository.findById(userId)).thenReturn(Optional.of(user));
+        when(sportsCenterService.getOwnerId(sportsCenterId)).thenReturn(ownerId);
+        when(sportsCenterService.isAdmin(sportsCenterId, userId)).thenReturn(false);
+
+        assertDoesNotThrow(() -> mockMvc.perform(sportsCenterRequest("PATCH", sportsCenterId)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)))
+                .andExpect(status().isForbidden());
+
+        verifyNoSportsCenterMutation();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"USER", "CENTER_CREATOR"})
+    public void shouldRejectPatchingWhenAssignedUserHasNoAdminRole(UserRole role) throws Exception {
+        Long userId = 5L;
+        Long ownerId = 6L;
+        UUID sportsCenterId = UUID.randomUUID();
+        AppUserEntity user = new AppUserEntity(userId, "user5", "encoded-password", EnumSet.of(UserRole.USER, role));
+        String accessToken = accessTokenForActiveSession(user);
+        when(appUserRepository.findById(userId)).thenReturn(Optional.of(user));
+        when(sportsCenterService.getOwnerId(sportsCenterId)).thenReturn(ownerId);
+        when(sportsCenterService.isAdmin(sportsCenterId, userId)).thenReturn(true);
+
+        assertDoesNotThrow(() -> mockMvc.perform(sportsCenterRequest("PATCH", sportsCenterId)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)))
+                .andExpect(status().isForbidden());
+
+        verifyNoSportsCenterMutation();
+    }
+
+    @Test
+    public void shouldRejectPatchingWithSameTokenWhenAssignedAdminRoleIsRevoked() throws Exception {
+        Long userId = 5L;
+        Long ownerId = 6L;
+        UUID sportsCenterId = UUID.randomUUID();
+        AppUserEntity admin = new AppUserEntity(userId, "user5", "encoded-password",
+                Set.of(UserRole.USER, UserRole.CENTER_CREATOR, UserRole.CENTER_ADMIN));
+        AppUserEntity creator = new AppUserEntity(userId, "user5", "encoded-password",
+                Set.of(UserRole.USER, UserRole.CENTER_CREATOR));
+        String accessToken = accessTokenForActiveSession(admin);
+        when(appUserRepository.findById(userId)).thenReturn(Optional.of(admin)).thenReturn(Optional.of(creator));
+        when(sportsCenterService.getOwnerId(sportsCenterId)).thenReturn(ownerId);
+        when(sportsCenterService.isAdmin(sportsCenterId, userId)).thenReturn(true);
+        when(versionEntityTagCodec.parseVersion(ENTITY_TAG)).thenReturn(EXPECTED_VERSION);
+        when(sportsCenterService.patch(eq(sportsCenterId), any(), any(), eq(EXPECTED_VERSION)))
+                .thenReturn(mock(SportsCenter.class));
+
+        assertDoesNotThrow(() -> mockMvc.perform(sportsCenterRequest("PATCH", sportsCenterId)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)))
+                .andExpect(status().isOk());
+        assertDoesNotThrow(() -> mockMvc.perform(sportsCenterRequest("PATCH", sportsCenterId)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)))
+                .andExpect(status().isForbidden());
+
+        verifySportsCenterMutation("PATCH", sportsCenterId);
     }
 
     @ParameterizedTest
@@ -477,6 +568,7 @@ public class SecurityConfigHttpTest {
     @ParameterizedTest
     @CsvSource({
             "PATCH, CENTER_CREATOR, 404",
+            "PATCH, CENTER_ADMIN, 404",
             "PATCH, HEAD_ADMIN, 404",
             "DELETE, CENTER_CREATOR, 204",
             "DELETE, HEAD_ADMIN, 204"
@@ -500,9 +592,9 @@ public class SecurityConfigHttpTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"PATCH, 200", "DELETE, 204"})
-    public void shouldRejectSportsCenterMutationWithSameTokenWhenCreatorRoleIsRevoked(String method, int expectedStatus)
-            throws Exception {
+    @CsvSource({"PATCH, 200, 200", "DELETE, 204, 403"})
+    public void shouldUseRemainingRolesForOwnerWhenCreatorRoleIsRevoked(
+            String method, int expectedStatus, int expectedStatusAfterRevocation) throws Exception {
         Long userId = 5L;
         UUID sportsCenterId = UUID.randomUUID();
         Set<UserRole> creatorRoles = Set.of(UserRole.USER, UserRole.CENTER_CREATOR, UserRole.CENTER_ADMIN);
@@ -521,9 +613,13 @@ public class SecurityConfigHttpTest {
                 .andExpect(status().is(expectedStatus));
         assertDoesNotThrow(() -> mockMvc.perform(sportsCenterRequest(method, sportsCenterId)
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)))
-                .andExpect(status().isForbidden());
+                .andExpect(status().is(expectedStatusAfterRevocation));
 
-        verifySportsCenterMutation(method, sportsCenterId);
+        if (method.equals("PATCH")) {
+            verify(sportsCenterService, times(2)).patch(eq(sportsCenterId), any(), any(), eq(EXPECTED_VERSION));
+        } else {
+            verifySportsCenterMutation(method, sportsCenterId);
+        }
     }
 
     @ParameterizedTest
