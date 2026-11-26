@@ -15,11 +15,9 @@ import com.example.opencourt.sportscenters.model.SportsCenter;
 import com.example.opencourt.sportscenters.service.SportsCenterService;
 import com.example.opencourt.sportscenters.service.exception.SportsCenterVersionConflictException;
 import com.example.opencourt.sportscenters.service.exception.SportsCenterVersionRequiredException;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.ComponentScan;
 import org.springframework.context.annotation.FilterType;
@@ -28,15 +26,12 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.mock.web.MockPart;
-import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
-import org.springframework.security.web.method.annotation.AuthenticationPrincipalArgumentResolver;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.util.MultiValueMap;
-import org.springframework.web.method.support.HandlerMethodArgumentResolver;
-import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 import org.springframework.web.multipart.MultipartFile;
 import tools.jackson.databind.ObjectMapper;
 
@@ -60,23 +55,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @WebMvcTest(controllers = SportsCenterController.class, excludeFilters = @ComponentScan.Filter(
         type = FilterType.ASSIGNABLE_TYPE, classes = DatabaseJwtAuthoritiesConverter.class))
-@Import({PatchFieldValidatorConfig.class, PatchFieldValueExtractor.class,
-        SportsCenterControllerTest.AuthenticationPrincipalConfig.class})
+@Import({PatchFieldValidatorConfig.class, PatchFieldValueExtractor.class})
 public class SportsCenterControllerTest {
-
-    @TestConfiguration
-    static class AuthenticationPrincipalConfig implements WebMvcConfigurer {
-
-        @Override
-        public void addArgumentResolvers(List<HandlerMethodArgumentResolver> resolvers) {
-            resolvers.add(new AuthenticationPrincipalArgumentResolver());
-        }
-    }
-
-    @AfterEach
-    public void clearSecurityContext() {
-        SecurityContextHolder.clearContext();
-    }
 
     @Autowired
     private MockMvc mockMvc;
@@ -145,10 +125,7 @@ public class SportsCenterControllerTest {
                         .part(metadataPart)
                         .file(photoFile1)
                         .file(photoFile2)
-                        .with(httpRequest -> {
-                            SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(jwt));
-                            return httpRequest;
-                        })
+                        .principal(new JwtAuthenticationToken(jwt))
                         .with(httpRequest -> { httpRequest.setMethod("POST"); return httpRequest; })
                         .accept(MediaType.APPLICATION_JSON))
                 .andExpectAll(status().isCreated(), content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON),
@@ -245,6 +222,7 @@ public class SportsCenterControllerTest {
 
         mockMvc.perform(multipart("/sports-centers/{id}", sportsCenterId)
                         .part(metadataPart)
+                        .principal(headAdminAuthentication())
                         .with(httpRequest -> { httpRequest.setMethod("PATCH"); return httpRequest; })
                         .header(HttpHeaders.IF_MATCH, entityTag)
                         .accept(MediaType.APPLICATION_JSON))
@@ -285,6 +263,7 @@ public class SportsCenterControllerTest {
         when(versionEntityTagCodec.parseVersion(entityTag)).thenReturn(expectedVersion);
 
         mockMvc.perform(delete("/sports-centers/{id}", sportsCenterId)
+                        .principal(headAdminAuthentication())
                         .header(HttpHeaders.IF_MATCH, entityTag))
                 .andExpectAll(status().isNoContent(), content().string(""));
         verify(versionEntityTagCodec).parseVersion(entityTag);
@@ -296,7 +275,7 @@ public class SportsCenterControllerTest {
         UUID sportsCenterId = UUID.randomUUID();
         when(versionEntityTagCodec.parseVersion(null)).thenReturn(null);
 
-        mockMvc.perform(delete("/sports-centers/{id}", sportsCenterId))
+        mockMvc.perform(delete("/sports-centers/{id}", sportsCenterId).principal(headAdminAuthentication()))
                 .andExpectAll(status().isNoContent(), content().string(""));
 
         verify(versionEntityTagCodec).parseVersion(null);
@@ -310,6 +289,7 @@ public class SportsCenterControllerTest {
         when(versionEntityTagCodec.parseVersion(entityTag)).thenThrow(new InvalidEntityTagException());
 
         mockMvc.perform(delete("/sports-centers/{id}", sportsCenterId)
+                        .principal(headAdminAuthentication())
                         .header(HttpHeaders.IF_MATCH, entityTag))
                 .andExpect(status().isBadRequest())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
@@ -327,7 +307,7 @@ public class SportsCenterControllerTest {
         doThrow(new SportsCenterVersionRequiredException())
                 .when(sportsCenterService).delete(sportsCenterId, null);
 
-        mockMvc.perform(delete("/sports-centers/{id}", sportsCenterId))
+        mockMvc.perform(delete("/sports-centers/{id}", sportsCenterId).principal(headAdminAuthentication()))
                 .andExpect(status().isPreconditionRequired())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
                 .andExpect(jsonPath("$.status").value(428))
@@ -347,6 +327,7 @@ public class SportsCenterControllerTest {
                 .when(sportsCenterService).delete(sportsCenterId, expectedVersion);
 
         mockMvc.perform(delete("/sports-centers/{id}", sportsCenterId)
+                        .principal(headAdminAuthentication())
                         .header(HttpHeaders.IF_MATCH, entityTag))
                 .andExpect(status().isPreconditionFailed())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
@@ -355,6 +336,11 @@ public class SportsCenterControllerTest {
 
         verify(versionEntityTagCodec).parseVersion(entityTag);
         verify(sportsCenterService).delete(sportsCenterId, expectedVersion);
+    }
+
+    private JwtAuthenticationToken headAdminAuthentication() {
+        Jwt jwt = Jwt.withTokenValue("token").header("alg", "none").subject("5").build();
+        return new JwtAuthenticationToken(jwt, List.of(new SimpleGrantedAuthority("ROLE_HEAD_ADMIN")));
     }
 
     private void assertMultipartFile(String expectedFileName, String expectedContentType, byte[] expectedBytes,

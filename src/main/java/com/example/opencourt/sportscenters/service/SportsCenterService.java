@@ -6,6 +6,7 @@ import com.example.opencourt.sportscenters.mapper.SportsCenterMapper;
 import com.example.opencourt.sportscenters.model.SportsCenter;
 import com.example.opencourt.sportscenters.persistence.SportsCenterEntity;
 import com.example.opencourt.sportscenters.repository.SportsCenterRepository;
+import com.example.opencourt.sportscenters.service.exception.SportsCenterNotFoundException;
 import com.example.opencourt.sportscenters.service.patch.apply.SportsCenterApplier;
 import com.example.opencourt.sportscenters.service.patch.apply.SportsCenterApplyResult;
 import com.example.opencourt.sportscenters.service.patch.plan.SportsCenterPlanner;
@@ -95,6 +96,13 @@ public class SportsCenterService {
             return Optional.empty();
         }
         return Optional.of(sportsCenterMapper.toModel(approvedCenter.get()));
+    }
+
+    @Transactional(readOnly = true)
+    public Long getOwnerId(UUID sportsCenterId) {
+        SportsCenterEntity sportsCenter = sportsCenterRepository.findById(sportsCenterId)
+                .orElseThrow(() -> new SportsCenterNotFoundException(sportsCenterId));
+        return sportsCenter.getOwnerId();
     }
 
     public SportsCenter patch(UUID sportsCenterId, PatchSportsCenterRequest request,
