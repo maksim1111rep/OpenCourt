@@ -119,7 +119,7 @@ public class SportsCenterControllerTest {
                         .accept(MediaType.APPLICATION_JSON))
                 .andExpectAll(status().isCreated(), content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON),
                         jsonPath("$.id").value(createdSportsCenterId.toString()),
-                        jsonPath("$.approved").value(false));
+                        jsonPath("$.approved").doesNotExist(), jsonPath("$.ownerId").doesNotExist());
 
         ArgumentCaptor<CreateSportsCenterRequest> requestCaptor =
                 ArgumentCaptor.forClass(CreateSportsCenterRequest.class);
@@ -173,12 +173,12 @@ public class SportsCenterControllerTest {
 
         when(sportsCenterService.get(sportsCenterId)).thenReturn(Optional.of(expectedSportsCenter));
         when(expectedSportsCenter.id()).thenReturn(sportsCenterId);
-        when(expectedSportsCenter.approved()).thenReturn(true);
 
         mockMvc.perform(get("/sports-centers/{id}", sportsCenterId)
                         .accept(MediaType.APPLICATION_JSON))
                 .andExpectAll(status().isOk(), content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON),
-                        jsonPath("$.id").value(sportsCenterId.toString()), jsonPath("$.approved").value(true));
+                        jsonPath("$.id").value(sportsCenterId.toString()),
+                        jsonPath("$.approved").doesNotExist(), jsonPath("$.ownerId").doesNotExist());
         verify(sportsCenterService).get(sportsCenterId);
     }
 
@@ -204,7 +204,6 @@ public class SportsCenterControllerTest {
         metadataPart.getHeaders().setContentType(MediaType.APPLICATION_JSON);
         SportsCenter updatedSportsCenter = mock(SportsCenter.class);
         when(updatedSportsCenter.id()).thenReturn(sportsCenterId);
-        when(updatedSportsCenter.approved()).thenReturn(true);
         when(versionEntityTagCodec.parseVersion(entityTag)).thenReturn(expectedVersion);
         when(sportsCenterService.patch(eq(sportsCenterId), any(), any(), eq(expectedVersion)))
                 .thenReturn(updatedSportsCenter);
@@ -215,7 +214,8 @@ public class SportsCenterControllerTest {
                         .header(HttpHeaders.IF_MATCH, entityTag)
                         .accept(MediaType.APPLICATION_JSON))
                 .andExpectAll(status().isOk(), content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON),
-                        jsonPath("$.id").value(sportsCenterId.toString()), jsonPath("$.approved").value(true));
+                        jsonPath("$.id").value(sportsCenterId.toString()),
+                        jsonPath("$.approved").doesNotExist(), jsonPath("$.ownerId").doesNotExist());
 
         ArgumentCaptor<PatchSportsCenterRequest> requestCaptor = ArgumentCaptor.forClass(PatchSportsCenterRequest.class);
         ArgumentCaptor<MultiValueMap<String, MultipartFile>> filesCaptor = ArgumentCaptor.forClass(MultiValueMap.class);

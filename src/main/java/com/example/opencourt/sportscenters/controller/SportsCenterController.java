@@ -1,6 +1,7 @@
 package com.example.opencourt.sportscenters.controller;
 
 import com.example.opencourt.sportscenters.controller.etag.VersionEntityTagCodec;
+import com.example.opencourt.sportscenters.controller.response.SportsCenterResponse;
 import com.example.opencourt.sportscenters.controller.request.create.CreateSportsCenterRequest;
 import com.example.opencourt.sportscenters.controller.request.update.PatchSportsCenterRequest;
 import com.example.opencourt.sportscenters.service.SportsCenterService;
@@ -31,28 +32,30 @@ public class SportsCenterController {
     }
 
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    public ResponseEntity<SportsCenter> createSportsCenter(
+    public ResponseEntity<SportsCenterResponse> createSportsCenter(
             @Valid @RequestPart("metadata") CreateSportsCenterRequest request,
             @RequestParam MultiValueMap<String, MultipartFile> files) throws IOException {
-        return new ResponseEntity<>(sportsCenterService.create(request, files), HttpStatus.CREATED);
+        SportsCenter sportsCenter = sportsCenterService.create(request, files);
+        return new ResponseEntity<>(new SportsCenterResponse(sportsCenter), HttpStatus.CREATED);
     }
 
     @GetMapping("/{id}")
-    public ResponseEntity<SportsCenter> getSportsCenter(@PathVariable UUID id) {
+    public ResponseEntity<SportsCenterResponse> getSportsCenter(@PathVariable UUID id) {
         Optional<SportsCenter> optionalSportsCenter = sportsCenterService.get(id);
         if (optionalSportsCenter.isEmpty()) {
             return ResponseEntity.notFound().build();
         }
-        return new ResponseEntity<>(optionalSportsCenter.get(), HttpStatus.OK);
+        return new ResponseEntity<>(new SportsCenterResponse(optionalSportsCenter.get()), HttpStatus.OK);
     }
 
     @PatchMapping("/{id}")
-    public ResponseEntity<SportsCenter> patchSportsCenter(@PathVariable UUID id,
+    public ResponseEntity<SportsCenterResponse> patchSportsCenter(@PathVariable UUID id,
             @Valid @RequestPart("metadata") PatchSportsCenterRequest request,
             @RequestParam MultiValueMap<String, MultipartFile> files,
             @RequestHeader(value = HttpHeaders.IF_MATCH, required = false) String ifMatch) throws IOException {
         Long expectedVersion = versionEntityTagCodec.parseVersion(ifMatch);
-        return new ResponseEntity<>(sportsCenterService.patch(id, request, files, expectedVersion), HttpStatus.OK);
+        SportsCenter sportsCenter = sportsCenterService.patch(id, request, files, expectedVersion);
+        return new ResponseEntity<>(new SportsCenterResponse(sportsCenter), HttpStatus.OK);
     }
 
     @DeleteMapping("/{id}")
