@@ -38,6 +38,11 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockPart;
 import org.springframework.security.core.userdetails.UserDetailsService;
+import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
+import org.springframework.security.oauth2.jwt.JwsHeader;
+import org.springframework.security.oauth2.jwt.JwtClaimsSet;
+import org.springframework.security.oauth2.jwt.JwtEncoder;
+import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -46,6 +51,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 import tools.jackson.databind.ObjectMapper;
 
 import java.time.DayOfWeek;
+import java.time.Instant;
 import java.util.Arrays;
 import java.util.EnumSet;
 import java.util.List;
@@ -91,6 +97,9 @@ public class SecurityConfigHttpTest {
 
     @Autowired
     private JwtService jwtService;
+
+    @Autowired
+    private JwtEncoder jwtEncoder;
 
     @MockitoBean
     private AuthService authService;
@@ -169,6 +178,109 @@ public class SecurityConfigHttpTest {
                 .andExpect(status().isNotFound());
 
         verify(sportsCenterService).get(sportsCenterId);
+    }
+
+    @Test
+    public void shouldReturnExistingSportsCenterWithoutToken() throws Exception {
+        UUID sportsCenterId = UUID.randomUUID();
+        String sportsCenterName = "Center";
+        SportsCenter sportsCenter = mock(SportsCenter.class);
+        when(sportsCenter.id()).thenReturn(sportsCenterId);
+        when(sportsCenter.name()).thenReturn(sportsCenterName);
+        when(sportsCenterService.get(sportsCenterId)).thenReturn(Optional.of(sportsCenter));
+
+        assertDoesNotThrow(() -> mockMvc.perform(get("/sports-centers/{id}", sportsCenterId)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(sportsCenterId.toString()))
+                .andExpect(jsonPath("$.name").value(sportsCenterName));
+
+        verify(sportsCenterService).get(sportsCenterId);
+    }
+
+    @Test
+    public void shouldRejectCreatingSportsCenterWhenBearerTokenIsNotJwt() throws Exception {
+        assertDoesNotThrow(() -> mockMvc.perform(multipart("/sports-centers").part(createMetadataPart())
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer invalid-token")))
+                .andExpect(status().isUnauthorized());
+
+        verifyNoInteractions(sportsCenterService);
+    }
+
+    @Test
+    public void shouldRejectCreatingSportsCenterWhenTokenIsExpired() throws Exception {
+        mockActiveCreatorSession();
+        String accessToken = signedAccessToken("5", "10", Instant.now().minusSeconds(300));
+
+        assertDoesNotThrow(() -> mockMvc.perform(multipart("/sports-centers").part(createMetadataPart())
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)))
+                .andExpect(status().isUnauthorized());
+
+        verifyNoInteractions(sportsCenterService);
+    }
+
+    @ParameterizedTest
+    @CsvSource(value = {"NULL, 10", "abc, 10", "5, NULL", "5, abc"}, nullValues = "NULL")
+    public void shouldRejectCreatingSportsCenterWhenTokenIdentifiersAreInvalid(String subject, String sessionId)
+            throws Exception {
+        mockActiveCreatorSession();
+        String accessToken = signedAccessToken(subject, sessionId, Instant.now().plusSeconds(300));
+
+        assertDoesNotThrow(() -> mockMvc.perform(multipart("/sports-centers").part(createMetadataPart())
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)))
+                .andExpect(status().isUnauthorized());
+
+        verifyNoInteractions(sportsCenterService);
+    }
+
+    @Test
+    public void shouldRejectCreatingSportsCenterWhenTokenUserDoesNotExist() throws Exception {
+        AppUser user = new AppUser(5L, "user5", Set.of(UserRole.USER, UserRole.CENTER_CREATOR));
+        String accessToken = jwtService.generateAccessToken(user, SESSION_ID);
+        when(appUserRepository.findById(5L)).thenReturn(Optional.empty());
+        AppUserEntity sessionUser = new AppUserEntity(5L, "user5", "encoded-password", user.role());
+        when(authSessionRepository.findById(SESSION_ID))
+                .thenReturn(Optional.of(new AuthSessionEntity(SESSION_ID, sessionUser, null)));
+
+        assertDoesNotThrow(() -> mockMvc.perform(multipart("/sports-centers").part(createMetadataPart())
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)))
+                .andExpect(status().isUnauthorized());
+
+        verifyNoInteractions(sportsCenterService);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"missing", "revoked", "another-user"})
+    public void shouldRejectCreatingSportsCenterWhenTokenSessionIsInvalid(String sessionState) throws Exception {
+        Long userId = 5L;
+        AppUserEntity user = new AppUserEntity(userId, "user5", "encoded-password",
+                Set.of(UserRole.USER, UserRole.CENTER_CREATOR));
+        when(appUserRepository.findById(userId)).thenReturn(Optional.of(user));
+        Optional<AuthSessionEntity> session = switch (sessionState) {
+            case "missing" -> Optional.empty();
+            case "revoked" -> Optional.of(new AuthSessionEntity(SESSION_ID, user, Instant.now().minusSeconds(60)));
+            case "another-user" -> Optional.of(new AuthSessionEntity(SESSION_ID,
+                    new AppUserEntity(6L, "user6", "encoded-password", Set.of(UserRole.USER)), null));
+            default -> throw new IllegalArgumentException("Unknown session state: " + sessionState);
+        };
+        when(authSessionRepository.findById(SESSION_ID)).thenReturn(session);
+        String accessToken = jwtService.generateAccessToken(new AppUser(userId, "user5", user.getRoles()), SESSION_ID);
+
+        assertDoesNotThrow(() -> mockMvc.perform(multipart("/sports-centers").part(createMetadataPart())
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)))
+                .andExpect(status().isUnauthorized());
+
+        verifyNoInteractions(sportsCenterService);
+    }
+
+    @Test
+    public void shouldRejectPublicReadingWhenBearerTokenIsInvalid() throws Exception {
+        UUID sportsCenterId = UUID.randomUUID();
+
+        assertDoesNotThrow(() -> mockMvc.perform(get("/sports-centers/{id}", sportsCenterId)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer invalid-token")))
+                .andExpect(status().isUnauthorized());
+
+        verifyNoInteractions(sportsCenterService);
     }
 
     @Test
@@ -522,6 +634,26 @@ public class SecurityConfigHttpTest {
     private void verifyNoSportsCenterMutation() throws Exception {
         verify(sportsCenterService, never()).patch(any(), any(), any(), any());
         verify(sportsCenterService, never()).delete(any(), any());
+    }
+
+    private void mockActiveCreatorSession() {
+        AppUserEntity user = new AppUserEntity(5L, "user5", "encoded-password",
+                Set.of(UserRole.USER, UserRole.CENTER_CREATOR));
+        when(appUserRepository.findById(5L)).thenReturn(Optional.of(user));
+        when(authSessionRepository.findById(SESSION_ID))
+                .thenReturn(Optional.of(new AuthSessionEntity(SESSION_ID, user, null)));
+    }
+
+    private String signedAccessToken(String subject, String sessionId, Instant expiresAt) {
+        JwtClaimsSet.Builder claims = JwtClaimsSet.builder().issuedAt(expiresAt.minusSeconds(600)).expiresAt(expiresAt);
+        if (subject != null) {
+            claims.subject(subject);
+        }
+        if (sessionId != null) {
+            claims.claim("sessionId", sessionId);
+        }
+        JwsHeader header = JwsHeader.with(MacAlgorithm.HS256).build();
+        return jwtEncoder.encode(JwtEncoderParameters.from(header, claims.build())).getTokenValue();
     }
 
     private String accessTokenForActiveSession(AppUserEntity user) {
