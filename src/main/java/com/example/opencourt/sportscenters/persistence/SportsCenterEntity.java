@@ -29,6 +29,9 @@ public class SportsCenterEntity {
     @Column(name = "approved", nullable = false)
     private boolean approved = false;
 
+    @Column(name = "owner_id")
+    private Long ownerId;
+
     @OneToMany(
             mappedBy = "sportsCenter",
             cascade = CascadeType.ALL,
@@ -77,6 +80,14 @@ public class SportsCenterEntity {
 
     public boolean isApproved() {
         return approved;
+    }
+
+    public Long getOwnerId() {
+        return ownerId;
+    }
+
+    public void setOwnerId(Long ownerId) {
+        this.ownerId = ownerId;
     }
 
     public List<DayScheduleEntity> getWeekSchedule() {

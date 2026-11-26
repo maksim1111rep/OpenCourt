@@ -121,7 +121,8 @@ public class AuthServiceIntegrationTest {
 
     @AfterEach
     public void clearTables() {
-        jdbcTemplate.execute("TRUNCATE TABLE auth_refresh_tokens, auth_sessions, app_users_role, app_users");
+        jdbcTemplate.execute("TRUNCATE TABLE auth_refresh_tokens, auth_sessions, app_users_role, app_users, "
+                + "sports_center CASCADE");
     }
 
     @Test
