@@ -1,6 +1,8 @@
 package com.example.opencourt.security;
 
+import com.example.opencourt.auth.controller.request.LoginRequest;
 import com.example.opencourt.auth.controller.request.LogoutRequest;
+import com.example.opencourt.auth.controller.request.RefreshTokenRequest;
 import com.example.opencourt.auth.controller.request.RegisterRequest;
 import com.example.opencourt.auth.controller.response.LoginResponse;
 import com.example.opencourt.auth.service.AuthService;
@@ -9,6 +11,8 @@ import com.example.opencourt.sportscenters.controller.request.create.CreateSport
 import com.example.opencourt.sportscenters.model.DayType;
 import com.example.opencourt.storage.StorageService;
 import com.example.opencourt.user.AppUserRepository;
+import com.example.opencourt.user.persistence.AppUserEntity;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -18,12 +22,15 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockPart;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 import java.time.DayOfWeek;
@@ -31,8 +38,13 @@ import java.util.Arrays;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @SpringBootTest
@@ -60,8 +72,17 @@ public class SecuritySessionIntegrationTest {
     @Autowired
     private ObjectMapper objectMapper;
 
+    @Autowired
+    private PasswordEncoder passwordEncoder;
+
     @MockitoBean
     private StorageService storageService;
+
+    @AfterEach
+    public void clearTables() {
+        jdbcTemplate.execute("TRUNCATE TABLE auth_refresh_tokens, auth_sessions, app_users_role, app_users, "
+                + "sports_center CASCADE");
+    }
 
     @Test
     public void shouldRejectCreatingSportsCenterWithSameAccessTokenAfterLogout() throws Exception {
@@ -82,6 +103,111 @@ public class SecuritySessionIntegrationTest {
         assertDoesNotThrow(() -> mockMvc.perform(multipart("/sports-centers").part(createMetadataPart())
                         .header(HttpHeaders.AUTHORIZATION, authorization)))
                 .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    public void shouldCompleteAuthenticationLifecycleOverHttpAndRejectTokensAfterLogout() throws Exception {
+        String username = "creator", password = "password123";
+        LoginResponse registrationTokens = postForTokens(
+                "/auth/register", new RegisterRequest(username, password), 201);
+        Long userId = appUserRepository.findByUsername(username).orElseThrow().getId();
+        jdbcTemplate.update("INSERT INTO app_users_role (user_id, role) VALUES (?, 'CENTER_CREATOR')", userId);
+
+        assertDoesNotThrow(() -> mockMvc.perform(multipart("/sports-centers").part(createMetadataPart())
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + registrationTokens.accessToken())))
+                .andExpect(status().isCreated());
+        LoginResponse loginTokens = postForTokens("/auth/login", new LoginRequest(username, password), 200);
+        LoginResponse refreshedTokens = postForTokens(
+                "/auth/refresh", new RefreshTokenRequest(loginTokens.refreshToken()), 200);
+        assertNotEquals(loginTokens.refreshToken(), refreshedTokens.refreshToken());
+
+        assertDoesNotThrow(() -> mockMvc.perform(multipart("/sports-centers").part(createMetadataPart())
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + refreshedTokens.accessToken())))
+                .andExpect(status().isCreated());
+        assertDoesNotThrow(() -> mockMvc.perform(post("/auth/logout").contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsBytes(new LogoutRequest(refreshedTokens.refreshToken())))))
+                .andExpect(status().isNoContent());
+        assertDoesNotThrow(() -> mockMvc.perform(multipart("/sports-centers").part(createMetadataPart())
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + refreshedTokens.accessToken())))
+                .andExpect(status().isUnauthorized());
+        assertDoesNotThrow(() -> mockMvc.perform(post("/auth/refresh").contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsBytes(
+                                new RefreshTokenRequest(refreshedTokens.refreshToken())))))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    public void shouldKeepOtherSessionUsableOverHttpWhenLogoutSucceeds() throws Exception {
+        String username = "creator", password = "password123";
+        LoginResponse otherSessionTokens = postForTokens(
+                "/auth/register", new RegisterRequest(username, password), 201);
+        Long userId = appUserRepository.findByUsername(username).orElseThrow().getId();
+        jdbcTemplate.update("INSERT INTO app_users_role (user_id, role) VALUES (?, 'CENTER_CREATOR')", userId);
+        LoginResponse logoutSessionTokens = postForTokens("/auth/login", new LoginRequest(username, password), 200);
+        LogoutRequest logoutRequest = new LogoutRequest(logoutSessionTokens.refreshToken());
+
+        assertDoesNotThrow(() -> mockMvc.perform(post("/auth/logout").contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsBytes(logoutRequest))))
+                .andExpect(status().isNoContent());
+        assertDoesNotThrow(() -> mockMvc.perform(multipart("/sports-centers").part(createMetadataPart())
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + otherSessionTokens.accessToken())))
+                .andExpect(status().isCreated());
+        LoginResponse refreshedTokens = postForTokens(
+                "/auth/refresh", new RefreshTokenRequest(otherSessionTokens.refreshToken()), 200);
+
+        assertDoesNotThrow(() -> mockMvc.perform(multipart("/sports-centers").part(createMetadataPart())
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + refreshedTokens.accessToken())))
+                .andExpect(status().isCreated());
+    }
+
+    @Test
+    public void shouldReturnSameErrorWithoutCreatingTokensWhenLoginCredentialsAreInvalid() throws Exception {
+        String username = "user1", password = "password123";
+        appUserRepository.save(new AppUserEntity(username, passwordEncoder.encode(password)));
+        LoginRequest unknownUserRequest = new LoginRequest("unknown", password);
+        LoginRequest wrongPasswordRequest = new LoginRequest(username, "wrong-password");
+        int expectedSessionCount = 0, expectedRefreshTokenCount = 0;
+
+        MvcResult unknownUserResult = assertDoesNotThrow(() -> mockMvc.perform(post("/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsBytes(unknownUserRequest))))
+                .andExpect(status().isUnauthorized())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.title").value("Bad credentials"))
+                .andReturn();
+        assertEquals(expectedSessionCount,
+                jdbcTemplate.queryForObject("SELECT count(*) FROM auth_sessions", Integer.class));
+        assertEquals(expectedRefreshTokenCount,
+                jdbcTemplate.queryForObject("SELECT count(*) FROM auth_refresh_tokens", Integer.class));
+        MvcResult wrongPasswordResult = assertDoesNotThrow(() -> mockMvc.perform(post("/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsBytes(wrongPasswordRequest))))
+                .andExpect(status().isUnauthorized())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.title").value("Bad credentials"))
+                .andReturn();
+
+        JsonNode unknownUserError = objectMapper.readTree(unknownUserResult.getResponse().getContentAsString());
+        JsonNode wrongPasswordError = objectMapper.readTree(wrongPasswordResult.getResponse().getContentAsString());
+        assertNotNull(unknownUserError.get("detail"));
+        assertEquals(unknownUserError.get("detail"), wrongPasswordError.get("detail"));
+        assertEquals(expectedSessionCount,
+                jdbcTemplate.queryForObject("SELECT count(*) FROM auth_sessions", Integer.class));
+        assertEquals(expectedRefreshTokenCount,
+                jdbcTemplate.queryForObject("SELECT count(*) FROM auth_refresh_tokens", Integer.class));
+    }
+
+    private LoginResponse postForTokens(String path, Object request, int expectedStatus) throws Exception {
+        MvcResult result = assertDoesNotThrow(() -> mockMvc.perform(post(path).contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsBytes(request))))
+                .andExpect(status().is(expectedStatus))
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.accessToken").isNotEmpty())
+                .andExpect(jsonPath("$.refreshToken").isNotEmpty())
+                .andExpect(jsonPath("$.tokenType").value("Bearer"))
+                .andReturn();
+        return assertDoesNotThrow(() -> objectMapper.readValue(result.getResponse().getContentAsString(),
+                LoginResponse.class));
     }
 
     private MockPart createMetadataPart() {
