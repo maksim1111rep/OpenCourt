@@ -1,6 +1,7 @@
 package com.example.opencourt.sportscenters.controller;
 
 import com.example.opencourt.auth.service.DatabaseJwtAuthoritiesConverter;
+import com.example.opencourt.auth.service.JwtIdExtractor;
 import com.example.opencourt.sportscenters.controller.etag.InvalidEntityTagException;
 import com.example.opencourt.sportscenters.controller.etag.VersionEntityTagCodec;
 import com.example.opencourt.sportscenters.controller.request.create.*;
@@ -14,9 +15,11 @@ import com.example.opencourt.sportscenters.model.SportsCenter;
 import com.example.opencourt.sportscenters.service.SportsCenterService;
 import com.example.opencourt.sportscenters.service.exception.SportsCenterVersionConflictException;
 import com.example.opencourt.sportscenters.service.exception.SportsCenterVersionRequiredException;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.ComponentScan;
 import org.springframework.context.annotation.FilterType;
@@ -25,9 +28,15 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.mock.web.MockPart;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
+import org.springframework.security.web.method.annotation.AuthenticationPrincipalArgumentResolver;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.util.MultiValueMap;
+import org.springframework.web.method.support.HandlerMethodArgumentResolver;
+import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 import org.springframework.web.multipart.MultipartFile;
 import tools.jackson.databind.ObjectMapper;
 
@@ -51,8 +60,23 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @WebMvcTest(controllers = SportsCenterController.class, excludeFilters = @ComponentScan.Filter(
         type = FilterType.ASSIGNABLE_TYPE, classes = DatabaseJwtAuthoritiesConverter.class))
-@Import({PatchFieldValidatorConfig.class, PatchFieldValueExtractor.class})
+@Import({PatchFieldValidatorConfig.class, PatchFieldValueExtractor.class,
+        SportsCenterControllerTest.AuthenticationPrincipalConfig.class})
 public class SportsCenterControllerTest {
+
+    @TestConfiguration
+    static class AuthenticationPrincipalConfig implements WebMvcConfigurer {
+
+        @Override
+        public void addArgumentResolvers(List<HandlerMethodArgumentResolver> resolvers) {
+            resolvers.add(new AuthenticationPrincipalArgumentResolver());
+        }
+    }
+
+    @AfterEach
+    public void clearSecurityContext() {
+        SecurityContextHolder.clearContext();
+    }
 
     @Autowired
     private MockMvc mockMvc;
@@ -65,6 +89,9 @@ public class SportsCenterControllerTest {
 
     @MockitoBean
     private VersionEntityTagCodec versionEntityTagCodec;
+
+    @MockitoBean
+    private JwtIdExtractor jwtIdExtractor;
 
     @Test
     @SuppressWarnings("unchecked")
@@ -106,15 +133,22 @@ public class SportsCenterControllerTest {
                 MediaType.IMAGE_PNG_VALUE, photoBytes2);
 
         UUID createdSportsCenterId = UUID.randomUUID();
+        Long ownerId = 5L;
+        Jwt jwt = Jwt.withTokenValue("token").header("alg", "none").subject(ownerId.toString()).build();
         SportsCenter createdSportsCenter = mock(SportsCenter.class);
         when(createdSportsCenter.id()).thenReturn(createdSportsCenterId);
-        when(sportsCenterService.create(any(CreateSportsCenterRequest.class), any(MultiValueMap.class)))
+        when(jwtIdExtractor.extractUserId(jwt)).thenReturn(ownerId);
+        when(sportsCenterService.create(any(CreateSportsCenterRequest.class), any(MultiValueMap.class), eq(ownerId)))
                 .thenReturn(createdSportsCenter);
 
         mockMvc.perform(multipart("/sports-centers")
                         .part(metadataPart)
                         .file(photoFile1)
                         .file(photoFile2)
+                        .with(httpRequest -> {
+                            SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(jwt));
+                            return httpRequest;
+                        })
                         .with(httpRequest -> { httpRequest.setMethod("POST"); return httpRequest; })
                         .accept(MediaType.APPLICATION_JSON))
                 .andExpectAll(status().isCreated(), content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON),
@@ -124,7 +158,8 @@ public class SportsCenterControllerTest {
         ArgumentCaptor<CreateSportsCenterRequest> requestCaptor =
                 ArgumentCaptor.forClass(CreateSportsCenterRequest.class);
         ArgumentCaptor<MultiValueMap<String, MultipartFile>> filesCaptor = ArgumentCaptor.forClass(MultiValueMap.class);
-        verify(sportsCenterService).create(requestCaptor.capture(), filesCaptor.capture());
+        verify(jwtIdExtractor).extractUserId(jwt);
+        verify(sportsCenterService).create(requestCaptor.capture(), filesCaptor.capture(), eq(ownerId));
         assertEquals(request, requestCaptor.getValue());
 
         MultiValueMap<String, MultipartFile> capturedFiles = filesCaptor.getValue();

@@ -310,7 +310,7 @@ class SportsCenterApplierIntegrationTest {
 
     private SportsCenter plan(PersistedSportsCenter fixture, String name, List<Court> courts,
                               boolean replaceMonday, long version) {
-        return new SportsCenter(fixture.id(), version, false, name, "Moscow", "Lenina 1",
+        return new SportsCenter(fixture.id(), version, false, null, name, "Moscow", "Lenina 1",
                 weekSchedule(fixture, replaceMonday), "+79001234567", courts);
     }
 

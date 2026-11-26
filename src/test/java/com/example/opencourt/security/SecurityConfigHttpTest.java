@@ -47,6 +47,8 @@ import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -187,14 +189,14 @@ public class SecurityConfigHttpTest {
         SportsCenter createdCenter = mock(SportsCenter.class);
         MockPart metadataPart = createMetadataPart();
         when(appUserRepository.findById(userId)).thenReturn(Optional.of(user));
-        when(sportsCenterService.create(any(), any())).thenReturn(createdCenter);
+        when(sportsCenterService.create(any(), any(), anyLong())).thenReturn(createdCenter);
 
         assertDoesNotThrow(() -> mockMvc.perform(multipart("/sports-centers").part(metadataPart)
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)))
                 .andExpect(status().isCreated());
 
         verify(appUserRepository).findById(userId);
-        verify(sportsCenterService).create(any(), any());
+        verify(sportsCenterService).create(any(), any(), eq(userId));
     }
 
     @Test
@@ -207,7 +209,7 @@ public class SecurityConfigHttpTest {
         String accessToken = accessTokenForActiveSession(creator);
         SportsCenter createdCenter = mock(SportsCenter.class);
         when(appUserRepository.findById(userId)).thenReturn(Optional.of(creator)).thenReturn(Optional.of(centerAdmin));
-        when(sportsCenterService.create(any(), any())).thenReturn(createdCenter);
+        when(sportsCenterService.create(any(), any(), anyLong())).thenReturn(createdCenter);
 
         assertDoesNotThrow(() -> mockMvc.perform(multipart("/sports-centers").part(createMetadataPart())
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)))
@@ -216,7 +218,7 @@ public class SecurityConfigHttpTest {
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)))
                 .andExpect(status().isForbidden());
 
-        verify(sportsCenterService).create(any(), any());
+        verify(sportsCenterService).create(any(), any(), eq(userId));
     }
 
     private String accessTokenForActiveSession(AppUserEntity user) {

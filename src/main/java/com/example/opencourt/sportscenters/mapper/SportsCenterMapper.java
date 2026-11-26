@@ -34,7 +34,7 @@ public class SportsCenterMapper {
 
     public SportsCenter toModel(
             CreateSportsCenterRequest sportsCenterRequest,
-            Map<UUID, PreparedPhotoMetadata> metadataByTempId) {
+            Map<UUID, PreparedPhotoMetadata> metadataByTempId, Long ownerId) {
 
         Map<DayOfWeek, DaySchedule> dayScheduleMap = new HashMap<>();
         for (CreateDayScheduleRequest dayScheduleRequest : sportsCenterRequest.weekSchedule()) {
@@ -53,13 +53,14 @@ public class SportsCenterMapper {
             courts.add(courtMapper.toModel(courtRequest, metadataByTempId));
         }
 
-        return new SportsCenter(null, null, false, sportsCenterRequest.name(), sportsCenterRequest.city(),
+        return new SportsCenter(null, null, false, ownerId, sportsCenterRequest.name(), sportsCenterRequest.city(),
                 sportsCenterRequest.address(), weekSchedule, sportsCenterRequest.phone(), courts);
     }
 
     public SportsCenterEntity toEntity(SportsCenter sportsCenter) {
         SportsCenterEntity sportsCenterEntity = new SportsCenterEntity(sportsCenter.name(), sportsCenter.city(),
                 sportsCenter.address(), sportsCenter.phone());
+        sportsCenterEntity.setOwnerId(sportsCenter.ownerId());
 
         WeekSchedule weekSchedule = sportsCenter.weekSchedule();
         Map<DayOfWeek, DaySchedule> dayScheduleMap = weekSchedule.schedule();
@@ -92,7 +93,8 @@ public class SportsCenterMapper {
         }
 
         return new SportsCenter(sportsCenterEntity.getId(), sportsCenterEntity.getVersion(),
-                sportsCenterEntity.isApproved(), sportsCenterEntity.getName(), sportsCenterEntity.getCity(),
+                sportsCenterEntity.isApproved(), sportsCenterEntity.getOwnerId(), sportsCenterEntity.getName(),
+                sportsCenterEntity.getCity(),
                 sportsCenterEntity.getAddress(), weekSchedule, sportsCenterEntity.getPhone(), courts);
     }
 }

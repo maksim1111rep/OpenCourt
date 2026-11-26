@@ -194,7 +194,7 @@ class SportsCenterApplierTest {
     }
 
     private static SportsCenter sportsCenter(UUID sportsCenterId, long version) {
-        return new SportsCenter(sportsCenterId, version, false, "Center", "Moscow", "Lenina 1", weekSchedule(),
+        return new SportsCenter(sportsCenterId, version, false, 5L, "Center", "Moscow", "Lenina 1", weekSchedule(),
                 "+79123457890", List.of());
     }
 

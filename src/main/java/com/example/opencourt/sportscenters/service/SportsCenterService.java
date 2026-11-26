@@ -56,7 +56,8 @@ public class SportsCenterService {
         this.sportsCenterDeletionTransaction = sportsCenterDeletionTransaction;
     }
 
-    public SportsCenter create(CreateSportsCenterRequest request, MultiValueMap<String, MultipartFile> filesString)
+    public SportsCenter create(CreateSportsCenterRequest request, MultiValueMap<String, MultipartFile> filesString,
+                               Long ownerId)
             throws IOException {
         uploadValidator.validate(request, filesString);
 
@@ -70,7 +71,7 @@ public class SportsCenterService {
             files.put(tempId, file);
             metadataByTempId.put(tempId, preparePhotoMetadata(file));
         }
-        SportsCenter sportsCenter = sportsCenterMapper.toModel(request, metadataByTempId);
+        SportsCenter sportsCenter = sportsCenterMapper.toModel(request, metadataByTempId, ownerId);
         SportsCenter returnedSportsCenter = null;
 
         List<String> attemptedImageKeys = photoCoordinator.upload(files, metadataByTempId);

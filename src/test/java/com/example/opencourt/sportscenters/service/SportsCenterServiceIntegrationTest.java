@@ -92,11 +92,17 @@ public class SportsCenterServiceIntegrationTest {
     @Test
     public void shouldCreateSportsCenterWhenValidData() throws IOException {
         CreateSportsCenterFixture fixture = createValidFixture();
+        Long ownerId = jdbcTemplate.queryForObject("""
+                INSERT INTO app_users (username, password_hash) VALUES ('owner1', 'encoded-password') RETURNING id
+                """, Long.class);
 
-        SportsCenter sportsCenter = sportsCenterService.create(fixture.request(), fixture.files());
+        SportsCenter sportsCenter = sportsCenterService.create(fixture.request(), fixture.files(), ownerId);
 
         assertNotNull(sportsCenter.id());
         assertFalse(sportsCenter.approved());
+        assertEquals(ownerId, sportsCenter.ownerId());
+        assertEquals(ownerId, jdbcTemplate.queryForObject("SELECT owner_id FROM sports_center WHERE id = ?",
+                Long.class, sportsCenter.id()));
 
         Map<DayOfWeek, DaySchedule> dayScheduleMap = sportsCenter.weekSchedule().schedule();
         for (Map.Entry<DayOfWeek, ExpectedDaySchedule> entry : fixture.expectedWeekSchedule().entrySet()) {

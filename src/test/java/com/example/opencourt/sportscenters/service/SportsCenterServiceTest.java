@@ -110,6 +110,7 @@ public class SportsCenterServiceTest {
 
     @Test
     public void shouldCreateSportsCenterWhenValidData() throws IOException {
+        Long ownerId = 5L;
         byte[] photoBytes = new byte[]{1, 2, 3};
         String mimeType = "image/jpeg";
         MockMultipartFile photoFile = createPhotoFile("photo.jpg", mimeType, photoBytes);
@@ -122,18 +123,20 @@ public class SportsCenterServiceTest {
         ArgumentCaptor<Map<UUID, MultipartFile>> filesCaptor = ArgumentCaptor.forClass(Map.class);
         ArgumentCaptor<Map<UUID, PreparedPhotoMetadata>> metadataCaptor = ArgumentCaptor.forClass(Map.class);
 
-        when(sportsCenterMapper.toModel(same(fixture.request()), anyMap())).thenReturn(mappedSportsCenter);
+        when(sportsCenterMapper.toModel(same(fixture.request()), anyMap(), eq(ownerId)))
+                .thenReturn(mappedSportsCenter);
         when(photoCoordinator.upload(anyMap(), anyMap())).thenReturn(attemptedImageKeys);
         when(sportsCenterMapper.toEntity(same(mappedSportsCenter))).thenReturn(sportsCenterEntity);
         when(sportsCenterMapper.toModel(same(sportsCenterEntity))).thenReturn(savedSportsCenter);
 
-        SportsCenter result = assertDoesNotThrow(() -> sportsCenterService.create(fixture.request(), fixture.files()));
+        SportsCenter result = assertDoesNotThrow(
+                () -> sportsCenterService.create(fixture.request(), fixture.files(), ownerId));
 
         assertSame(savedSportsCenter, result);
         InOrder inOrder = inOrder(sportsCenterMapper, photoCoordinator, sportsCenterRepository);
         verify(uploadValidator).validate(same(fixture.request()), same(fixture.files()));
         verify(uniqueDayOfWeekValidator).validate(same(fixture.request()));
-        inOrder.verify(sportsCenterMapper).toModel(same(fixture.request()), metadataCaptor.capture());
+        inOrder.verify(sportsCenterMapper).toModel(same(fixture.request()), metadataCaptor.capture(), eq(ownerId));
         inOrder.verify(photoCoordinator).upload(filesCaptor.capture(), same(metadataCaptor.getValue()));
         inOrder.verify(sportsCenterMapper).toEntity(same(mappedSportsCenter));
         inOrder.verify(sportsCenterRepository).save(same(sportsCenterEntity));
@@ -151,16 +154,18 @@ public class SportsCenterServiceTest {
 
     @Test
     public void shouldNotSaveSportsCenterWhenPhotoUploadFails() throws IOException {
+        Long ownerId = 5L;
         MockMultipartFile photoFile = createPhotoFile("photo.jpg", "image/jpeg", new byte[]{1, 2, 3});
         CreateSportsCenterFixture fixture = createFixture(photoFile);
         SportsCenter mappedSportsCenter = mock(SportsCenter.class);
         RuntimeException originalException = new RuntimeException("Image upload failed");
 
-        when(sportsCenterMapper.toModel(same(fixture.request()), anyMap())).thenReturn(mappedSportsCenter);
+        when(sportsCenterMapper.toModel(same(fixture.request()), anyMap(), eq(ownerId)))
+                .thenReturn(mappedSportsCenter);
         when(photoCoordinator.upload(anyMap(), anyMap())).thenThrow(originalException);
 
         RuntimeException exception = assertThrows(RuntimeException.class,
-                () -> sportsCenterService.create(fixture.request(), fixture.files()));
+                () -> sportsCenterService.create(fixture.request(), fixture.files(), ownerId));
 
         assertSame(originalException, exception);
         verify(photoCoordinator).upload(anyMap(), anyMap());
@@ -172,11 +177,12 @@ public class SportsCenterServiceTest {
 
     @Test
     public void shouldNotSaveSportsCenterWhenPhotoMimeTypeIsInvalid() {
+        Long ownerId = 5L;
         MockMultipartFile photoFile = createPhotoFile("photo.pdf", "application/pdf", new byte[]{1, 2, 3});
         CreateSportsCenterFixture fixture = createFixture(photoFile);
 
         IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
-                () -> sportsCenterService.create(fixture.request(), fixture.files()));
+                () -> sportsCenterService.create(fixture.request(), fixture.files(), ownerId));
 
         assertEquals("Invalid stated mime type for file: application/pdf", exception.getMessage());
         verifyNoInteractions(sportsCenterMapper, photoCoordinator, sportsCenterRepository);
@@ -184,6 +190,7 @@ public class SportsCenterServiceTest {
 
     @Test
     public void shouldCompensateUploadedPhotosWhenRepositorySaveFails() throws IOException {
+        Long ownerId = 5L;
         CreateSportsCenterFixture fixture = createFixture(
                 createPhotoFile("photo1.jpg", "image/jpeg", new byte[]{1, 2, 3}),
                 createPhotoFile("photo2.png", "image/png", new byte[]{4, 5, 6}));
@@ -194,13 +201,14 @@ public class SportsCenterServiceTest {
         ArgumentCaptor<Map<UUID, MultipartFile>> filesCaptor = ArgumentCaptor.forClass(Map.class);
         ArgumentCaptor<Map<UUID, PreparedPhotoMetadata>> metadataCaptor = ArgumentCaptor.forClass(Map.class);
 
-        when(sportsCenterMapper.toModel(same(fixture.request()), anyMap())).thenReturn(mappedSportsCenter);
+        when(sportsCenterMapper.toModel(same(fixture.request()), anyMap(), eq(ownerId)))
+                .thenReturn(mappedSportsCenter);
         when(photoCoordinator.upload(anyMap(), anyMap())).thenReturn(attemptedImageKeys);
         when(sportsCenterMapper.toEntity(same(mappedSportsCenter))).thenReturn(sportsCenterEntity);
         when(sportsCenterRepository.save(same(sportsCenterEntity))).thenThrow(originalException);
 
         RuntimeException exception = assertThrows(RuntimeException.class,
-                () -> sportsCenterService.create(fixture.request(), fixture.files()));
+                () -> sportsCenterService.create(fixture.request(), fixture.files(), ownerId));
 
         assertSame(originalException, exception);
         verify(photoCoordinator).upload(filesCaptor.capture(), metadataCaptor.capture());

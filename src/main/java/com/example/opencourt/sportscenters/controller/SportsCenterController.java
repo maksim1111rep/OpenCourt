@@ -1,5 +1,6 @@
 package com.example.opencourt.sportscenters.controller;
 
+import com.example.opencourt.auth.service.JwtIdExtractor;
 import com.example.opencourt.sportscenters.controller.etag.VersionEntityTagCodec;
 import com.example.opencourt.sportscenters.controller.response.SportsCenterResponse;
 import com.example.opencourt.sportscenters.controller.request.create.CreateSportsCenterRequest;
@@ -9,6 +10,8 @@ import com.example.opencourt.sportscenters.model.SportsCenter;
 import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.*;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.util.MultiValueMap;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
@@ -23,19 +26,23 @@ public class SportsCenterController {
 
     private final SportsCenterService sportsCenterService;
     private final VersionEntityTagCodec versionEntityTagCodec;
+    private final JwtIdExtractor jwtIdExtractor;
 
     @Autowired
     public SportsCenterController(SportsCenterService sportsCenterService,
-            VersionEntityTagCodec versionEntityTagCodec) {
+                                  VersionEntityTagCodec versionEntityTagCodec, JwtIdExtractor jwtIdExtractor) {
         this.sportsCenterService = sportsCenterService;
         this.versionEntityTagCodec = versionEntityTagCodec;
+        this.jwtIdExtractor = jwtIdExtractor;
     }
 
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<SportsCenterResponse> createSportsCenter(
             @Valid @RequestPart("metadata") CreateSportsCenterRequest request,
-            @RequestParam MultiValueMap<String, MultipartFile> files) throws IOException {
-        SportsCenter sportsCenter = sportsCenterService.create(request, files);
+            @RequestParam MultiValueMap<String, MultipartFile> files,
+            @AuthenticationPrincipal Jwt jwt) throws IOException {
+        Long ownerId = jwtIdExtractor.extractUserId(jwt);
+        SportsCenter sportsCenter = sportsCenterService.create(request, files, ownerId);
         return new ResponseEntity<>(new SportsCenterResponse(sportsCenter), HttpStatus.CREATED);
     }
 
