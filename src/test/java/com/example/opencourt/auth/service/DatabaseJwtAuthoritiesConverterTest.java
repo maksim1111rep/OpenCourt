@@ -7,10 +7,6 @@ import com.example.opencourt.user.model.UserRole;
 import com.example.opencourt.user.persistence.AppUserEntity;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EmptySource;
-import org.junit.jupiter.params.provider.NullSource;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -40,6 +36,9 @@ public class DatabaseJwtAuthoritiesConverterTest {
     @Mock
     private AuthSessionRepository authSessionRepository;
 
+    @Mock
+    private JwtIdExtractor jwtIdExtractor;
+
     @InjectMocks
     private DatabaseJwtAuthoritiesConverter converter;
 
@@ -54,6 +53,8 @@ public class DatabaseJwtAuthoritiesConverterTest {
         Set<GrantedAuthority> expectedAuthorities = Set.of(new SimpleGrantedAuthority("ROLE_USER"),
                 new SimpleGrantedAuthority("ROLE_CENTER_CREATOR"), new SimpleGrantedAuthority("ROLE_CENTER_ADMIN"));
         Jwt jwt = jwtWithSubjectAndSessionId(userId.toString(), sessionId);
+        when(jwtIdExtractor.extractSessionId(jwt)).thenReturn(sessionId);
+        when(jwtIdExtractor.extractUserId(jwt)).thenReturn(userId);
         when(appUserRepository.findById(userId)).thenReturn(Optional.of(user));
         when(authSessionRepository.findById(sessionId)).thenReturn(Optional.of(session));
 
@@ -64,38 +65,36 @@ public class DatabaseJwtAuthoritiesConverterTest {
         verify(authSessionRepository).findById(sessionId);
     }
 
-    @ParameterizedTest
-    @NullSource
-    @EmptySource
-    @ValueSource(strings = {" ", "abc", "9223372036854775808"})
-    public void shouldRejectTokenWhenSubjectIsNotValidUserId(String subject) {
-        Jwt jwt = jwtWithSubjectAndSessionId(subject, 10L);
-        String expectedMessage = "Invalid access token subject - subject is must be a number";
+    @Test
+    public void shouldRejectTokenBeforeDatabaseLookupWhenExtractorRejectsSubject() {
+        Long sessionId = 10L;
+        Jwt jwt = jwtWithSubjectAndSessionId("abc", sessionId);
+        when(jwtIdExtractor.extractSessionId(jwt)).thenReturn(sessionId);
+        when(jwtIdExtractor.extractUserId(jwt)).thenThrow(new InvalidBearerTokenException("Invalid subject"));
 
-        InvalidBearerTokenException exception =
-                assertThrows(InvalidBearerTokenException.class, () -> converter.convert(jwt));
+        assertThrows(InvalidBearerTokenException.class, () -> converter.convert(jwt));
 
-        assertEquals(expectedMessage, exception.getMessage());
-        verifyNoInteractions(appUserRepository);
+        verifyNoInteractions(appUserRepository, authSessionRepository);
     }
 
     @Test
-    public void shouldRejectTokenWhenSessionIdIsNotAnInteger() {
+    public void shouldRejectTokenBeforeDatabaseLookupWhenExtractorRejectsSessionId() {
         Jwt jwt = jwtWithSubjectAndSessionId("5", "abc");
-        String expectedMessage = "Access token session ID must be an integer";
+        when(jwtIdExtractor.extractSessionId(jwt)).thenThrow(new InvalidBearerTokenException("Invalid session ID"));
 
-        InvalidBearerTokenException exception =
-                assertThrows(InvalidBearerTokenException.class, () -> converter.convert(jwt));
+        assertThrows(InvalidBearerTokenException.class, () -> converter.convert(jwt));
 
-        assertEquals(expectedMessage, exception.getMessage());
         verifyNoInteractions(appUserRepository, authSessionRepository);
     }
 
     @Test
     public void shouldRejectTokenWhenUserDoesNotExist() {
         Long userId = 5L;
-        Jwt jwt = jwtWithSubjectAndSessionId(userId.toString(), 10L);
+        Long sessionId = 10L;
+        Jwt jwt = jwtWithSubjectAndSessionId(userId.toString(), sessionId);
         String expectedMessage = "Invalid access token subject - subject isn't found";
+        when(jwtIdExtractor.extractSessionId(jwt)).thenReturn(sessionId);
+        when(jwtIdExtractor.extractUserId(jwt)).thenReturn(userId);
         when(appUserRepository.findById(userId)).thenReturn(Optional.empty());
 
         InvalidBearerTokenException exception =
@@ -112,6 +111,8 @@ public class DatabaseJwtAuthoritiesConverterTest {
         Jwt jwt = jwtWithSubjectAndSessionId(userId.toString(), sessionId);
         AppUserEntity user = new AppUserEntity(userId, "player", "encoded-password", Set.of(UserRole.USER));
         String expectedMessage = "Access token session was not found";
+        when(jwtIdExtractor.extractSessionId(jwt)).thenReturn(sessionId);
+        when(jwtIdExtractor.extractUserId(jwt)).thenReturn(userId);
         when(appUserRepository.findById(userId)).thenReturn(Optional.of(user));
         when(authSessionRepository.findById(sessionId)).thenReturn(Optional.empty());
 
@@ -129,6 +130,8 @@ public class DatabaseJwtAuthoritiesConverterTest {
         AppUserEntity user = new AppUserEntity(userId, "player", "encoded-password", Set.of(UserRole.USER));
         AuthSessionEntity session = new AuthSessionEntity(sessionId, user, Instant.parse("2026-01-01T12:00:00Z"));
         String expectedMessage = "Access token session was revoked";
+        when(jwtIdExtractor.extractSessionId(jwt)).thenReturn(sessionId);
+        when(jwtIdExtractor.extractUserId(jwt)).thenReturn(userId);
         when(appUserRepository.findById(userId)).thenReturn(Optional.of(user));
         when(authSessionRepository.findById(sessionId)).thenReturn(Optional.of(session));
 
@@ -147,6 +150,8 @@ public class DatabaseJwtAuthoritiesConverterTest {
         AppUserEntity sessionUser = new AppUserEntity(6L, "creator", "encoded-password", Set.of(UserRole.USER));
         AuthSessionEntity session = new AuthSessionEntity(sessionId, sessionUser, null);
         String expectedMessage = "Access token session does not belong to the user";
+        when(jwtIdExtractor.extractSessionId(jwt)).thenReturn(sessionId);
+        when(jwtIdExtractor.extractUserId(jwt)).thenReturn(userId);
         when(appUserRepository.findById(userId)).thenReturn(Optional.of(user));
         when(authSessionRepository.findById(sessionId)).thenReturn(Optional.of(session));
 
@@ -171,6 +176,8 @@ public class DatabaseJwtAuthoritiesConverterTest {
         GrantedAuthority adminAuthority = new SimpleGrantedAuthority("ROLE_CENTER_ADMIN");
         Set<GrantedAuthority> expectedCreatorAuthorities = Set.of(userAuthority, creatorAuthority, adminAuthority);
         Set<GrantedAuthority> expectedRemainingAuthorities = Set.of(userAuthority, adminAuthority);
+        when(jwtIdExtractor.extractSessionId(jwt)).thenReturn(sessionId);
+        when(jwtIdExtractor.extractUserId(jwt)).thenReturn(userId);
         when(appUserRepository.findById(userId)).thenReturn(Optional.of(creator)).thenReturn(Optional.of(centerAdmin));
         when(authSessionRepository.findById(sessionId)).thenReturn(Optional.of(session));
 
@@ -182,13 +189,11 @@ public class DatabaseJwtAuthoritiesConverterTest {
     }
 
     private Jwt jwtWithSubjectAndSessionId(String subject, Object sessionId) {
-        Jwt.Builder builder = Jwt.withTokenValue("access-token")
+        return Jwt.withTokenValue("access-token")
                 .header("alg", "HS256")
                 .claim("iss", "opencourt")
-                .claim("sessionId", sessionId);
-        if (subject != null) {
-            builder.subject(subject);
-        }
-        return builder.build();
+                .claim("sessionId", sessionId)
+                .subject(subject)
+                .build();
     }
 }

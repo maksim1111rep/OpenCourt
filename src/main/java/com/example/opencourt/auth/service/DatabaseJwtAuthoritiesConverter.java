@@ -22,31 +22,21 @@ public class DatabaseJwtAuthoritiesConverter implements Converter<Jwt, Collectio
 
     private final AppUserRepository appUserRepository;
     private final AuthSessionRepository authSessionRepository;
+    private final JwtIdExtractor jwtIdExtractor;
 
     public DatabaseJwtAuthoritiesConverter(AppUserRepository appUserRepository,
-                                           AuthSessionRepository authSessionRepository) {
+                                           AuthSessionRepository authSessionRepository,
+                                           JwtIdExtractor jwtIdExtractor) {
         this.appUserRepository = appUserRepository;
         this.authSessionRepository = authSessionRepository;
+        this.jwtIdExtractor = jwtIdExtractor;
     }
 
     @Override
     @Transactional(readOnly = true)
     public Collection<GrantedAuthority> convert(Jwt jwt) {
-        String sessionIdString = jwt.getClaimAsString("sessionId");
-        Long sessionId;
-        try {
-            sessionId = Long.parseLong(sessionIdString);
-        } catch (NumberFormatException e) {
-            throw new InvalidBearerTokenException("Access token session ID must be an integer");
-        }
-
-        String stringUserId = jwt.getSubject();
-        Long userId;
-        try {
-            userId = Long.parseLong(stringUserId);
-        } catch (NumberFormatException e) {
-            throw new InvalidBearerTokenException("Invalid access token subject - subject is must be a number");
-        }
+        long sessionId = jwtIdExtractor.extractSessionId(jwt);
+        long userId = jwtIdExtractor.extractUserId(jwt);
 
         AppUserEntity appUserEntity = appUserRepository.findById(userId).orElseThrow(
                 () -> new InvalidBearerTokenException("Invalid access token subject - subject isn't found"));

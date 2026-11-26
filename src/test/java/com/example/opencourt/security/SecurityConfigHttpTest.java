@@ -8,6 +8,7 @@ import com.example.opencourt.auth.persistence.AuthSessionEntity;
 import com.example.opencourt.auth.repository.AuthSessionRepository;
 import com.example.opencourt.auth.service.AuthService;
 import com.example.opencourt.auth.service.DatabaseJwtAuthoritiesConverter;
+import com.example.opencourt.auth.service.JwtIdExtractor;
 import com.example.opencourt.auth.service.JwtService;
 import com.example.opencourt.sportscenters.controller.SportsCenterController;
 import com.example.opencourt.sportscenters.controller.etag.VersionEntityTagCodec;
@@ -56,7 +57,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest({AuthController.class, SportsCenterController.class})
-@Import({SecurityConfig.class, DatabaseJwtAuthoritiesConverter.class, JwtService.class})
+@Import({SecurityConfig.class, DatabaseJwtAuthoritiesConverter.class, JwtIdExtractor.class, JwtService.class})
 @ActiveProfiles("test")
 public class SecurityConfigHttpTest {
 
