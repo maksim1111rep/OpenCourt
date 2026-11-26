@@ -597,6 +597,90 @@ public class AuthServiceIntegrationTest {
     }
 
     @Test
+    public void shouldRevokeSessionWhenLogoutReusesTokenAfterConcurrentRefresh() throws Exception {
+        String refreshToken = "refresh-token";
+        AuthSessionEntity session = saveSession(null);
+        Long sessionId = session.getId();
+        saveRefreshToken(session, refreshToken, null);
+        CountDownLatch refreshingLock = new CountDownLatch(1);
+        CountDownLatch finishLock = new CountDownLatch(1);
+        AtomicBoolean firstRefresh = new AtomicBoolean(true);
+        AtomicInteger refreshPid = new AtomicInteger();
+        doAnswer(invocation -> {
+            if (firstRefresh.compareAndSet(true, false)) {
+                refreshPid.set(jdbcTemplate.queryForObject("SELECT pg_backend_pid()", Integer.class));
+                refreshingLock.countDown();
+                assertTrue(finishLock.await(10, TimeUnit.SECONDS), "First refresh was not released");
+            }
+            return invocation.callRealMethod();
+        }).when(jwtService).generateAccessToken(any(), anyLong());
+        try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
+            Future<LoginResponse> refresh = executor.submit(() -> authService.refresh(refreshToken));
+            try {
+                assertTrue(refreshingLock.await(5, TimeUnit.SECONDS));
+                Future<?> logout = executor.submit(() -> authService.logout(refreshToken));
+                await().atMost(Duration.ofSeconds(5)).until(() -> isRequestBlockedBy(refreshPid.get()));
+                finishLock.countDown();
+
+                assertDoesNotThrow(() -> refresh.get(5, TimeUnit.SECONDS));
+                ExecutionException failure =
+                        assertThrows(ExecutionException.class, () -> logout.get(5, TimeUnit.SECONDS));
+                assertInstanceOf(ReusedRefreshTokenException.class, failure.getCause());
+            } finally {
+                finishLock.countDown();
+            }
+        }
+        assertNotNull(savedRefreshToken(refreshToken).getUsedAt());
+        assertNotNull(authSessionRepository.findById(sessionId).orElseThrow().getRevokedAt());
+        assertEquals(2, authRefreshTokenRepository.count());
+    }
+
+    @Test
+    public void shouldRejectRefreshWhenConcurrentLogoutRevokesSessionFirst() throws Exception {
+        String refreshToken = "refresh-token";
+        AuthSessionEntity sessionEntity = saveSession(null);
+        Long sessionId = sessionEntity.getId();
+        saveRefreshToken(sessionEntity, refreshToken, null);
+
+        CountDownLatch logoutLock = new CountDownLatch(1);
+        CountDownLatch finishLock = new CountDownLatch(1);
+        AtomicInteger blockingPid = new AtomicInteger();
+        AtomicBoolean isLogout = new AtomicBoolean(true);
+        Answer<?> originalAnswer =
+                Mockito.mockingDetails(authSessionRepository).getMockCreationSettings().getDefaultAnswer();
+
+        doAnswer(invocation -> {
+            Object result = originalAnswer.answer(invocation);
+            if (isLogout.compareAndSet(true, false)) {
+                blockingPid.set(jdbcTemplate.queryForObject("SELECT pg_backend_pid()", Integer.class));
+                logoutLock.countDown();
+                assertTrue(finishLock.await(10, TimeUnit.SECONDS), "Logout was not released");
+            }
+            return result;
+        }).when(authSessionRepository).findByIdForUpdate(sessionId);
+
+        try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
+            Future<?> logout = executor.submit(() -> authService.logout(refreshToken));
+            try {
+                assertTrue(logoutLock.await(5, TimeUnit.SECONDS));
+                Future<?> refresh = executor.submit(() -> authService.refresh(refreshToken));
+                await().atMost(Duration.ofSeconds(5)).until(() -> isRequestBlockedBy(blockingPid.get()));
+                finishLock.countDown();
+
+                assertDoesNotThrow(() -> logout.get(5, TimeUnit.SECONDS));
+                ExecutionException failure = assertThrows(ExecutionException.class,
+                        () -> refresh.get(5, TimeUnit.SECONDS));
+                assertInstanceOf(InvalidRefreshTokenException.class, failure.getCause());
+            } finally {
+                finishLock.countDown();
+            }
+            assertNotNull(savedRefreshToken(refreshToken).getUsedAt());
+            assertNotNull(authSessionRepository.findById(sessionId).orElseThrow().getRevokedAt());
+            assertEquals(1, authRefreshTokenRepository.count());
+        }
+    }
+
+    @Test
     public void shouldRejectSecondLogoutWhenTwoRequestsUseTheSameToken() throws Exception {
         String refreshToken = "refresh-token";
         AuthSessionEntity session = saveSession(null);
