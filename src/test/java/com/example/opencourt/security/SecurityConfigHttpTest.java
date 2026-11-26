@@ -31,6 +31,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
@@ -53,6 +54,7 @@ import tools.jackson.databind.ObjectMapper;
 import java.time.DayOfWeek;
 import java.time.Instant;
 import java.util.Arrays;
+import java.util.Base64;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
@@ -101,6 +103,9 @@ public class SecurityConfigHttpTest {
 
     @Autowired
     private JwtEncoder jwtEncoder;
+
+    @Value("${app.jwt.issuer}")
+    private String issuer;
 
     @MockitoBean
     private AuthService authService;
@@ -211,6 +216,85 @@ public class SecurityConfigHttpTest {
     public void shouldRejectCreatingSportsCenterWhenTokenIsExpired() throws Exception {
         mockActiveCreatorSession();
         String accessToken = signedAccessToken("5", "10", Instant.now().minusSeconds(300));
+
+        assertDoesNotThrow(() -> mockMvc.perform(multipart("/sports-centers").part(createMetadataPart())
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)))
+                .andExpect(status().isUnauthorized());
+
+        verifyNoInteractions(sportsCenterService);
+    }
+
+    @ParameterizedTest
+    @CsvSource(value = {"NULL", "other-service"}, nullValues = "NULL")
+    public void shouldRejectCreatingSportsCenterWhenTokenIssuerIsInvalid(String tokenIssuer) throws Exception {
+        mockActiveCreatorSession();
+        JwtClaimsSet.Builder claims = JwtClaimsSet.builder()
+                .subject("5")
+                .claim("sessionId", SESSION_ID)
+                .issuedAt(Instant.now())
+                .expiresAt(Instant.now().plusSeconds(300));
+        if (tokenIssuer != null) {
+            claims.issuer(tokenIssuer);
+        }
+        JwsHeader header = JwsHeader.with(MacAlgorithm.HS256).build();
+        String accessToken = jwtEncoder.encode(JwtEncoderParameters.from(header, claims.build())).getTokenValue();
+
+        assertDoesNotThrow(() -> mockMvc.perform(multipart("/sports-centers").part(createMetadataPart())
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)))
+                .andExpect(status().isUnauthorized());
+
+        verifyNoInteractions(sportsCenterService);
+    }
+
+    @Test
+    public void shouldRejectCreatingSportsCenterWhenTokenHasNoExpiry() throws Exception {
+        mockActiveCreatorSession();
+        JwtClaimsSet claims = JwtClaimsSet.builder()
+                .subject("5")
+                .claim("sessionId", SESSION_ID)
+                .issuer(issuer)
+                .issuedAt(Instant.now())
+                .build();
+        JwsHeader header = JwsHeader.with(MacAlgorithm.HS256).build();
+        String accessToken = jwtEncoder.encode(JwtEncoderParameters.from(header, claims)).getTokenValue();
+
+        assertDoesNotThrow(() -> mockMvc.perform(multipart("/sports-centers").part(createMetadataPart())
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)))
+                .andExpect(status().isUnauthorized());
+
+        verifyNoInteractions(sportsCenterService);
+    }
+
+    @Test
+    public void shouldRejectCreatingSportsCenterWhenTokenSignatureIsInvalid() throws Exception {
+        mockActiveCreatorSession();
+        String signedToken = signedAccessToken("5", "10", Instant.now().plusSeconds(300));
+        String[] tokenParts = signedToken.split("\\.");
+        byte[] signature = Base64.getUrlDecoder().decode(tokenParts[2]);
+        signature[0] ^= 1;
+        String accessToken = tokenParts[0] + "." + tokenParts[1] + "."
+                + Base64.getUrlEncoder().withoutPadding().encodeToString(signature);
+
+        assertDoesNotThrow(() -> mockMvc.perform(multipart("/sports-centers").part(createMetadataPart())
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)))
+                .andExpect(status().isUnauthorized());
+
+        verifyNoInteractions(sportsCenterService);
+    }
+
+    @Test
+    public void shouldRejectCreatingSportsCenterWhenTokenIsNotYetValid() throws Exception {
+        mockActiveCreatorSession();
+        JwtClaimsSet claims = JwtClaimsSet.builder()
+                .subject("5")
+                .claim("sessionId", SESSION_ID)
+                .issuer(issuer)
+                .issuedAt(Instant.now())
+                .notBefore(Instant.now().plusSeconds(300))
+                .expiresAt(Instant.now().plusSeconds(600))
+                .build();
+        JwsHeader header = JwsHeader.with(MacAlgorithm.HS256).build();
+        String accessToken = jwtEncoder.encode(JwtEncoderParameters.from(header, claims)).getTokenValue();
 
         assertDoesNotThrow(() -> mockMvc.perform(multipart("/sports-centers").part(createMetadataPart())
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)))
@@ -741,7 +825,10 @@ public class SecurityConfigHttpTest {
     }
 
     private String signedAccessToken(String subject, String sessionId, Instant expiresAt) {
-        JwtClaimsSet.Builder claims = JwtClaimsSet.builder().issuedAt(expiresAt.minusSeconds(600)).expiresAt(expiresAt);
+        JwtClaimsSet.Builder claims = JwtClaimsSet.builder()
+                .issuer(issuer)
+                .issuedAt(expiresAt.minusSeconds(600))
+                .expiresAt(expiresAt);
         if (subject != null) {
             claims.subject(subject);
         }
