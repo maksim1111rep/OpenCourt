@@ -10,6 +10,8 @@ import com.example.opencourt.auth.service.AuthService;
 import com.example.opencourt.auth.service.DatabaseJwtAuthoritiesConverter;
 import com.example.opencourt.auth.service.JwtIdExtractor;
 import com.example.opencourt.auth.service.JwtService;
+import com.example.opencourt.sportscenters.controller.PatchFieldValidatorConfig;
+import com.example.opencourt.sportscenters.controller.PatchFieldValueExtractor;
 import com.example.opencourt.sportscenters.controller.SportsCenterController;
 import com.example.opencourt.sportscenters.controller.etag.VersionEntityTagCodec;
 import com.example.opencourt.sportscenters.controller.request.create.CreateDayScheduleRequest;
@@ -17,6 +19,7 @@ import com.example.opencourt.sportscenters.controller.request.create.CreateSport
 import com.example.opencourt.sportscenters.model.DayType;
 import com.example.opencourt.sportscenters.model.SportsCenter;
 import com.example.opencourt.sportscenters.service.SportsCenterService;
+import com.example.opencourt.sportscenters.service.exception.SportsCenterNotFoundException;
 import com.example.opencourt.user.AppUserRepository;
 import com.example.opencourt.user.model.AppUser;
 import com.example.opencourt.user.model.UserRole;
@@ -24,16 +27,19 @@ import com.example.opencourt.user.persistence.AppUserEntity;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockPart;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.AbstractMockHttpServletRequestBuilder;
 import tools.jackson.databind.ObjectMapper;
 
 import java.time.DayOfWeek;
@@ -50,20 +56,25 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest({AuthController.class, SportsCenterController.class})
-@Import({SecurityConfig.class, DatabaseJwtAuthoritiesConverter.class, JwtIdExtractor.class, JwtService.class})
+@Import({SecurityConfig.class, DatabaseJwtAuthoritiesConverter.class, JwtIdExtractor.class, JwtService.class,
+        PatchFieldValidatorConfig.class, PatchFieldValueExtractor.class})
 @ActiveProfiles("test")
 public class SecurityConfigHttpTest {
 
     private static final Long SESSION_ID = 10L;
+    private static final String ENTITY_TAG = "\"5\"";
+    private static final Long EXPECTED_VERSION = 5L;
 
     @Autowired
     private MockMvc mockMvc;
@@ -219,6 +230,208 @@ public class SecurityConfigHttpTest {
                 .andExpect(status().isForbidden());
 
         verify(sportsCenterService).create(any(), any(), eq(userId));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"PATCH", "DELETE"})
+    public void shouldRejectSportsCenterMutationWithoutToken(String method) throws Exception {
+        UUID sportsCenterId = UUID.randomUUID();
+
+        assertDoesNotThrow(() -> mockMvc.perform(sportsCenterRequest(method, sportsCenterId)))
+                .andExpect(status().isUnauthorized());
+
+        verifyNoInteractions(sportsCenterService);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"PATCH, USER", "DELETE, USER", "PATCH, CENTER_ADMIN", "DELETE, CENTER_ADMIN"})
+    public void shouldRejectSportsCenterMutationWhenOwnerRoleIsNotAllowed(String method, UserRole role)
+            throws Exception {
+        Long userId = 5L;
+        UUID sportsCenterId = UUID.randomUUID();
+        Set<UserRole> roles = EnumSet.of(UserRole.USER, role);
+        AppUserEntity user = new AppUserEntity(userId, "user5", "encoded-password", roles);
+        String accessToken = accessTokenForActiveSession(user);
+        when(appUserRepository.findById(userId)).thenReturn(Optional.of(user));
+        when(sportsCenterService.getOwnerId(sportsCenterId)).thenReturn(userId);
+
+        assertDoesNotThrow(() -> mockMvc.perform(sportsCenterRequest(method, sportsCenterId)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)))
+                .andExpect(status().isForbidden());
+
+        verifyNoInteractions(sportsCenterService);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"PATCH, 200", "DELETE, 204"})
+    public void shouldAllowSportsCenterMutationWhenCreatorOwnsCenter(String method, int expectedStatus)
+            throws Exception {
+        Long userId = 5L;
+        UUID sportsCenterId = UUID.randomUUID();
+        AppUserEntity user = new AppUserEntity(userId, "user5", "encoded-password",
+                Set.of(UserRole.USER, UserRole.CENTER_CREATOR));
+        String accessToken = accessTokenForActiveSession(user);
+        when(appUserRepository.findById(userId)).thenReturn(Optional.of(user));
+        when(sportsCenterService.getOwnerId(sportsCenterId)).thenReturn(userId);
+        when(versionEntityTagCodec.parseVersion(ENTITY_TAG)).thenReturn(EXPECTED_VERSION);
+        when(sportsCenterService.patch(eq(sportsCenterId), any(), any(), eq(EXPECTED_VERSION)))
+                .thenReturn(mock(SportsCenter.class));
+
+        assertDoesNotThrow(() -> mockMvc.perform(sportsCenterRequest(method, sportsCenterId)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)))
+                .andExpect(status().is(expectedStatus));
+
+        verifySportsCenterMutation(method, sportsCenterId);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"PATCH", "DELETE"})
+    public void shouldRejectSportsCenterMutationWhenCreatorDoesNotOwnCenter(String method) throws Exception {
+        Long userId = 5L;
+        Long ownerId = 6L;
+        UUID sportsCenterId = UUID.randomUUID();
+        AppUserEntity user = new AppUserEntity(userId, "user5", "encoded-password",
+                Set.of(UserRole.USER, UserRole.CENTER_CREATOR));
+        String accessToken = accessTokenForActiveSession(user);
+        when(appUserRepository.findById(userId)).thenReturn(Optional.of(user));
+        when(sportsCenterService.getOwnerId(sportsCenterId)).thenReturn(ownerId);
+
+        assertDoesNotThrow(() -> mockMvc.perform(sportsCenterRequest(method, sportsCenterId)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)))
+                .andExpect(status().isForbidden());
+
+        verifyNoSportsCenterMutation();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"PATCH", "DELETE"})
+    public void shouldRejectSportsCenterMutationWhenCenterHasNoOwner(String method) throws Exception {
+        Long userId = 5L;
+        UUID sportsCenterId = UUID.randomUUID();
+        AppUserEntity user = new AppUserEntity(userId, "user5", "encoded-password",
+                Set.of(UserRole.USER, UserRole.CENTER_CREATOR));
+        String accessToken = accessTokenForActiveSession(user);
+        when(appUserRepository.findById(userId)).thenReturn(Optional.of(user));
+        when(sportsCenterService.getOwnerId(sportsCenterId)).thenReturn(null);
+
+        assertDoesNotThrow(() -> mockMvc.perform(sportsCenterRequest(method, sportsCenterId)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)))
+                .andExpect(status().isForbidden());
+
+        verifyNoSportsCenterMutation();
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "PATCH, false, 5, 200",
+            "PATCH, false, 6, 200",
+            "PATCH, true, 5, 200",
+            "PATCH, true, 6, 200",
+            "DELETE, false, 5, 204",
+            "DELETE, false, 6, 204",
+            "DELETE, true, 5, 204",
+            "DELETE, true, 6, 204"
+    })
+    public void shouldAllowAdminSportsCenterMutationRegardlessOfOwnershipAndCreatorRole(
+            String method, boolean hasCreatorRole, Long ownerId, int expectedStatus) throws Exception {
+        Long userId = 5L;
+        UUID sportsCenterId = UUID.randomUUID();
+        Set<UserRole> roles = EnumSet.of(UserRole.USER, UserRole.HEAD_ADMIN);
+        if (hasCreatorRole) {
+            roles.add(UserRole.CENTER_CREATOR);
+        }
+        AppUserEntity user = new AppUserEntity(userId, "user5", "encoded-password", roles);
+        String accessToken = accessTokenForActiveSession(user);
+        when(appUserRepository.findById(userId)).thenReturn(Optional.of(user));
+        when(sportsCenterService.getOwnerId(sportsCenterId)).thenReturn(ownerId);
+        when(versionEntityTagCodec.parseVersion(ENTITY_TAG)).thenReturn(EXPECTED_VERSION);
+        when(sportsCenterService.patch(eq(sportsCenterId), any(), any(), eq(EXPECTED_VERSION)))
+                .thenReturn(mock(SportsCenter.class));
+
+        assertDoesNotThrow(() -> mockMvc.perform(sportsCenterRequest(method, sportsCenterId)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)))
+                .andExpect(status().is(expectedStatus));
+
+        verifySportsCenterMutation(method, sportsCenterId);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "PATCH, CENTER_CREATOR, 404",
+            "PATCH, HEAD_ADMIN, 404",
+            "DELETE, CENTER_CREATOR, 204",
+            "DELETE, HEAD_ADMIN, 204"
+    })
+    public void shouldHandleMissingSportsCenterWhenRoleIsAllowed(String method, UserRole role, int expectedStatus)
+            throws Exception {
+        Long userId = 5L;
+        UUID sportsCenterId = UUID.randomUUID();
+        AppUserEntity user = new AppUserEntity(userId, "user5", "encoded-password", Set.of(UserRole.USER, role));
+        String accessToken = accessTokenForActiveSession(user);
+        when(appUserRepository.findById(userId)).thenReturn(Optional.of(user));
+        when(sportsCenterService.getOwnerId(sportsCenterId))
+                .thenThrow(new SportsCenterNotFoundException(sportsCenterId));
+        when(versionEntityTagCodec.parseVersion(ENTITY_TAG)).thenReturn(EXPECTED_VERSION);
+        when(sportsCenterService.patch(eq(sportsCenterId), any(), any(), eq(EXPECTED_VERSION)))
+                .thenThrow(new SportsCenterNotFoundException(sportsCenterId));
+
+        assertDoesNotThrow(() -> mockMvc.perform(sportsCenterRequest(method, sportsCenterId)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)))
+                .andExpect(status().is(expectedStatus));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"PATCH, 200", "DELETE, 204"})
+    public void shouldRejectSportsCenterMutationWithSameTokenWhenCreatorRoleIsRevoked(String method, int expectedStatus)
+            throws Exception {
+        Long userId = 5L;
+        UUID sportsCenterId = UUID.randomUUID();
+        Set<UserRole> creatorRoles = Set.of(UserRole.USER, UserRole.CENTER_CREATOR, UserRole.CENTER_ADMIN);
+        Set<UserRole> remainingRoles = Set.of(UserRole.USER, UserRole.CENTER_ADMIN);
+        AppUserEntity creator = new AppUserEntity(userId, "user5", "encoded-password", creatorRoles);
+        AppUserEntity centerAdmin = new AppUserEntity(userId, "user5", "encoded-password", remainingRoles);
+        String accessToken = accessTokenForActiveSession(creator);
+        when(appUserRepository.findById(userId)).thenReturn(Optional.of(creator)).thenReturn(Optional.of(centerAdmin));
+        when(sportsCenterService.getOwnerId(sportsCenterId)).thenReturn(userId);
+        when(versionEntityTagCodec.parseVersion(ENTITY_TAG)).thenReturn(EXPECTED_VERSION);
+        when(sportsCenterService.patch(eq(sportsCenterId), any(), any(), eq(EXPECTED_VERSION)))
+                .thenReturn(mock(SportsCenter.class));
+
+        assertDoesNotThrow(() -> mockMvc.perform(sportsCenterRequest(method, sportsCenterId)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)))
+                .andExpect(status().is(expectedStatus));
+        assertDoesNotThrow(() -> mockMvc.perform(sportsCenterRequest(method, sportsCenterId)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)))
+                .andExpect(status().isForbidden());
+
+        verifySportsCenterMutation(method, sportsCenterId);
+    }
+
+    private AbstractMockHttpServletRequestBuilder<?> sportsCenterRequest(String method, UUID sportsCenterId) {
+        AbstractMockHttpServletRequestBuilder<?> request;
+        if (method.equals("PATCH")) {
+            MockPart metadataPart = new MockPart("metadata", "{\"name\":\"Updated Center\"}".getBytes());
+            metadataPart.getHeaders().setContentType(MediaType.APPLICATION_JSON);
+            request = multipart(HttpMethod.PATCH, "/sports-centers/{id}", sportsCenterId).part(metadataPart);
+        } else {
+            request = delete("/sports-centers/{id}", sportsCenterId);
+        }
+        return request.header(HttpHeaders.IF_MATCH, ENTITY_TAG);
+    }
+
+    private void verifySportsCenterMutation(String method, UUID sportsCenterId) throws Exception {
+        if (method.equals("PATCH")) {
+            verify(sportsCenterService).patch(eq(sportsCenterId), any(), any(), eq(EXPECTED_VERSION));
+            verify(sportsCenterService, never()).delete(any(), any());
+        } else {
+            verify(sportsCenterService).delete(sportsCenterId, EXPECTED_VERSION);
+            verify(sportsCenterService, never()).patch(any(), any(), any(), any());
+        }
+    }
+
+    private void verifyNoSportsCenterMutation() throws Exception {
+        verify(sportsCenterService, never()).patch(any(), any(), any(), any());
+        verify(sportsCenterService, never()).delete(any(), any());
     }
 
     private String accessTokenForActiveSession(AppUserEntity user) {
