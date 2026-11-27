@@ -10,7 +10,7 @@ import com.example.opencourt.sportscenters.controller.request.create.CreateDaySc
 import com.example.opencourt.sportscenters.controller.request.create.CreateSportsCenterRequest;
 import com.example.opencourt.sportscenters.model.DayType;
 import com.example.opencourt.storage.StorageService;
-import com.example.opencourt.user.AppUserRepository;
+import com.example.opencourt.user.repository.AppUserRepository;
 import com.example.opencourt.user.persistence.AppUserEntity;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;

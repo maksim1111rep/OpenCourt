@@ -1,6 +1,6 @@
 package com.example.opencourt.auth.service;
 
-import com.example.opencourt.user.AppUserRepository;
+import com.example.opencourt.user.repository.AppUserRepository;
 import com.example.opencourt.user.model.UserRole;
 import com.example.opencourt.user.persistence.AppUserEntity;
 import org.junit.jupiter.api.Test;

@@ -1,4 +1,4 @@
-package com.example.opencourt.user;
+package com.example.opencourt.user.repository;
 
 import com.example.opencourt.user.persistence.AppUserEntity;
 import org.springframework.data.jpa.repository.Query;

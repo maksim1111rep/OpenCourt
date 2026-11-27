@@ -5,7 +5,7 @@ import com.example.opencourt.auth.persistence.AuthRefreshTokenEntity;
 import com.example.opencourt.auth.persistence.AuthSessionEntity;
 import com.example.opencourt.auth.repository.AuthRefreshTokenRepository;
 import com.example.opencourt.auth.repository.AuthSessionRepository;
-import com.example.opencourt.user.AppUserRepository;
+import com.example.opencourt.user.repository.AppUserRepository;
 import com.example.opencourt.user.mapper.AppUserMapper;
 import com.example.opencourt.user.model.AppUser;
 import com.example.opencourt.user.persistence.AppUserEntity;

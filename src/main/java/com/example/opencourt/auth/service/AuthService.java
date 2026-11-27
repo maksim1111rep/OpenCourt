@@ -13,7 +13,7 @@ import com.example.opencourt.auth.repository.AuthSessionRepository;
 import com.example.opencourt.user.mapper.AppUserMapper;
 import com.example.opencourt.user.model.AppUser;
 import com.example.opencourt.user.persistence.AppUserEntity;
-import com.example.opencourt.user.AppUserRepository;
+import com.example.opencourt.user.repository.AppUserRepository;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.resilience.annotation.Retryable;
 import org.springframework.security.authentication.AuthenticationManager;

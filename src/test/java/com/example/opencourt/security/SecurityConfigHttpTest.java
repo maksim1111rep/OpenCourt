@@ -20,7 +20,7 @@ import com.example.opencourt.sportscenters.model.DayType;
 import com.example.opencourt.sportscenters.model.SportsCenter;
 import com.example.opencourt.sportscenters.service.SportsCenterService;
 import com.example.opencourt.sportscenters.service.exception.SportsCenterNotFoundException;
-import com.example.opencourt.user.AppUserRepository;
+import com.example.opencourt.user.repository.AppUserRepository;
 import com.example.opencourt.user.model.AppUser;
 import com.example.opencourt.user.model.UserRole;
 import com.example.opencourt.user.persistence.AppUserEntity;

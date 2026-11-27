@@ -2,7 +2,7 @@ package com.example.opencourt.auth.service;
 
 import com.example.opencourt.auth.persistence.AuthSessionEntity;
 import com.example.opencourt.auth.repository.AuthSessionRepository;
-import com.example.opencourt.user.AppUserRepository;
+import com.example.opencourt.user.repository.AppUserRepository;
 import com.example.opencourt.user.model.UserRole;
 import com.example.opencourt.user.persistence.AppUserEntity;
 import org.springframework.core.convert.converter.Converter;
