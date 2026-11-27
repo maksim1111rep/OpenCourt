@@ -41,7 +41,7 @@ public class AuthLoginTransaction {
 
     @Transactional
     public String issueAccessToken(Long userId, long userVersion, String refreshTokenHash) {
-        AppUserEntity userEntity = appUserRepository.findLockedById(userId)
+        AppUserEntity userEntity = appUserRepository.findByIdForShare(userId)
                 .orElseThrow(() -> new BadCredentialsException("Invalid username or password"));
         if (userEntity.getVersion() != userVersion) {
             throw new AccountVersionChangedException();

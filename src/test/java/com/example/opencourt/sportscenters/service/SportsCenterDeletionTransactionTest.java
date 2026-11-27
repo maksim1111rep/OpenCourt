@@ -59,7 +59,7 @@ public class SportsCenterDeletionTransactionTest {
         ArgumentCaptor<PendingImageDeletionEntity> pendingImageDeletionCaptor =
                 ArgumentCaptor.forClass(PendingImageDeletionEntity.class);
 
-        when(sportsCenterRepository.findLockedById(sportsCenterId))
+        when(sportsCenterRepository.findByIdForUpdate(sportsCenterId))
                 .thenReturn(Optional.of(sportsCenterEntity));
         when(sportsCenterEntity.getVersion()).thenReturn(expectedVersion);
         when(courtRepository.findIdBySportsCenterId(sportsCenterId))
@@ -70,7 +70,7 @@ public class SportsCenterDeletionTransactionTest {
         List<String> imageKeys = sportsCenterDeletionTransaction.delete(sportsCenterId, expectedVersion);
 
         assertEquals(expectedImageKeys, imageKeys);
-        verify(sportsCenterRepository).findLockedById(sportsCenterId);
+        verify(sportsCenterRepository).findByIdForUpdate(sportsCenterId);
         verify(courtRepository).findIdBySportsCenterId(sportsCenterId);
         verify(photoRepository).findNameByCourtId(courtId1);
         verify(photoRepository).findNameByCourtId(courtId2);
@@ -89,12 +89,12 @@ public class SportsCenterDeletionTransactionTest {
     public void shouldReturnEmptyListWithoutDeletingWhenSportsCenterDoesNotExist(Long expectedVersion) {
         UUID sportsCenterId = UUID.randomUUID();
         List<String> expectedImageKeys = List.of();
-        when(sportsCenterRepository.findLockedById(sportsCenterId)).thenReturn(Optional.empty());
+        when(sportsCenterRepository.findByIdForUpdate(sportsCenterId)).thenReturn(Optional.empty());
 
         List<String> imageKeys = sportsCenterDeletionTransaction.delete(sportsCenterId, expectedVersion);
 
         assertEquals(expectedImageKeys, imageKeys);
-        verify(sportsCenterRepository).findLockedById(sportsCenterId);
+        verify(sportsCenterRepository).findByIdForUpdate(sportsCenterId);
         verifyNoMoreInteractions(sportsCenterRepository);
         verifyNoInteractions(courtRepository, photoRepository, pendingImageDeletionRepository);
     }
@@ -103,14 +103,14 @@ public class SportsCenterDeletionTransactionTest {
     public void shouldThrowVersionRequiredExceptionWhenSportsCenterExistsAndVersionIsMissing() {
         UUID sportsCenterId = UUID.randomUUID();
         SportsCenterEntity sportsCenterEntity = mock(SportsCenterEntity.class);
-        when(sportsCenterRepository.findLockedById(sportsCenterId))
+        when(sportsCenterRepository.findByIdForUpdate(sportsCenterId))
                 .thenReturn(Optional.of(sportsCenterEntity));
 
         SportsCenterVersionRequiredException exception = assertThrows(SportsCenterVersionRequiredException.class,
                 () -> sportsCenterDeletionTransaction.delete(sportsCenterId, null));
 
         assertEquals("Sports center version is required", exception.getMessage());
-        verify(sportsCenterRepository).findLockedById(sportsCenterId);
+        verify(sportsCenterRepository).findByIdForUpdate(sportsCenterId);
         verify(sportsCenterRepository, never()).delete(any(SportsCenterEntity.class));
         verifyNoInteractions(courtRepository, photoRepository, pendingImageDeletionRepository);
     }
@@ -121,7 +121,7 @@ public class SportsCenterDeletionTransactionTest {
         Long expectedVersion = 1L;
         Long actualVersion = 2L;
         SportsCenterEntity sportsCenterEntity = mock(SportsCenterEntity.class);
-        when(sportsCenterRepository.findLockedById(sportsCenterId))
+        when(sportsCenterRepository.findByIdForUpdate(sportsCenterId))
                 .thenReturn(Optional.of(sportsCenterEntity));
         when(sportsCenterEntity.getVersion()).thenReturn(actualVersion);
 
@@ -129,7 +129,7 @@ public class SportsCenterDeletionTransactionTest {
                 () -> sportsCenterDeletionTransaction.delete(sportsCenterId, expectedVersion));
 
         assertEquals("Sports center was changed while you were editing it", exception.getMessage());
-        verify(sportsCenterRepository).findLockedById(sportsCenterId);
+        verify(sportsCenterRepository).findByIdForUpdate(sportsCenterId);
         verify(sportsCenterRepository, never()).delete(any(SportsCenterEntity.class));
         verifyNoInteractions(courtRepository, photoRepository, pendingImageDeletionRepository);
     }
@@ -142,7 +142,7 @@ public class SportsCenterDeletionTransactionTest {
         UUID courtId1 = UUID.randomUUID();
         UUID courtId2 = UUID.randomUUID();
         RuntimeException expectedException = new RuntimeException("Could not find photos");
-        when(sportsCenterRepository.findLockedById(sportsCenterId))
+        when(sportsCenterRepository.findByIdForUpdate(sportsCenterId))
                 .thenReturn(Optional.of(sportsCenterEntity));
         when(sportsCenterEntity.getVersion()).thenReturn(expectedVersion);
         when(courtRepository.findIdBySportsCenterId(sportsCenterId))
@@ -165,7 +165,7 @@ public class SportsCenterDeletionTransactionTest {
         SportsCenterEntity sportsCenterEntity = mock(SportsCenterEntity.class);
         UUID courtId = UUID.randomUUID();
         List<String> expectedImageKeys = List.of();
-        when(sportsCenterRepository.findLockedById(sportsCenterId))
+        when(sportsCenterRepository.findByIdForUpdate(sportsCenterId))
                 .thenReturn(Optional.of(sportsCenterEntity));
         when(sportsCenterEntity.getVersion()).thenReturn(expectedVersion);
         when(courtRepository.findIdBySportsCenterId(sportsCenterId)).thenReturn(List.of(courtId));

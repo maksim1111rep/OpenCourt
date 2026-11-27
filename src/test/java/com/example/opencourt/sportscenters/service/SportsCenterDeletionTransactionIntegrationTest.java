@@ -99,7 +99,7 @@ public class SportsCenterDeletionTransactionIntegrationTest {
             }
 
             return result;
-        }).when(sportsCenterRepository).findLockedById(id);
+        }).when(sportsCenterRepository).findByIdForUpdate(id);
 
         ExecutorService executorService = Executors.newFixedThreadPool(2);
 
@@ -112,7 +112,7 @@ public class SportsCenterDeletionTransactionIntegrationTest {
             // T2
             Future<?> updateFuture = executorService.submit(() -> {
                 Optional<SportsCenterEntity> optionalUpdatedSportsCenterEntity =
-                        sportsCenterRepository.findLockedById(id);
+                        sportsCenterRepository.findByIdForUpdate(id);
                 if (optionalUpdatedSportsCenterEntity.isPresent()) {
                     SportsCenterEntity updatedSportsCenterEntity = optionalUpdatedSportsCenterEntity.get();
                     updatedSportsCenterEntity.addCourt(courtEntity);

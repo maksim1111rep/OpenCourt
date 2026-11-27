@@ -72,13 +72,13 @@ class SportsCenterApplierTest {
     void shouldThrowVersionConflictWhenSportsCenterDoesNotExist() {
         UUID sportsCenterId = UUID.randomUUID();
         SportsCenter plannedSportsCenter = sportsCenter(sportsCenterId, 1L);
-        when(sportsCenterRepository.findLockedById(sportsCenterId)).thenReturn(Optional.empty());
+        when(sportsCenterRepository.findByIdForUpdate(sportsCenterId)).thenReturn(Optional.empty());
 
         SportsCenterVersionConflictException exception = assertThrows(SportsCenterVersionConflictException.class,
                 () -> sportsCenterApplier.apply(sportsCenterId, plannedSportsCenter));
 
         assertEquals(VERSION_CONFLICT_MESSAGE, exception.getMessage());
-        verify(sportsCenterRepository).findLockedById(sportsCenterId);
+        verify(sportsCenterRepository).findByIdForUpdate(sportsCenterId);
         verifyNoInteractions(entityManager, sportsCenterEntitySynchronizer, pendingImageDeletionRepository,
                 sportsCenterMapper);
     }
@@ -90,13 +90,13 @@ class SportsCenterApplierTest {
         long plannedVersion = 1L;
         SportsCenterEntity sportsCenterEntity = sportsCenterEntity(sportsCenterId, currentVersion);
         SportsCenter plannedSportsCenter = sportsCenter(sportsCenterId, plannedVersion);
-        when(sportsCenterRepository.findLockedById(sportsCenterId)).thenReturn(Optional.of(sportsCenterEntity));
+        when(sportsCenterRepository.findByIdForUpdate(sportsCenterId)).thenReturn(Optional.of(sportsCenterEntity));
 
         SportsCenterVersionConflictException exception = assertThrows(SportsCenterVersionConflictException.class,
                 () -> sportsCenterApplier.apply(sportsCenterId, plannedSportsCenter));
 
         assertEquals(VERSION_CONFLICT_MESSAGE, exception.getMessage());
-        verify(sportsCenterRepository).findLockedById(sportsCenterId);
+        verify(sportsCenterRepository).findByIdForUpdate(sportsCenterId);
         verifyNoInteractions(entityManager, sportsCenterEntitySynchronizer, pendingImageDeletionRepository,
                 sportsCenterMapper);
     }
@@ -111,7 +111,7 @@ class SportsCenterApplierTest {
         SportsCenterEntity sportsCenterEntity = sportsCenterEntity(sportsCenterId, version);
         SportsCenter plannedSportsCenter = sportsCenter(sportsCenterId, version);
         SportsCenter savedSportsCenter = sportsCenter(sportsCenterId, version + 1);
-        when(sportsCenterRepository.findLockedById(sportsCenterId)).thenReturn(Optional.of(sportsCenterEntity));
+        when(sportsCenterRepository.findByIdForUpdate(sportsCenterId)).thenReturn(Optional.of(sportsCenterEntity));
         when(entityManager.createNativeQuery(anyString())).thenReturn(constraintQuery);
         when(sportsCenterEntitySynchronizer.synchronize(sportsCenterEntity, plannedSportsCenter))
                 .thenReturn(synchronizedImageKeys);
@@ -125,7 +125,7 @@ class SportsCenterApplierTest {
         assertEquals(expectedImageKeys, Set.copyOf(result.deletedImageKeys()));
         InOrder applicationOrder = inOrder(sportsCenterRepository, entityManager, constraintQuery,
                 sportsCenterEntitySynchronizer);
-        applicationOrder.verify(sportsCenterRepository).findLockedById(sportsCenterId);
+        applicationOrder.verify(sportsCenterRepository).findByIdForUpdate(sportsCenterId);
         applicationOrder.verify(entityManager)
                 .lock(same(sportsCenterEntity), eq(LockModeType.PESSIMISTIC_FORCE_INCREMENT));
         applicationOrder.verify(entityManager).createNativeQuery(anyString());
@@ -153,7 +153,7 @@ class SportsCenterApplierTest {
         SportsCenter plannedSportsCenter = sportsCenter(sportsCenterId, version);
         SportsCenter savedSportsCenter = sportsCenter(sportsCenterId, version + 1);
         List<String> expectedImageKeys = List.of();
-        when(sportsCenterRepository.findLockedById(sportsCenterId)).thenReturn(Optional.of(sportsCenterEntity));
+        when(sportsCenterRepository.findByIdForUpdate(sportsCenterId)).thenReturn(Optional.of(sportsCenterEntity));
         when(entityManager.createNativeQuery(anyString())).thenReturn(constraintQuery);
         when(sportsCenterEntitySynchronizer.synchronize(sportsCenterEntity, plannedSportsCenter))
                 .thenReturn(expectedImageKeys);
@@ -174,7 +174,7 @@ class SportsCenterApplierTest {
         SportsCenterEntity sportsCenterEntity = sportsCenterEntity(sportsCenterId, version);
         SportsCenter plannedSportsCenter = sportsCenter(sportsCenterId, version);
         IllegalStateException expectedException = new IllegalStateException("Synchronization failed");
-        when(sportsCenterRepository.findLockedById(sportsCenterId)).thenReturn(Optional.of(sportsCenterEntity));
+        when(sportsCenterRepository.findByIdForUpdate(sportsCenterId)).thenReturn(Optional.of(sportsCenterEntity));
         when(entityManager.createNativeQuery(anyString())).thenReturn(constraintQuery);
         when(sportsCenterEntitySynchronizer.synchronize(sportsCenterEntity, plannedSportsCenter))
                 .thenThrow(expectedException);

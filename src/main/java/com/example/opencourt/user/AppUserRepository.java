@@ -12,7 +12,7 @@ public interface AppUserRepository extends CrudRepository<AppUserEntity, Long> {
     Optional<AppUserEntity> findByUsername(String username);
 
     @Query(value = "SELECT * FROM app_users WHERE id = :id FOR SHARE", nativeQuery = true)
-    Optional<AppUserEntity> findLockedById(@Param("id") Long id);
+    Optional<AppUserEntity> findByIdForShare(@Param("id") Long id);
 
     boolean existsByUsername(String username);
 

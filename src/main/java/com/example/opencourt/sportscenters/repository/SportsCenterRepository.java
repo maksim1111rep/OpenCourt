@@ -13,5 +13,5 @@ public interface SportsCenterRepository extends CrudRepository<SportsCenterEntit
     Optional<SportsCenterEntity> findByIdAndApprovedTrue(UUID id);
 
     @Query(value = "SELECT * FROM sports_center WHERE id = :id FOR UPDATE", nativeQuery = true)
-    Optional<SportsCenterEntity> findLockedById(@Param("id") UUID id);
+    Optional<SportsCenterEntity> findByIdForUpdate(@Param("id") UUID id);
 }

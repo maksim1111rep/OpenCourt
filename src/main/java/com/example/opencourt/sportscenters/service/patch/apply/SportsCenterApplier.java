@@ -37,7 +37,8 @@ public class SportsCenterApplier {
 
     @Transactional
     public SportsCenterApplyResult apply(UUID sportsCenterId, SportsCenter plannedSportsCenter) {
-        Optional<SportsCenterEntity> optionalSportsCenterEntity = sportsCenterRepository.findLockedById(sportsCenterId);
+        Optional<SportsCenterEntity> optionalSportsCenterEntity =
+                sportsCenterRepository.findByIdForUpdate(sportsCenterId);
         if (optionalSportsCenterEntity.isEmpty()) {
             throw new SportsCenterVersionConflictException();
         }
