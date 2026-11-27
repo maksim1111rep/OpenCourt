@@ -11,6 +11,8 @@ import com.example.opencourt.sportscenters.controller.request.create.CreateSport
 import com.example.opencourt.sportscenters.model.DayType;
 import com.example.opencourt.storage.StorageService;
 import com.example.opencourt.user.repository.AppUserRepository;
+import com.example.opencourt.user.controller.request.AddUserRoleRequest;
+import com.example.opencourt.user.model.UserRole;
 import com.example.opencourt.user.persistence.AppUserEntity;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -82,6 +84,28 @@ public class SecuritySessionIntegrationTest {
     public void clearTables() {
         jdbcTemplate.execute("TRUNCATE TABLE auth_refresh_tokens, auth_sessions, app_users_role, app_users, "
                 + "sports_center CASCADE");
+    }
+
+    @Test
+    public void shouldAllowCreatingSportsCenterWithSameTokenWhenAdminGrantsCreatorRoleOverHttp() throws Exception {
+        LoginResponse userTokens = postForTokens("/auth/register", new RegisterRequest("user1", "password123"), 201);
+        LoginResponse adminTokens = postForTokens("/auth/register", new RegisterRequest("admin", "password123"), 201);
+        Long userId = appUserRepository.findByUsername("user1").orElseThrow().getId();
+        Long adminId = appUserRepository.findByUsername("admin").orElseThrow().getId();
+        jdbcTemplate.update("INSERT INTO app_users_role (user_id, role) VALUES (?, 'HEAD_ADMIN')", adminId);
+        String authorization = "Bearer " + userTokens.accessToken();
+        AddUserRoleRequest request = new AddUserRoleRequest(UserRole.CENTER_CREATOR);
+
+        assertDoesNotThrow(() -> mockMvc.perform(multipart("/sports-centers").part(createMetadataPart())
+                        .header(HttpHeaders.AUTHORIZATION, authorization)))
+                .andExpect(status().isForbidden());
+        assertDoesNotThrow(() -> mockMvc.perform(post("/admin/users/{userId}/add-role", userId)
+                        .contentType(MediaType.APPLICATION_JSON).content(objectMapper.writeValueAsBytes(request))
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminTokens.accessToken())))
+                .andExpect(status().isNoContent());
+        assertDoesNotThrow(() -> mockMvc.perform(multipart("/sports-centers").part(createMetadataPart())
+                        .header(HttpHeaders.AUTHORIZATION, authorization)))
+                .andExpect(status().isCreated());
     }
 
     @Test

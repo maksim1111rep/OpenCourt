@@ -21,6 +21,9 @@ import com.example.opencourt.sportscenters.model.SportsCenter;
 import com.example.opencourt.sportscenters.service.SportsCenterService;
 import com.example.opencourt.sportscenters.service.exception.SportsCenterNotFoundException;
 import com.example.opencourt.user.repository.AppUserRepository;
+import com.example.opencourt.user.controller.AdminUserController;
+import com.example.opencourt.user.controller.request.AddUserRoleRequest;
+import com.example.opencourt.user.service.UserRoleService;
 import com.example.opencourt.user.model.AppUser;
 import com.example.opencourt.user.model.UserRole;
 import com.example.opencourt.user.persistence.AppUserEntity;
@@ -29,6 +32,8 @@ import jakarta.servlet.RequestDispatcher;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -61,6 +66,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.mockito.ArgumentMatchers.any;
@@ -82,7 +88,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@WebMvcTest({AuthController.class, SportsCenterController.class})
+@WebMvcTest({AuthController.class, SportsCenterController.class, AdminUserController.class})
 @Import({SecurityConfig.class, DatabaseJwtAuthoritiesConverter.class, JwtIdExtractor.class, JwtService.class,
         PatchFieldValidatorConfig.class, PatchFieldValueExtractor.class})
 @ActiveProfiles("test")
@@ -114,6 +120,9 @@ public class SecurityConfigHttpTest {
     private SportsCenterService sportsCenterService;
 
     @MockitoBean
+    private UserRoleService userRoleService;
+
+    @MockitoBean
     private VersionEntityTagCodec versionEntityTagCodec;
 
     @MockitoBean
@@ -124,6 +133,88 @@ public class SecurityConfigHttpTest {
 
     @MockitoBean
     private UserDetailsService userDetailsService;
+
+    @ParameterizedTest
+    @MethodSource("headAdminRoleSets")
+    public void shouldAllowAddingRoleWhenSenderHasHeadAdminRole(Set<UserRole> roles) throws Exception {
+        Long senderId = 5L, recipientId = 6L;
+        AppUserEntity sender = new AppUserEntity(senderId, "admin", "encoded-password", roles);
+        String accessToken = accessTokenForActiveSession(sender);
+        when(appUserRepository.findById(senderId)).thenReturn(Optional.of(sender));
+        AddUserRoleRequest request = new AddUserRoleRequest(UserRole.CENTER_CREATOR);
+
+        assertDoesNotThrow(() -> mockMvc.perform(post("/admin/users/{userId}/add-role", recipientId)
+                        .contentType(MediaType.APPLICATION_JSON).content(objectMapper.writeValueAsBytes(request))
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)))
+                .andExpect(status().isNoContent());
+
+        verify(userRoleService).addRole(recipientId, UserRole.CENTER_CREATOR);
+    }
+
+    @ParameterizedTest
+    @MethodSource("nonHeadAdminRoleSets")
+    public void shouldRejectAddingRoleWhenSenderHasNoHeadAdminRole(Set<UserRole> roles) throws Exception {
+        Long senderId = 5L, recipientId = 6L;
+        AppUserEntity sender = new AppUserEntity(senderId, "user5", "encoded-password", roles);
+        String accessToken = accessTokenForActiveSession(sender);
+        when(appUserRepository.findById(senderId)).thenReturn(Optional.of(sender));
+
+        assertDoesNotThrow(() -> mockMvc.perform(post("/admin/users/{userId}/add-role", recipientId)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"role\":\"CENTER_CREATOR\"}")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)))
+                .andExpect(status().isForbidden());
+
+        verifyNoInteractions(userRoleService);
+    }
+
+    @ParameterizedTest
+    @EnumSource(UserRole.class)
+    public void shouldRejectAddingAnyRoleWhenAccessTokenIsMissing(UserRole role) throws Exception {
+        Long recipientId = 6L;
+        AddUserRoleRequest request = new AddUserRoleRequest(role);
+
+        assertDoesNotThrow(() -> mockMvc.perform(post("/admin/users/{userId}/add-role", recipientId)
+                        .contentType(MediaType.APPLICATION_JSON).content(objectMapper.writeValueAsBytes(request))))
+                .andExpect(status().isUnauthorized());
+
+        verifyNoInteractions(userRoleService);
+    }
+
+    @ParameterizedTest
+    @EnumSource(UserRole.class)
+    public void shouldRejectAddingRoleRegardlessOfSenderRoleWhenAccessTokenIsExpired(UserRole role) throws Exception {
+        Long senderId = 5L, recipientId = 6L;
+        AppUserEntity sender = new AppUserEntity(senderId, "user5", "encoded-password",
+                EnumSet.of(UserRole.USER, role));
+        when(appUserRepository.findById(senderId)).thenReturn(Optional.of(sender));
+        when(authSessionRepository.findById(SESSION_ID))
+                .thenReturn(Optional.of(new AuthSessionEntity(SESSION_ID, sender, null)));
+        String accessToken = signedAccessToken(senderId.toString(), SESSION_ID.toString(),
+                Instant.now().minusSeconds(300));
+
+        assertDoesNotThrow(() -> mockMvc.perform(post("/admin/users/{userId}/add-role", recipientId)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"role\":\"CENTER_CREATOR\"}")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)))
+                .andExpect(status().isUnauthorized());
+
+        verifyNoInteractions(userRoleService);
+    }
+
+    private static Stream<Set<UserRole>> headAdminRoleSets() {
+        return Stream.of(
+                Set.of(UserRole.HEAD_ADMIN),
+                Set.of(UserRole.USER, UserRole.HEAD_ADMIN),
+                Set.of(UserRole.USER, UserRole.HEAD_ADMIN, UserRole.CENTER_CREATOR),
+                Set.of(UserRole.USER, UserRole.HEAD_ADMIN, UserRole.CENTER_CREATOR, UserRole.CENTER_ADMIN));
+    }
+
+    private static Stream<Set<UserRole>> nonHeadAdminRoleSets() {
+        return Stream.of(
+                Set.of(UserRole.USER),
+                Set.of(UserRole.USER, UserRole.CENTER_CREATOR),
+                Set.of(UserRole.USER, UserRole.CENTER_ADMIN),
+                Set.of(UserRole.USER, UserRole.CENTER_CREATOR, UserRole.CENTER_ADMIN));
+    }
 
     @Test
     public void shouldAllowRegistrationWithoutToken() throws Exception {
