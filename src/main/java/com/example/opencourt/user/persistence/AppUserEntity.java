@@ -37,7 +37,8 @@ public class AppUserEntity {
     public AppUserEntity(String username, String passwordHash) {
         this.username = username;
         this.passwordHash = passwordHash;
-        this.roles = Set.of(UserRole.USER);
+        this.roles = new HashSet<>();
+        this.roles.add(UserRole.USER);
     }
 
     public AppUserEntity(Long id, String username, String passwordHash, Set<UserRole> roles) {
@@ -65,5 +66,9 @@ public class AppUserEntity {
 
     public long getVersion() {
         return version;
+    }
+
+    public void addRole(UserRole role) {
+        this.roles.add(role);
     }
 }
