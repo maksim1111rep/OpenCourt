@@ -488,12 +488,12 @@ public class SportsCenterServiceTest {
         UUID sportsCenterId = UUID.randomUUID();
         Long version = 1L;
         List<String> imageKeys = List.of("photo1.jpg", "photo2.png");
-        when(sportsCenterDeletionTransaction.delete(sportsCenterId, version)).thenReturn(imageKeys);
+        when(sportsCenterDeletionTransaction.delete(sportsCenterId, version, USER_ID)).thenReturn(imageKeys);
 
-        assertDoesNotThrow(() -> sportsCenterService.delete(sportsCenterId, version));
+        assertDoesNotThrow(() -> sportsCenterService.delete(sportsCenterId, version, USER_ID));
 
         InOrder deletionOrder = inOrder(sportsCenterDeletionTransaction, photoCoordinator);
-        deletionOrder.verify(sportsCenterDeletionTransaction).delete(sportsCenterId, version);
+        deletionOrder.verify(sportsCenterDeletionTransaction).delete(sportsCenterId, version, USER_ID);
         deletionOrder.verify(photoCoordinator).delete(imageKeys);
         verifyNoMoreInteractions(sportsCenterDeletionTransaction, photoCoordinator);
     }
@@ -503,10 +503,10 @@ public class SportsCenterServiceTest {
         UUID sportsCenterId = UUID.randomUUID();
         Long version = 1L;
         RuntimeException expectedException = new RuntimeException("Sports center deletion failed");
-        when(sportsCenterDeletionTransaction.delete(sportsCenterId, version)).thenThrow(expectedException);
+        when(sportsCenterDeletionTransaction.delete(sportsCenterId, version, USER_ID)).thenThrow(expectedException);
 
         RuntimeException actualException = assertThrows(RuntimeException.class,
-                () -> sportsCenterService.delete(sportsCenterId, version));
+                () -> sportsCenterService.delete(sportsCenterId, version, USER_ID));
 
         assertSame(expectedException, actualException);
         verifyNoInteractions(photoCoordinator);

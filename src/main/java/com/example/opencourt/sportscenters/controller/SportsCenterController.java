@@ -80,7 +80,8 @@ public class SportsCenterController {
             return;
         }
         Long expectedVersion = versionEntityTagCodec.parseVersion(ifMatch);
-        sportsCenterService.delete(id, expectedVersion);
+        Long userId = jwtIdExtractor.extractUserId(authentication.getToken());
+        sportsCenterService.delete(id, expectedVersion, userId);
     }
 
     private void checkPatchAccess(UUID sportsCenterId, JwtAuthenticationToken authentication) {

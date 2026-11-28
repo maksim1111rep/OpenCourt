@@ -8,6 +8,10 @@ import com.example.opencourt.sportscenters.repository.PhotoRepository;
 import com.example.opencourt.sportscenters.repository.SportsCenterRepository;
 import com.example.opencourt.sportscenters.service.exception.SportsCenterVersionConflictException;
 import com.example.opencourt.sportscenters.service.exception.SportsCenterVersionRequiredException;
+import com.example.opencourt.user.model.UserRole;
+import com.example.opencourt.user.persistence.AppUserEntity;
+import com.example.opencourt.user.repository.AppUserRepository;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -21,6 +25,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -30,6 +35,11 @@ import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
 public class SportsCenterDeletionTransactionTest {
+
+    private static final Long USER_ID = 5L;
+
+    @Mock
+    private AppUserRepository appUserRepository;
 
     @Mock
     private SportsCenterRepository sportsCenterRepository;
@@ -45,6 +55,13 @@ public class SportsCenterDeletionTransactionTest {
 
     @InjectMocks
     private SportsCenterDeletionTransaction sportsCenterDeletionTransaction;
+
+    @BeforeEach
+    void setUpUser() {
+        AppUserEntity user = new AppUserEntity(USER_ID, "admin", "encoded-password",
+                Set.of(UserRole.USER, UserRole.HEAD_ADMIN));
+        when(appUserRepository.findByIdForShare(USER_ID)).thenReturn(Optional.of(user));
+    }
 
     @Test
     public void shouldSavePhotoDeletionTasksAndDeleteSportsCenterWhenTwoCourtsHavePhotos() {
@@ -67,7 +84,7 @@ public class SportsCenterDeletionTransactionTest {
         when(photoRepository.findNameByCourtId(courtId1)).thenReturn(List.of(imageKey1));
         when(photoRepository.findNameByCourtId(courtId2)).thenReturn(List.of(imageKey2));
 
-        List<String> imageKeys = sportsCenterDeletionTransaction.delete(sportsCenterId, expectedVersion);
+        List<String> imageKeys = sportsCenterDeletionTransaction.delete(sportsCenterId, expectedVersion, USER_ID);
 
         assertEquals(expectedImageKeys, imageKeys);
         verify(sportsCenterRepository).findByIdForUpdate(sportsCenterId);
@@ -91,7 +108,7 @@ public class SportsCenterDeletionTransactionTest {
         List<String> expectedImageKeys = List.of();
         when(sportsCenterRepository.findByIdForUpdate(sportsCenterId)).thenReturn(Optional.empty());
 
-        List<String> imageKeys = sportsCenterDeletionTransaction.delete(sportsCenterId, expectedVersion);
+        List<String> imageKeys = sportsCenterDeletionTransaction.delete(sportsCenterId, expectedVersion, USER_ID);
 
         assertEquals(expectedImageKeys, imageKeys);
         verify(sportsCenterRepository).findByIdForUpdate(sportsCenterId);
@@ -107,7 +124,7 @@ public class SportsCenterDeletionTransactionTest {
                 .thenReturn(Optional.of(sportsCenterEntity));
 
         SportsCenterVersionRequiredException exception = assertThrows(SportsCenterVersionRequiredException.class,
-                () -> sportsCenterDeletionTransaction.delete(sportsCenterId, null));
+                () -> sportsCenterDeletionTransaction.delete(sportsCenterId, null, USER_ID));
 
         assertEquals("Sports center version is required", exception.getMessage());
         verify(sportsCenterRepository).findByIdForUpdate(sportsCenterId);
@@ -126,7 +143,7 @@ public class SportsCenterDeletionTransactionTest {
         when(sportsCenterEntity.getVersion()).thenReturn(actualVersion);
 
         SportsCenterVersionConflictException exception = assertThrows(SportsCenterVersionConflictException.class,
-                () -> sportsCenterDeletionTransaction.delete(sportsCenterId, expectedVersion));
+                () -> sportsCenterDeletionTransaction.delete(sportsCenterId, expectedVersion, USER_ID));
 
         assertEquals("Sports center was changed while you were editing it", exception.getMessage());
         verify(sportsCenterRepository).findByIdForUpdate(sportsCenterId);
@@ -151,7 +168,7 @@ public class SportsCenterDeletionTransactionTest {
         when(photoRepository.findNameByCourtId(courtId2)).thenThrow(expectedException);
 
         RuntimeException actualException = assertThrows(RuntimeException.class,
-                () -> sportsCenterDeletionTransaction.delete(sportsCenterId, expectedVersion));
+                () -> sportsCenterDeletionTransaction.delete(sportsCenterId, expectedVersion, USER_ID));
 
         assertSame(expectedException, actualException);
         verify(sportsCenterRepository, never()).delete(any(SportsCenterEntity.class));
@@ -171,7 +188,7 @@ public class SportsCenterDeletionTransactionTest {
         when(courtRepository.findIdBySportsCenterId(sportsCenterId)).thenReturn(List.of(courtId));
         when(photoRepository.findNameByCourtId(courtId)).thenReturn(List.of());
 
-        List<String> imageKeys = sportsCenterDeletionTransaction.delete(sportsCenterId, expectedVersion);
+        List<String> imageKeys = sportsCenterDeletionTransaction.delete(sportsCenterId, expectedVersion, USER_ID);
 
         assertEquals(expectedImageKeys, imageKeys);
         verify(sportsCenterRepository).delete(same(sportsCenterEntity));

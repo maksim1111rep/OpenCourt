@@ -144,8 +144,8 @@ public class SportsCenterService {
         return applyResult.sportsCenter();
     }
 
-    public void delete(UUID sportsCenterId, Long expectedVersion) {
-        List<String> imageKeys = sportsCenterDeletionTransaction.delete(sportsCenterId, expectedVersion);
+    public void delete(UUID sportsCenterId, Long expectedVersion, Long userId) {
+        List<String> imageKeys = sportsCenterDeletionTransaction.delete(sportsCenterId, expectedVersion, userId);
         photoCoordinator.delete(imageKeys);
     }
 

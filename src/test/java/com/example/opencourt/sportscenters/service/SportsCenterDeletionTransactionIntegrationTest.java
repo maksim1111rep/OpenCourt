@@ -8,8 +8,12 @@ import com.example.opencourt.sportscenters.persistence.CourtEntity;
 import com.example.opencourt.sportscenters.persistence.PhotoEntity;
 import com.example.opencourt.sportscenters.persistence.SportsCenterEntity;
 import com.example.opencourt.sportscenters.repository.SportsCenterRepository;
+import com.example.opencourt.user.model.UserRole;
+import com.example.opencourt.user.persistence.AppUserEntity;
+import com.example.opencourt.user.repository.AppUserRepository;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 import org.mockito.stubbing.Answer;
@@ -41,6 +45,11 @@ import static org.mockito.Mockito.doAnswer;
 public class SportsCenterDeletionTransactionIntegrationTest {
 
     @Autowired
+    private AppUserRepository appUserRepository;
+
+    private Long userId;
+
+    @Autowired
     private SportsCenterDeletionTransaction sportsCenterDeletionTransaction;
 
     @MockitoSpyBean
@@ -56,6 +65,14 @@ public class SportsCenterDeletionTransactionIntegrationTest {
     @ServiceConnection
     private final static PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:18");
 
+    @BeforeEach
+    void setUpUser() {
+        AppUserEntity user = new AppUserEntity("admin-" + UUID.randomUUID().toString().substring(0, 8),
+                "encoded-password");
+        user.addRole(UserRole.HEAD_ADMIN);
+        userId = appUserRepository.save(user).getId();
+    }
+
     @Test
     public void shouldDeleteCenterWhenAllGood() {
         String name = "Center", city = "Moscow", address = "Lenina 1", phone = "+79001234567";
@@ -63,7 +80,7 @@ public class SportsCenterDeletionTransactionIntegrationTest {
         UUID id = sportsCenterRepository.save(sportsCenterEntity).getId();
         Long expectedVersion = sportsCenterEntity.getVersion();
 
-        assertDoesNotThrow(() -> sportsCenterDeletionTransaction.delete(id, expectedVersion));
+        assertDoesNotThrow(() -> sportsCenterDeletionTransaction.delete(id, expectedVersion, userId));
         assertEquals(0, jdbcTemplate.queryForObject("""
                 SELECT COUNT(*)
                 FROM sports_center
@@ -106,7 +123,7 @@ public class SportsCenterDeletionTransactionIntegrationTest {
         try {
             // T1
             Future<?> future = executorService.submit(
-                    () -> sportsCenterDeletionTransaction.delete(id, expectedVersion));
+                    () -> sportsCenterDeletionTransaction.delete(id, expectedVersion, userId));
             assertTrue(lockAcquired.await(5, TimeUnit.SECONDS));
 
             // T2
@@ -186,7 +203,7 @@ public class SportsCenterDeletionTransactionIntegrationTest {
         }).when(sportsCenterRepository).delete(any(SportsCenterEntity.class));
 
         RuntimeException actualException = assertThrows(RuntimeException.class,
-                () -> sportsCenterDeletionTransaction.delete(sportsCenterId, expectedVersion));
+                () -> sportsCenterDeletionTransaction.delete(sportsCenterId, expectedVersion, userId));
 
         assertSame(expectedException, actualException);
         Integer sportsCenterCount = jdbcTemplate.queryForObject("""

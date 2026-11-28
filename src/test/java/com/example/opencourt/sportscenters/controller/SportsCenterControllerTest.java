@@ -267,7 +267,7 @@ public class SportsCenterControllerTest {
                         .header(HttpHeaders.IF_MATCH, entityTag))
                 .andExpectAll(status().isNoContent(), content().string(""));
         verify(versionEntityTagCodec).parseVersion(entityTag);
-        verify(sportsCenterService).delete(sportsCenterId, expectedVersion);
+        verify(sportsCenterService).delete(sportsCenterId, expectedVersion, 5L);
     }
 
     @Test
@@ -279,7 +279,7 @@ public class SportsCenterControllerTest {
                 .andExpectAll(status().isNoContent(), content().string(""));
 
         verify(versionEntityTagCodec).parseVersion(null);
-        verify(sportsCenterService).delete(sportsCenterId, null);
+        verify(sportsCenterService).delete(sportsCenterId, null, 5L);
     }
 
     @Test
@@ -305,7 +305,7 @@ public class SportsCenterControllerTest {
         UUID sportsCenterId = UUID.randomUUID();
         when(versionEntityTagCodec.parseVersion(null)).thenReturn(null);
         doThrow(new SportsCenterVersionRequiredException())
-                .when(sportsCenterService).delete(sportsCenterId, null);
+                .when(sportsCenterService).delete(sportsCenterId, null, 5L);
 
         mockMvc.perform(delete("/sports-centers/{id}", sportsCenterId).principal(headAdminAuthentication()))
                 .andExpect(status().isPreconditionRequired())
@@ -314,7 +314,7 @@ public class SportsCenterControllerTest {
                 .andExpect(jsonPath("$.detail").value("Sports center version is required"));
 
         verify(versionEntityTagCodec).parseVersion(null);
-        verify(sportsCenterService).delete(sportsCenterId, null);
+        verify(sportsCenterService).delete(sportsCenterId, null, 5L);
     }
 
     @Test
@@ -324,7 +324,7 @@ public class SportsCenterControllerTest {
         Long expectedVersion = 1L;
         when(versionEntityTagCodec.parseVersion(entityTag)).thenReturn(expectedVersion);
         doThrow(new SportsCenterVersionConflictException())
-                .when(sportsCenterService).delete(sportsCenterId, expectedVersion);
+                .when(sportsCenterService).delete(sportsCenterId, expectedVersion, 5L);
 
         mockMvc.perform(delete("/sports-centers/{id}", sportsCenterId)
                         .principal(headAdminAuthentication())
@@ -335,7 +335,7 @@ public class SportsCenterControllerTest {
                 .andExpect(jsonPath("$.detail").value("Sports center was changed while you were editing it"));
 
         verify(versionEntityTagCodec).parseVersion(entityTag);
-        verify(sportsCenterService).delete(sportsCenterId, expectedVersion);
+        verify(sportsCenterService).delete(sportsCenterId, expectedVersion, 5L);
     }
 
     private JwtAuthenticationToken headAdminAuthentication() {

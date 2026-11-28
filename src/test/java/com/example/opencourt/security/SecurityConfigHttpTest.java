@@ -895,16 +895,16 @@ public class SecurityConfigHttpTest {
     private void verifySportsCenterMutation(String method, UUID sportsCenterId) throws Exception {
         if (method.equals("PATCH")) {
             verify(sportsCenterService).patch(eq(sportsCenterId), any(), any(), eq(EXPECTED_VERSION), eq(5L));
-            verify(sportsCenterService, never()).delete(any(), any());
+            verify(sportsCenterService, never()).delete(any(), any(), anyLong());
         } else {
-            verify(sportsCenterService).delete(sportsCenterId, EXPECTED_VERSION);
+            verify(sportsCenterService).delete(sportsCenterId, EXPECTED_VERSION, 5L);
             verify(sportsCenterService, never()).patch(any(), any(), any(), any(), anyLong());
         }
     }
 
     private void verifyNoSportsCenterMutation() throws Exception {
         verify(sportsCenterService, never()).patch(any(), any(), any(), any(), anyLong());
-        verify(sportsCenterService, never()).delete(any(), any());
+        verify(sportsCenterService, never()).delete(any(), any(), anyLong());
     }
 
     private void mockActiveCreatorSession() {

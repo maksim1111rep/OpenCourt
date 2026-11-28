@@ -401,7 +401,7 @@ public class SportsCenterServiceIntegrationTest {
         Integer expectedSportsCenterCount = 0;
         List<String> expectedPendingImageKeys = List.of();
 
-        assertDoesNotThrow(() -> sportsCenterService.delete(sportsCenterId, version));
+        assertDoesNotThrow(() -> sportsCenterService.delete(sportsCenterId, version, userId));
 
         Integer sportsCenterCount = jdbcTemplate.queryForObject("""
                 SELECT COUNT(*)
@@ -430,7 +430,7 @@ public class SportsCenterServiceIntegrationTest {
         RuntimeException deletionException = new RuntimeException("Image deletion failed");
         doThrow(deletionException).when(storageService).delete(failedImageKey);
 
-        assertDoesNotThrow(() -> sportsCenterService.delete(sportsCenterId, version));
+        assertDoesNotThrow(() -> sportsCenterService.delete(sportsCenterId, version, userId));
 
         Integer sportsCenterCount = jdbcTemplate.queryForObject("""
                 SELECT COUNT(*)
