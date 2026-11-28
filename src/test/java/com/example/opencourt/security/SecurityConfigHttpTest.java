@@ -569,7 +569,7 @@ public class SecurityConfigHttpTest {
         when(appUserRepository.findById(userId)).thenReturn(Optional.of(user));
         when(sportsCenterService.getOwnerId(sportsCenterId)).thenReturn(userId);
         when(versionEntityTagCodec.parseVersion(ENTITY_TAG)).thenReturn(EXPECTED_VERSION);
-        when(sportsCenterService.patch(eq(sportsCenterId), any(), any(), eq(EXPECTED_VERSION)))
+        when(sportsCenterService.patch(eq(sportsCenterId), any(), any(), eq(EXPECTED_VERSION), eq(5L)))
                 .thenReturn(mock(SportsCenter.class));
 
         assertDoesNotThrow(() -> mockMvc.perform(sportsCenterRequest(method, sportsCenterId)
@@ -594,7 +594,7 @@ public class SecurityConfigHttpTest {
         when(sportsCenterService.getOwnerId(sportsCenterId)).thenReturn(ownerId);
         when(sportsCenterService.isAdmin(sportsCenterId, userId)).thenReturn(true);
         when(versionEntityTagCodec.parseVersion(ENTITY_TAG)).thenReturn(EXPECTED_VERSION);
-        when(sportsCenterService.patch(eq(sportsCenterId), any(), any(), eq(EXPECTED_VERSION)))
+        when(sportsCenterService.patch(eq(sportsCenterId), any(), any(), eq(EXPECTED_VERSION), eq(5L)))
                 .thenReturn(mock(SportsCenter.class));
 
         assertDoesNotThrow(() -> mockMvc.perform(sportsCenterRequest("PATCH", sportsCenterId)
@@ -656,7 +656,7 @@ public class SecurityConfigHttpTest {
         when(sportsCenterService.getOwnerId(sportsCenterId)).thenReturn(ownerId);
         when(sportsCenterService.isAdmin(sportsCenterId, userId)).thenReturn(true);
         when(versionEntityTagCodec.parseVersion(ENTITY_TAG)).thenReturn(EXPECTED_VERSION);
-        when(sportsCenterService.patch(eq(sportsCenterId), any(), any(), eq(EXPECTED_VERSION)))
+        when(sportsCenterService.patch(eq(sportsCenterId), any(), any(), eq(EXPECTED_VERSION), eq(5L)))
                 .thenReturn(mock(SportsCenter.class));
 
         assertDoesNotThrow(() -> mockMvc.perform(sportsCenterRequest("PATCH", sportsCenterId)
@@ -730,7 +730,7 @@ public class SecurityConfigHttpTest {
         when(appUserRepository.findById(userId)).thenReturn(Optional.of(user));
         when(sportsCenterService.getOwnerId(sportsCenterId)).thenReturn(ownerId);
         when(versionEntityTagCodec.parseVersion(ENTITY_TAG)).thenReturn(EXPECTED_VERSION);
-        when(sportsCenterService.patch(eq(sportsCenterId), any(), any(), eq(EXPECTED_VERSION)))
+        when(sportsCenterService.patch(eq(sportsCenterId), any(), any(), eq(EXPECTED_VERSION), eq(5L)))
                 .thenReturn(mock(SportsCenter.class));
 
         assertDoesNotThrow(() -> mockMvc.perform(sportsCenterRequest(method, sportsCenterId)
@@ -758,7 +758,7 @@ public class SecurityConfigHttpTest {
         when(sportsCenterService.getOwnerId(sportsCenterId))
                 .thenThrow(new SportsCenterNotFoundException(sportsCenterId));
         when(versionEntityTagCodec.parseVersion(ENTITY_TAG)).thenReturn(EXPECTED_VERSION);
-        when(sportsCenterService.patch(eq(sportsCenterId), any(), any(), eq(EXPECTED_VERSION)))
+        when(sportsCenterService.patch(eq(sportsCenterId), any(), any(), eq(EXPECTED_VERSION), eq(5L)))
                 .thenThrow(new SportsCenterNotFoundException(sportsCenterId));
 
         assertDoesNotThrow(() -> mockMvc.perform(sportsCenterRequest(method, sportsCenterId)
@@ -780,7 +780,7 @@ public class SecurityConfigHttpTest {
         when(appUserRepository.findById(userId)).thenReturn(Optional.of(creator)).thenReturn(Optional.of(centerAdmin));
         when(sportsCenterService.getOwnerId(sportsCenterId)).thenReturn(userId);
         when(versionEntityTagCodec.parseVersion(ENTITY_TAG)).thenReturn(EXPECTED_VERSION);
-        when(sportsCenterService.patch(eq(sportsCenterId), any(), any(), eq(EXPECTED_VERSION)))
+        when(sportsCenterService.patch(eq(sportsCenterId), any(), any(), eq(EXPECTED_VERSION), eq(5L)))
                 .thenReturn(mock(SportsCenter.class));
 
         assertDoesNotThrow(() -> mockMvc.perform(sportsCenterRequest(method, sportsCenterId)
@@ -791,7 +791,7 @@ public class SecurityConfigHttpTest {
                 .andExpect(status().is(expectedStatusAfterRevocation));
 
         if (method.equals("PATCH")) {
-            verify(sportsCenterService, times(2)).patch(eq(sportsCenterId), any(), any(), eq(EXPECTED_VERSION));
+            verify(sportsCenterService, times(2)).patch(eq(sportsCenterId), any(), any(), eq(EXPECTED_VERSION), eq(5L));
         } else {
             verifySportsCenterMutation(method, sportsCenterId);
         }
@@ -894,16 +894,16 @@ public class SecurityConfigHttpTest {
 
     private void verifySportsCenterMutation(String method, UUID sportsCenterId) throws Exception {
         if (method.equals("PATCH")) {
-            verify(sportsCenterService).patch(eq(sportsCenterId), any(), any(), eq(EXPECTED_VERSION));
+            verify(sportsCenterService).patch(eq(sportsCenterId), any(), any(), eq(EXPECTED_VERSION), eq(5L));
             verify(sportsCenterService, never()).delete(any(), any());
         } else {
             verify(sportsCenterService).delete(sportsCenterId, EXPECTED_VERSION);
-            verify(sportsCenterService, never()).patch(any(), any(), any(), any());
+            verify(sportsCenterService, never()).patch(any(), any(), any(), any(), anyLong());
         }
     }
 
     private void verifyNoSportsCenterMutation() throws Exception {
-        verify(sportsCenterService, never()).patch(any(), any(), any(), any());
+        verify(sportsCenterService, never()).patch(any(), any(), any(), any(), anyLong());
         verify(sportsCenterService, never()).delete(any(), any());
     }
 

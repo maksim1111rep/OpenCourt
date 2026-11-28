@@ -9,9 +9,13 @@ import com.example.opencourt.sportscenters.persistence.SportsCenterEntity;
 import com.example.opencourt.sportscenters.repository.PendingImageDeletionRepository;
 import com.example.opencourt.sportscenters.repository.SportsCenterRepository;
 import com.example.opencourt.sportscenters.service.exception.SportsCenterVersionConflictException;
+import com.example.opencourt.user.model.UserRole;
+import com.example.opencourt.user.persistence.AppUserEntity;
+import com.example.opencourt.user.repository.AppUserRepository;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import jakarta.persistence.Query;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -45,6 +49,11 @@ import static org.mockito.Mockito.when;
 @ExtendWith(MockitoExtension.class)
 class SportsCenterApplierTest {
 
+    private static final Long USER_ID = 5L;
+
+    @Mock
+    private AppUserRepository appUserRepository;
+
     private static final String VERSION_CONFLICT_MESSAGE = "Sports center was changed while you were editing it";
 
     @Mock
@@ -68,6 +77,13 @@ class SportsCenterApplierTest {
     @InjectMocks
     private SportsCenterApplier sportsCenterApplier;
 
+    @BeforeEach
+    void setUpUser() {
+        AppUserEntity user = new AppUserEntity(USER_ID, "admin", "encoded-password",
+                Set.of(UserRole.USER, UserRole.HEAD_ADMIN));
+        when(appUserRepository.findByIdForShare(USER_ID)).thenReturn(Optional.of(user));
+    }
+
     @Test
     void shouldThrowVersionConflictWhenSportsCenterDoesNotExist() {
         UUID sportsCenterId = UUID.randomUUID();
@@ -75,7 +91,7 @@ class SportsCenterApplierTest {
         when(sportsCenterRepository.findByIdForUpdate(sportsCenterId)).thenReturn(Optional.empty());
 
         SportsCenterVersionConflictException exception = assertThrows(SportsCenterVersionConflictException.class,
-                () -> sportsCenterApplier.apply(sportsCenterId, plannedSportsCenter));
+                () -> sportsCenterApplier.apply(sportsCenterId, plannedSportsCenter, USER_ID));
 
         assertEquals(VERSION_CONFLICT_MESSAGE, exception.getMessage());
         verify(sportsCenterRepository).findByIdForUpdate(sportsCenterId);
@@ -93,7 +109,7 @@ class SportsCenterApplierTest {
         when(sportsCenterRepository.findByIdForUpdate(sportsCenterId)).thenReturn(Optional.of(sportsCenterEntity));
 
         SportsCenterVersionConflictException exception = assertThrows(SportsCenterVersionConflictException.class,
-                () -> sportsCenterApplier.apply(sportsCenterId, plannedSportsCenter));
+                () -> sportsCenterApplier.apply(sportsCenterId, plannedSportsCenter, USER_ID));
 
         assertEquals(VERSION_CONFLICT_MESSAGE, exception.getMessage());
         verify(sportsCenterRepository).findByIdForUpdate(sportsCenterId);
@@ -118,7 +134,7 @@ class SportsCenterApplierTest {
         when(sportsCenterMapper.toModel(sportsCenterEntity)).thenReturn(savedSportsCenter);
 
         SportsCenterApplyResult result = assertDoesNotThrow(
-                () -> sportsCenterApplier.apply(sportsCenterId, plannedSportsCenter));
+                () -> sportsCenterApplier.apply(sportsCenterId, plannedSportsCenter, USER_ID));
 
         assertSame(savedSportsCenter, result.sportsCenter());
         assertEquals(expectedImageKeys.size(), result.deletedImageKeys().size());
@@ -160,7 +176,7 @@ class SportsCenterApplierTest {
         when(sportsCenterMapper.toModel(sportsCenterEntity)).thenReturn(savedSportsCenter);
 
         SportsCenterApplyResult result = assertDoesNotThrow(
-                () -> sportsCenterApplier.apply(sportsCenterId, plannedSportsCenter));
+                () -> sportsCenterApplier.apply(sportsCenterId, plannedSportsCenter, USER_ID));
 
         assertSame(savedSportsCenter, result.sportsCenter());
         assertEquals(expectedImageKeys, result.deletedImageKeys());
@@ -180,7 +196,7 @@ class SportsCenterApplierTest {
                 .thenThrow(expectedException);
 
         IllegalStateException actualException = assertThrows(IllegalStateException.class,
-                () -> sportsCenterApplier.apply(sportsCenterId, plannedSportsCenter));
+                () -> sportsCenterApplier.apply(sportsCenterId, plannedSportsCenter, USER_ID));
 
         assertSame(expectedException, actualException);
         verifyNoInteractions(pendingImageDeletionRepository, sportsCenterMapper);

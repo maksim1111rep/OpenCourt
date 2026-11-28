@@ -20,8 +20,12 @@ import com.example.opencourt.sportscenters.persistence.SportsCenterEntity;
 import com.example.opencourt.sportscenters.repository.PendingImageDeletionRepository;
 import com.example.opencourt.sportscenters.repository.SportsCenterRepository;
 import com.example.opencourt.sportscenters.service.exception.SportsCenterVersionConflictException;
+import com.example.opencourt.user.model.UserRole;
+import com.example.opencourt.user.persistence.AppUserEntity;
+import com.example.opencourt.user.repository.AppUserRepository;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
@@ -69,6 +73,11 @@ import static org.mockito.Mockito.doAnswer;
 @ActiveProfiles("test")
 class SportsCenterApplierIntegrationTest {
 
+    @Autowired
+    private AppUserRepository appUserRepository;
+
+    private Long userId;
+
     @Container
     @ServiceConnection
     static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:18");
@@ -91,6 +100,14 @@ class SportsCenterApplierIntegrationTest {
     @MockitoSpyBean
     private SportsCenterEntitySynchronizer sportsCenterEntitySynchronizer;
 
+    @BeforeEach
+    void setUpUser() {
+        AppUserEntity user = new AppUserEntity("admin-" + UUID.randomUUID().toString().substring(0, 8),
+                "encoded-password");
+        user.addRole(UserRole.HEAD_ADMIN);
+        userId = appUserRepository.save(user).getId();
+    }
+
     @Test
     void shouldCommitSynchronizedChangesVersionAndDeletionTasks() {
         PersistedSportsCenter fixture = persistSportsCenter();
@@ -103,7 +120,7 @@ class SportsCenterApplierIntegrationTest {
                 List.of(updatedFirstCourt, originalSecondCourt(fixture)), false);
 
         SportsCenterApplyResult result = assertDoesNotThrow(
-                () -> sportsCenterApplier.apply(fixture.id(), plan));
+                () -> sportsCenterApplier.apply(fixture.id(), plan, userId));
 
         assertEquals(expectedDeletedImageKeys, result.deletedImageKeys());
         assertEquals(fixture.id(), result.sportsCenter().id());
@@ -125,7 +142,7 @@ class SportsCenterApplierIntegrationTest {
         SportsCenter plan = plan(fixture, "Center", List.of(firstCourt, secondCourt), true);
 
         SportsCenterApplyResult result = assertDoesNotThrow(
-                () -> sportsCenterApplier.apply(fixture.id(), plan));
+                () -> sportsCenterApplier.apply(fixture.id(), plan, userId));
 
         assertEquals(List.of(), result.deletedImageKeys());
         assertEquals(2, courtPosition(fixture.firstCourtId()));
@@ -144,7 +161,7 @@ class SportsCenterApplierIntegrationTest {
         SportsCenter plan = plan(fixture, "Center",
                 List.of(updatedCourt, originalSecondCourt(fixture)), false);
 
-        assertDoesNotThrow(() -> sportsCenterApplier.apply(fixture.id(), plan));
+        assertDoesNotThrow(() -> sportsCenterApplier.apply(fixture.id(), plan, userId));
 
         assertEquals(updatedCourtName, courtName(fixture.firstCourtId()));
         assertTrue(currentVersion(fixture.id()) > fixture.version());
@@ -159,7 +176,7 @@ class SportsCenterApplierIntegrationTest {
                 List.of(originalFirstCourt(fixture), originalSecondCourt(fixture)), false, staleVersion);
 
         assertThrows(SportsCenterVersionConflictException.class,
-                () -> sportsCenterApplier.apply(fixture.id(), stalePlan));
+                () -> sportsCenterApplier.apply(fixture.id(), stalePlan, userId));
 
         assertEquals(expectedState, state(fixture));
     }
@@ -186,7 +203,7 @@ class SportsCenterApplierIntegrationTest {
         }).when(pendingImageDeletionRepository).save(any(PendingImageDeletionEntity.class));
 
         RuntimeException actualException = assertThrows(RuntimeException.class,
-                () -> sportsCenterApplier.apply(fixture.id(), plan));
+                () -> sportsCenterApplier.apply(fixture.id(), plan, userId));
 
         assertSame(expectedException, actualException);
         assertEquals(expectedState, state(fixture));
@@ -210,7 +227,7 @@ class SportsCenterApplierIntegrationTest {
         }).when(sportsCenterEntitySynchronizer)
                 .synchronize(any(SportsCenterEntity.class), any(SportsCenter.class));
 
-        assertThrows(RuntimeException.class, () -> sportsCenterApplier.apply(fixture.id(), plan));
+        assertThrows(RuntimeException.class, () -> sportsCenterApplier.apply(fixture.id(), plan, userId));
 
         assertEquals(expectedState, state(fixture));
     }
@@ -243,11 +260,11 @@ class SportsCenterApplierIntegrationTest {
             ExecutorService executor = Executors.newFixedThreadPool(2);
             try {
                 Future<SportsCenterApplyResult> firstPatch = executor.submit(
-                        () -> sportsCenterApplier.apply(fixture.id(), firstPlan));
+                        () -> sportsCenterApplier.apply(fixture.id(), firstPlan, userId));
                 assertTrue(firstReachedSynchronizer.await(10, TimeUnit.SECONDS));
 
                 Future<SportsCenterApplyResult> secondPatch = executor.submit(
-                        () -> sportsCenterApplier.apply(fixture.id(), secondPlan));
+                        () -> sportsCenterApplier.apply(fixture.id(), secondPlan, userId));
                 await().atMost(Duration.ofSeconds(10)).until(() -> isBlockedBy(firstTransactionPid.get()));
                 assertFalse(firstPatch.isDone());
                 assertFalse(secondPatch.isDone());

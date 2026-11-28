@@ -114,7 +114,7 @@ public class SportsCenterService {
 
     public SportsCenter patch(UUID sportsCenterId, PatchSportsCenterRequest request,
                               MultiValueMap<String, MultipartFile> filesString,
-                              Long expectedVersion) throws IOException {
+                              Long expectedVersion, Long userId) throws IOException {
         uploadValidator.validate(request, filesString);
         uniqueDayOfWeekValidator.validate(request);
         uniquePatchRequestIdentifiersValidator.validate(request);
@@ -134,7 +134,7 @@ public class SportsCenterService {
         List<String> attemptedImageKeys = photoCoordinator.upload(files, metadataByTempId);
         SportsCenterApplyResult applyResult;
         try {
-            applyResult = sportsCenterApplier.apply(sportsCenterId, plannedSportsCenter);
+            applyResult = sportsCenterApplier.apply(sportsCenterId, plannedSportsCenter, userId);
         } catch (Exception originalException) {
             photoCoordinator.compensate(attemptedImageKeys, originalException);
             throw originalException;

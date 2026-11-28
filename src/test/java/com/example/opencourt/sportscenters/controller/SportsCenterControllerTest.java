@@ -217,7 +217,7 @@ public class SportsCenterControllerTest {
         SportsCenter updatedSportsCenter = mock(SportsCenter.class);
         when(updatedSportsCenter.id()).thenReturn(sportsCenterId);
         when(versionEntityTagCodec.parseVersion(entityTag)).thenReturn(expectedVersion);
-        when(sportsCenterService.patch(eq(sportsCenterId), any(), any(), eq(expectedVersion)))
+        when(sportsCenterService.patch(eq(sportsCenterId), any(), any(), eq(expectedVersion), eq(5L)))
                 .thenReturn(updatedSportsCenter);
 
         mockMvc.perform(multipart("/sports-centers/{id}", sportsCenterId)
@@ -234,7 +234,7 @@ public class SportsCenterControllerTest {
         ArgumentCaptor<MultiValueMap<String, MultipartFile>> filesCaptor = ArgumentCaptor.forClass(MultiValueMap.class);
         verify(versionEntityTagCodec).parseVersion(entityTag);
         verify(sportsCenterService).patch(eq(sportsCenterId), requestCaptor.capture(), filesCaptor.capture(),
-                eq(expectedVersion));
+                eq(expectedVersion), eq(5L));
         assertTrue(requestCaptor.getValue().getName().isPresent());
         assertEquals(updatedName, requestCaptor.getValue().getName().getValue());
         assertTrue(filesCaptor.getValue().isEmpty());
@@ -340,6 +340,7 @@ public class SportsCenterControllerTest {
 
     private JwtAuthenticationToken headAdminAuthentication() {
         Jwt jwt = Jwt.withTokenValue("token").header("alg", "none").subject("5").build();
+        when(jwtIdExtractor.extractUserId(jwt)).thenReturn(5L);
         return new JwtAuthenticationToken(jwt, List.of(new SimpleGrantedAuthority("ROLE_HEAD_ADMIN")));
     }
 

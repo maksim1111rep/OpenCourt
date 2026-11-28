@@ -14,8 +14,12 @@ import com.example.opencourt.sportscenters.persistence.TimeRangeEntity;
 import com.example.opencourt.sportscenters.repository.SportsCenterRepository;
 import com.example.opencourt.sportscenters.service.exception.SportsCenterNotFoundException;
 import com.example.opencourt.storage.StorageService;
+import com.example.opencourt.user.model.UserRole;
+import com.example.opencourt.user.persistence.AppUserEntity;
+import com.example.opencourt.user.repository.AppUserRepository;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -54,6 +58,12 @@ import static org.mockito.Mockito.verify;
 @Testcontainers
 @ActiveProfiles("test")
 public class SportsCenterServiceIntegrationTest {
+
+    @Autowired
+    private AppUserRepository appUserRepository;
+
+    private Long userId;
+
     @Autowired
     private SportsCenterService sportsCenterService;
 
@@ -91,6 +101,14 @@ public class SportsCenterServiceIntegrationTest {
             Map<DayOfWeek, ExpectedDaySchedule> expectedWeekSchedule,
             List<ExpectedCourt> expectedCourts
     ) {
+    }
+
+    @BeforeEach
+    void setUpUser() {
+        AppUserEntity user = new AppUserEntity("admin-" + UUID.randomUUID().toString().substring(0, 8),
+                "encoded-password");
+        user.addRole(UserRole.HEAD_ADMIN);
+        userId = appUserRepository.save(user).getId();
     }
 
     @Test
@@ -319,7 +337,7 @@ public class SportsCenterServiceIntegrationTest {
         request.setCourts(courts);
 
         SportsCenter result = assertDoesNotThrow(() -> sportsCenterService.patch(sportsCenterId, request, files,
-                originalVersion));
+                originalVersion, userId));
 
         assertEquals(sportsCenterId, result.id());
         assertTrue(result.approved());
@@ -365,7 +383,7 @@ public class SportsCenterServiceIntegrationTest {
         request.setName(updatedName);
 
         SportsCenter result = assertDoesNotThrow(() -> sportsCenterService.patch(sportsCenterId, request,
-                new LinkedMultiValueMap<>(), pendingCenter.getVersion()));
+                new LinkedMultiValueMap<>(), pendingCenter.getVersion(), userId));
 
         assertFalse(result.approved());
 

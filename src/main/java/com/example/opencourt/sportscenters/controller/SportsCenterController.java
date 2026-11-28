@@ -64,7 +64,8 @@ public class SportsCenterController {
             JwtAuthenticationToken authentication) throws IOException {
         checkPatchAccess(id, authentication);
         Long expectedVersion = versionEntityTagCodec.parseVersion(ifMatch);
-        SportsCenter sportsCenter = sportsCenterService.patch(id, request, files, expectedVersion);
+        Long userId = jwtIdExtractor.extractUserId(authentication.getToken());
+        SportsCenter sportsCenter = sportsCenterService.patch(id, request, files, expectedVersion, userId);
         return new ResponseEntity<>(new SportsCenterResponse(sportsCenter), HttpStatus.OK);
     }
 

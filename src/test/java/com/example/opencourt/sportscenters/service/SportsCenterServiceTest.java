@@ -336,10 +336,10 @@ public class SportsCenterServiceTest {
         when(sportsCenterPlanner.plan(eq(sportsCenterId), same(request), anyMap(), eq(expectedVersion)))
                 .thenReturn(plannedSportsCenter);
         when(photoCoordinator.upload(anyMap(), anyMap())).thenReturn(uploadedImageKeys);
-        when(sportsCenterApplier.apply(sportsCenterId, plannedSportsCenter)).thenReturn(applyResult);
+        when(sportsCenterApplier.apply(sportsCenterId, plannedSportsCenter, USER_ID)).thenReturn(applyResult);
 
         SportsCenter result = assertDoesNotThrow(
-                () -> sportsCenterService.patch(sportsCenterId, request, files, expectedVersion));
+                () -> sportsCenterService.patch(sportsCenterId, request, files, expectedVersion, USER_ID));
 
         assertSame(savedSportsCenter, result);
         verify(uploadValidator).validate(same(request), same(files));
@@ -349,7 +349,7 @@ public class SportsCenterServiceTest {
         patchOrder.verify(sportsCenterPlanner).plan(eq(sportsCenterId), same(request), metadataCaptor.capture(),
                 eq(expectedVersion));
         patchOrder.verify(photoCoordinator).upload(filesCaptor.capture(), same(metadataCaptor.getValue()));
-        patchOrder.verify(sportsCenterApplier).apply(sportsCenterId, plannedSportsCenter);
+        patchOrder.verify(sportsCenterApplier).apply(sportsCenterId, plannedSportsCenter, USER_ID);
         verify(photoCoordinator).delete(deletedImageKeys);
         verify(photoCoordinator).complete(uploadedImageKeys);
         assertEquals(Set.of(tempId1, tempId2), metadataCaptor.getValue().keySet());
@@ -373,7 +373,7 @@ public class SportsCenterServiceTest {
         doThrow(expectedException).when(uploadValidator).validate(request, files);
 
         IllegalArgumentException actualException = assertThrows(IllegalArgumentException.class,
-                () -> sportsCenterService.patch(UUID.randomUUID(), request, files, 1L));
+                () -> sportsCenterService.patch(UUID.randomUUID(), request, files, 1L, USER_ID));
 
         assertSame(expectedException, actualException);
         verifyNoInteractions(uniqueDayOfWeekValidator, uniquePatchRequestIdentifiersValidator,
@@ -388,7 +388,7 @@ public class SportsCenterServiceTest {
         doThrow(expectedException).when(uniqueDayOfWeekValidator).validate(request);
 
         IllegalArgumentException actualException = assertThrows(IllegalArgumentException.class,
-                () -> sportsCenterService.patch(UUID.randomUUID(), request, files, 1L));
+                () -> sportsCenterService.patch(UUID.randomUUID(), request, files, 1L, USER_ID));
 
         assertSame(expectedException, actualException);
         verifyNoInteractions(uniquePatchRequestIdentifiersValidator, sportsCenterPlanner,
@@ -403,7 +403,7 @@ public class SportsCenterServiceTest {
         doThrow(expectedException).when(uniquePatchRequestIdentifiersValidator).validate(request);
 
         IllegalArgumentException actualException = assertThrows(IllegalArgumentException.class,
-                () -> sportsCenterService.patch(UUID.randomUUID(), request, files, 1L));
+                () -> sportsCenterService.patch(UUID.randomUUID(), request, files, 1L, USER_ID));
 
         assertSame(expectedException, actualException);
         verifyNoInteractions(sportsCenterPlanner, photoCoordinator, sportsCenterApplier);
@@ -420,7 +420,7 @@ public class SportsCenterServiceTest {
                 .thenThrow(expectedException);
 
         SportsCenterVersionConflictException actualException = assertThrows(SportsCenterVersionConflictException.class,
-                () -> sportsCenterService.patch(sportsCenterId, request, files, expectedVersion));
+                () -> sportsCenterService.patch(sportsCenterId, request, files, expectedVersion, USER_ID));
 
         assertSame(expectedException, actualException);
         verifyNoInteractions(photoCoordinator, sportsCenterApplier);
@@ -438,7 +438,7 @@ public class SportsCenterServiceTest {
         when(photoCoordinator.upload(anyMap(), anyMap())).thenThrow(expectedException);
 
         IOException actualException = assertThrows(IOException.class,
-                () -> sportsCenterService.patch(sportsCenterId, request, files, 1L));
+                () -> sportsCenterService.patch(sportsCenterId, request, files, 1L, USER_ID));
 
         assertSame(expectedException, actualException);
         verifyNoInteractions(sportsCenterApplier);
@@ -458,10 +458,10 @@ public class SportsCenterServiceTest {
         when(sportsCenterPlanner.plan(eq(sportsCenterId), same(request), anyMap(), eq(1L)))
                 .thenReturn(plannedSportsCenter);
         when(photoCoordinator.upload(anyMap(), anyMap())).thenReturn(uploadedImageKeys);
-        when(sportsCenterApplier.apply(sportsCenterId, plannedSportsCenter)).thenThrow(expectedException);
+        when(sportsCenterApplier.apply(sportsCenterId, plannedSportsCenter, USER_ID)).thenThrow(expectedException);
 
         SportsCenterVersionConflictException actualException = assertThrows(SportsCenterVersionConflictException.class,
-                () -> sportsCenterService.patch(sportsCenterId, request, files, 1L));
+                () -> sportsCenterService.patch(sportsCenterId, request, files, 1L, USER_ID));
 
         assertSame(expectedException, actualException);
         verify(photoCoordinator).compensate(uploadedImageKeys, expectedException);
@@ -477,7 +477,7 @@ public class SportsCenterServiceTest {
         files.add(photoFile.getName(), photoFile);
 
         IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
-                () -> sportsCenterService.patch(UUID.randomUUID(), request, files, 1L));
+                () -> sportsCenterService.patch(UUID.randomUUID(), request, files, 1L, USER_ID));
 
         assertEquals("Invalid stated mime type for file: application/pdf", exception.getMessage());
         verifyNoInteractions(sportsCenterPlanner, photoCoordinator, sportsCenterApplier);
