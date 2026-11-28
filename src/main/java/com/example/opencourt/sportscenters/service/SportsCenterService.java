@@ -38,6 +38,7 @@ public class SportsCenterService {
     private final PhotoCoordinator photoCoordinator;
     private final SportsCenterRepository sportsCenterRepository;
     private final SportsCenterDeletionTransaction sportsCenterDeletionTransaction;
+    private final SportsCenterCreationTransaction sportsCenterCreationTransaction;
 
     @Autowired
     public SportsCenterService(SportsCenterMapper sportsCenterMapper, PhotoUploadRequestValidator uploadValidator,
@@ -45,7 +46,8 @@ public class SportsCenterService {
                                UniquePatchRequestIdentifiersValidator uniquePatchRequestIdentifiersValidator,
                                SportsCenterPlanner sportsCenterPlanner, SportsCenterApplier sportsCenterApplier,
                                PhotoCoordinator photoCoordinator, SportsCenterRepository sportsCenterRepository,
-                               SportsCenterDeletionTransaction sportsCenterDeletionTransaction) {
+                               SportsCenterDeletionTransaction sportsCenterDeletionTransaction,
+                               SportsCenterCreationTransaction sportsCenterCreationTransaction) {
         this.sportsCenterMapper = sportsCenterMapper;
         this.uploadValidator = uploadValidator;
         this.uniqueDayOfWeekValidator = uniqueDayOfWeekValidator;
@@ -55,6 +57,7 @@ public class SportsCenterService {
         this.photoCoordinator = photoCoordinator;
         this.sportsCenterRepository = sportsCenterRepository;
         this.sportsCenterDeletionTransaction = sportsCenterDeletionTransaction;
+        this.sportsCenterCreationTransaction = sportsCenterCreationTransaction;
     }
 
     public SportsCenter create(CreateSportsCenterRequest request, MultiValueMap<String, MultipartFile> filesString,
@@ -73,14 +76,11 @@ public class SportsCenterService {
             metadataByTempId.put(tempId, preparePhotoMetadata(file));
         }
         SportsCenter sportsCenter = sportsCenterMapper.toModel(request, metadataByTempId, ownerId);
-        SportsCenter returnedSportsCenter = null;
+        SportsCenter returnedSportsCenter;
 
         List<String> attemptedImageKeys = photoCoordinator.upload(files, metadataByTempId);
         try {
-            SportsCenterEntity sportsCenterEntity = sportsCenterMapper.toEntity(sportsCenter);
-            sportsCenterRepository.save(sportsCenterEntity);
-
-            returnedSportsCenter = sportsCenterMapper.toModel(sportsCenterEntity);
+            returnedSportsCenter = sportsCenterCreationTransaction.create(sportsCenter);
         } catch (Exception originalException) {
             photoCoordinator.compensate(attemptedImageKeys, originalException);
             throw originalException;

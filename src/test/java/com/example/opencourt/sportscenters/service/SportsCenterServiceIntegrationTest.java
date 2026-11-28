@@ -99,6 +99,8 @@ public class SportsCenterServiceIntegrationTest {
         Long ownerId = jdbcTemplate.queryForObject("""
                 INSERT INTO app_users (username, password_hash) VALUES ('owner1', 'encoded-password') RETURNING id
                 """, Long.class);
+        jdbcTemplate.update("INSERT INTO app_users_role (user_id, role) VALUES (?, 'USER'), (?, 'CENTER_CREATOR')",
+                ownerId, ownerId);
 
         SportsCenter sportsCenter = sportsCenterService.create(fixture.request(), fixture.files(), ownerId);
 
