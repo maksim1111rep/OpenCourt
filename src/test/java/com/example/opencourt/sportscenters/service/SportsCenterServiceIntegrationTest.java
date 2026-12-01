@@ -17,6 +17,7 @@ import com.example.opencourt.storage.StorageService;
 import com.example.opencourt.user.model.UserRole;
 import com.example.opencourt.user.persistence.AppUserEntity;
 import com.example.opencourt.user.repository.AppUserRepository;
+import com.example.opencourt.user.service.UserRoleService;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import org.junit.jupiter.api.BeforeEach;
@@ -30,6 +31,7 @@ import org.springframework.boot.testcontainers.service.connection.ServiceConnect
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.core.io.Resource;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -43,6 +45,7 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 import java.io.IOException;
 import java.time.DayOfWeek;
 import java.time.LocalTime;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -51,6 +54,9 @@ import java.util.Set;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 
@@ -61,6 +67,9 @@ public class SportsCenterServiceIntegrationTest {
 
     @Autowired
     private AppUserRepository appUserRepository;
+
+    @Autowired
+    private UserRoleService userRoleService;
 
     private Long userId;
 
@@ -173,6 +182,43 @@ public class SportsCenterServiceIntegrationTest {
         SportsCenterEntity savedSportsCenter = entityManager.find(SportsCenterEntity.class, sportsCenter.id());
         assertNotNull(savedSportsCenter);
         assertFalse(savedSportsCenter.isApproved());
+    }
+
+    @Test
+    public void shouldCompensatePhotosWhenCreatorRoleIsRevokedDuringUpload() throws IOException {
+        CreateSportsCenterFixture fixture = createValidFixture();
+        AppUserEntity creator = new AppUserEntity("user15", "encoded-password");
+        creator.addRole(UserRole.CENTER_CREATOR);
+        Long creatorId = appUserRepository.save(creator).getId();
+        List<String> uploadedImageKeys = new ArrayList<>();
+        int expectedUploadCount = 2;
+        Integer expectedCenterCount = 0;
+        Integer expectedPendingUploadCount = 0;
+        Set<String> expectedRoles = Set.of("USER");
+        doAnswer(invocation -> {
+            uploadedImageKeys.add(invocation.getArgument(1, String.class));
+            if (uploadedImageKeys.size() == expectedUploadCount) {
+                userRoleService.removeRole(creatorId, UserRole.CENTER_CREATOR);
+            }
+            return null;
+        }).when(storageService).upload(any(byte[].class), anyString(), anyString());
+
+        assertThrows(AccessDeniedException.class,
+                () -> sportsCenterService.create(fixture.request(), fixture.files(), creatorId));
+
+        assertEquals(expectedUploadCount, uploadedImageKeys.size());
+        for (String imageKey : uploadedImageKeys) {
+            verify(storageService).delete(imageKey);
+            Integer pendingUploadCount = jdbcTemplate.queryForObject(
+                    "SELECT COUNT(*) FROM pending_image_upload WHERE loading_image_key = ?", Integer.class, imageKey);
+            assertEquals(expectedPendingUploadCount, pendingUploadCount);
+        }
+        Integer centerCount = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM sports_center WHERE owner_id = ?", Integer.class, creatorId);
+        Set<String> savedRoles = Set.copyOf(jdbcTemplate.queryForList(
+                "SELECT role FROM app_users_role WHERE user_id = ?", String.class, creatorId));
+        assertEquals(expectedCenterCount, centerCount);
+        assertEquals(expectedRoles, savedRoles);
     }
 
     @Test
