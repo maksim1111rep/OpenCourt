@@ -7,7 +7,7 @@ import com.example.opencourt.sportscenters.persistence.SportsCenterEntity;
 import com.example.opencourt.sportscenters.repository.PendingImageDeletionRepository;
 import com.example.opencourt.sportscenters.repository.SportsCenterRepository;
 import com.example.opencourt.sportscenters.service.exception.SportsCenterVersionConflictException;
-import com.example.opencourt.user.model.UserRole;
+import com.example.opencourt.sportscenters.service.patch.access.SportsCenterPatchAccessRule;
 import com.example.opencourt.user.persistence.AppUserEntity;
 import com.example.opencourt.user.repository.AppUserRepository;
 import jakarta.persistence.EntityManager;
@@ -17,8 +17,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
-import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 
 @Service
@@ -29,18 +27,20 @@ public class SportsCenterApplier {
     private final EntityManager entityManager;
     private final SportsCenterMapper sportsCenterMapper;
     private final AppUserRepository appUserRepository;
+    private final List<SportsCenterPatchAccessRule> accessRules;
 
     public SportsCenterApplier(SportsCenterEntitySynchronizer sportsCenterEntitySynchronizer,
                                SportsCenterRepository sportsCenterRepository,
                                PendingImageDeletionRepository pendingImageDeletionRepository,
                                EntityManager entityManager, SportsCenterMapper sportsCenterMapper,
-                               AppUserRepository appUserRepository) {
+                               AppUserRepository appUserRepository, List<SportsCenterPatchAccessRule> accessRules) {
         this.sportsCenterEntitySynchronizer = sportsCenterEntitySynchronizer;
         this.sportsCenterRepository = sportsCenterRepository;
         this.pendingImageDeletionRepository = pendingImageDeletionRepository;
         this.entityManager = entityManager;
         this.sportsCenterMapper = sportsCenterMapper;
         this.appUserRepository = appUserRepository;
+        this.accessRules = accessRules;
     }
 
     @Transactional
@@ -49,12 +49,7 @@ public class SportsCenterApplier {
                 .orElseThrow(() -> new AccessDeniedException("User was not found"));
         SportsCenterEntity sportsCenterEntity = sportsCenterRepository.findByIdForUpdate(sportsCenterId)
                 .orElseThrow(SportsCenterVersionConflictException::new);
-        Set<UserRole> roles = user.getRoles();
-        boolean isOwner = userId.equals(sportsCenterEntity.getOwnerId())
-                && (roles.contains(UserRole.CENTER_CREATOR) || roles.contains(UserRole.CENTER_ADMIN));
-        boolean isAssignedAdmin = roles.contains(UserRole.CENTER_ADMIN)
-                && sportsCenterEntity.getAdminIds().contains(userId);
-        if (!roles.contains(UserRole.HEAD_ADMIN) && !isOwner && !isAssignedAdmin) {
+        if (accessRules.stream().noneMatch(rule -> rule.allows(user, sportsCenterEntity))) {
             throw new AccessDeniedException("User is not an owner or an assigned administrator of the sports center");
         }
         if (!sportsCenterEntity.getVersion().equals(plannedSportsCenter.version())) {

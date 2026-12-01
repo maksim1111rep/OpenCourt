@@ -9,6 +9,7 @@ import com.example.opencourt.sportscenters.persistence.SportsCenterEntity;
 import com.example.opencourt.sportscenters.repository.PendingImageDeletionRepository;
 import com.example.opencourt.sportscenters.repository.SportsCenterRepository;
 import com.example.opencourt.sportscenters.service.exception.SportsCenterVersionConflictException;
+import com.example.opencourt.sportscenters.service.patch.access.SportsCenterPatchAccessRule;
 import com.example.opencourt.user.model.UserRole;
 import com.example.opencourt.user.persistence.AppUserEntity;
 import com.example.opencourt.user.repository.AppUserRepository;
@@ -18,11 +19,13 @@ import jakarta.persistence.Query;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.DayOfWeek;
@@ -41,6 +44,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -74,20 +78,29 @@ class SportsCenterApplierTest {
     @Mock
     private Query constraintQuery;
 
-    @InjectMocks
+    @Mock
+    private SportsCenterPatchAccessRule firstRule;
+
+    @Mock
+    private SportsCenterPatchAccessRule secondRule;
+
+    private AppUserEntity user;
+
     private SportsCenterApplier sportsCenterApplier;
 
     @BeforeEach
-    void setUpUser() {
-        AppUserEntity user = new AppUserEntity(USER_ID, "admin", "encoded-password",
-                Set.of(UserRole.USER, UserRole.HEAD_ADMIN));
-        when(appUserRepository.findByIdForShare(USER_ID)).thenReturn(Optional.of(user));
+    void setUp() {
+        user = new AppUserEntity(USER_ID, "user", "encoded-password", Set.of(UserRole.USER));
+        sportsCenterApplier = new SportsCenterApplier(sportsCenterEntitySynchronizer, sportsCenterRepository,
+                pendingImageDeletionRepository, entityManager, sportsCenterMapper, appUserRepository,
+                List.of(firstRule, secondRule));
     }
 
     @Test
     void shouldThrowVersionConflictWhenSportsCenterDoesNotExist() {
         UUID sportsCenterId = UUID.randomUUID();
         SportsCenter plannedSportsCenter = sportsCenter(sportsCenterId, 1L);
+        when(appUserRepository.findByIdForShare(USER_ID)).thenReturn(Optional.of(user));
         when(sportsCenterRepository.findByIdForUpdate(sportsCenterId)).thenReturn(Optional.empty());
 
         SportsCenterVersionConflictException exception = assertThrows(SportsCenterVersionConflictException.class,
@@ -95,8 +108,8 @@ class SportsCenterApplierTest {
 
         assertEquals(VERSION_CONFLICT_MESSAGE, exception.getMessage());
         verify(sportsCenterRepository).findByIdForUpdate(sportsCenterId);
-        verifyNoInteractions(entityManager, sportsCenterEntitySynchronizer, pendingImageDeletionRepository,
-                sportsCenterMapper);
+        verifyNoInteractions(firstRule, secondRule, entityManager, sportsCenterEntitySynchronizer,
+                pendingImageDeletionRepository, sportsCenterMapper);
     }
 
     @Test
@@ -106,6 +119,8 @@ class SportsCenterApplierTest {
         long plannedVersion = 1L;
         SportsCenterEntity sportsCenterEntity = sportsCenterEntity(sportsCenterId, currentVersion);
         SportsCenter plannedSportsCenter = sportsCenter(sportsCenterId, plannedVersion);
+        when(firstRule.allows(user, sportsCenterEntity)).thenReturn(true);
+        when(appUserRepository.findByIdForShare(USER_ID)).thenReturn(Optional.of(user));
         when(sportsCenterRepository.findByIdForUpdate(sportsCenterId)).thenReturn(Optional.of(sportsCenterEntity));
 
         SportsCenterVersionConflictException exception = assertThrows(SportsCenterVersionConflictException.class,
@@ -117,8 +132,9 @@ class SportsCenterApplierTest {
                 sportsCenterMapper);
     }
 
-    @Test
-    void shouldApplyPlanAndCreateDeletionTasksWhenVersionsMatch() {
+    @ParameterizedTest
+    @CsvSource({"true, false", "false, true", "true, true"})
+    void shouldApplyPlanAndCreateDeletionTasksWhenVersionsMatch(boolean firstAllows, boolean secondAllows) {
         UUID sportsCenterId = UUID.randomUUID();
         long version = 1L;
         String imageKey1 = "photo1.jpg", imageKey2 = "photo2.png";
@@ -127,6 +143,9 @@ class SportsCenterApplierTest {
         SportsCenterEntity sportsCenterEntity = sportsCenterEntity(sportsCenterId, version);
         SportsCenter plannedSportsCenter = sportsCenter(sportsCenterId, version);
         SportsCenter savedSportsCenter = sportsCenter(sportsCenterId, version + 1);
+        lenient().when(firstRule.allows(user, sportsCenterEntity)).thenReturn(firstAllows);
+        lenient().when(secondRule.allows(user, sportsCenterEntity)).thenReturn(secondAllows);
+        when(appUserRepository.findByIdForShare(USER_ID)).thenReturn(Optional.of(user));
         when(sportsCenterRepository.findByIdForUpdate(sportsCenterId)).thenReturn(Optional.of(sportsCenterEntity));
         when(entityManager.createNativeQuery(anyString())).thenReturn(constraintQuery);
         when(sportsCenterEntitySynchronizer.synchronize(sportsCenterEntity, plannedSportsCenter))
@@ -139,8 +158,9 @@ class SportsCenterApplierTest {
         assertSame(savedSportsCenter, result.sportsCenter());
         assertEquals(expectedImageKeys.size(), result.deletedImageKeys().size());
         assertEquals(expectedImageKeys, Set.copyOf(result.deletedImageKeys()));
-        InOrder applicationOrder = inOrder(sportsCenterRepository, entityManager, constraintQuery,
-                sportsCenterEntitySynchronizer);
+        InOrder applicationOrder = inOrder(appUserRepository, sportsCenterRepository, entityManager,
+                constraintQuery, sportsCenterEntitySynchronizer);
+        applicationOrder.verify(appUserRepository).findByIdForShare(USER_ID);
         applicationOrder.verify(sportsCenterRepository).findByIdForUpdate(sportsCenterId);
         applicationOrder.verify(entityManager)
                 .lock(same(sportsCenterEntity), eq(LockModeType.PESSIMISTIC_FORCE_INCREMENT));
@@ -169,6 +189,8 @@ class SportsCenterApplierTest {
         SportsCenter plannedSportsCenter = sportsCenter(sportsCenterId, version);
         SportsCenter savedSportsCenter = sportsCenter(sportsCenterId, version + 1);
         List<String> expectedImageKeys = List.of();
+        when(firstRule.allows(user, sportsCenterEntity)).thenReturn(true);
+        when(appUserRepository.findByIdForShare(USER_ID)).thenReturn(Optional.of(user));
         when(sportsCenterRepository.findByIdForUpdate(sportsCenterId)).thenReturn(Optional.of(sportsCenterEntity));
         when(entityManager.createNativeQuery(anyString())).thenReturn(constraintQuery);
         when(sportsCenterEntitySynchronizer.synchronize(sportsCenterEntity, plannedSportsCenter))
@@ -190,6 +212,8 @@ class SportsCenterApplierTest {
         SportsCenterEntity sportsCenterEntity = sportsCenterEntity(sportsCenterId, version);
         SportsCenter plannedSportsCenter = sportsCenter(sportsCenterId, version);
         IllegalStateException expectedException = new IllegalStateException("Synchronization failed");
+        when(firstRule.allows(user, sportsCenterEntity)).thenReturn(true);
+        when(appUserRepository.findByIdForShare(USER_ID)).thenReturn(Optional.of(user));
         when(sportsCenterRepository.findByIdForUpdate(sportsCenterId)).thenReturn(Optional.of(sportsCenterEntity));
         when(entityManager.createNativeQuery(anyString())).thenReturn(constraintQuery);
         when(sportsCenterEntitySynchronizer.synchronize(sportsCenterEntity, plannedSportsCenter))
@@ -200,6 +224,41 @@ class SportsCenterApplierTest {
 
         assertSame(expectedException, actualException);
         verifyNoInteractions(pendingImageDeletionRepository, sportsCenterMapper);
+    }
+
+    @Test
+    void shouldRejectPatchWhenNoAccessRuleAllows() {
+        UUID sportsCenterId = UUID.randomUUID();
+        String expectedMessage = "User is not an owner or an assigned administrator of the sports center";
+        SportsCenterEntity sportsCenterEntity = sportsCenterEntity(sportsCenterId, 1L);
+        SportsCenter plannedSportsCenter = sportsCenter(sportsCenterId, 1L);
+        when(appUserRepository.findByIdForShare(USER_ID)).thenReturn(Optional.of(user));
+        when(sportsCenterRepository.findByIdForUpdate(sportsCenterId)).thenReturn(Optional.of(sportsCenterEntity));
+
+        AccessDeniedException exception = assertThrows(AccessDeniedException.class,
+                () -> sportsCenterApplier.apply(sportsCenterId, plannedSportsCenter, USER_ID));
+
+        assertEquals(expectedMessage, exception.getMessage());
+        verify(firstRule).allows(user, sportsCenterEntity);
+        verify(secondRule).allows(user, sportsCenterEntity);
+        verifyNoInteractions(entityManager, sportsCenterEntitySynchronizer, pendingImageDeletionRepository,
+                sportsCenterMapper);
+    }
+
+    @Test
+    void shouldRejectPatchWhenUserDoesNotExist() {
+        UUID sportsCenterId = UUID.randomUUID();
+        String expectedMessage = "User was not found";
+        SportsCenter plannedSportsCenter = sportsCenter(sportsCenterId, 1L);
+        when(appUserRepository.findByIdForShare(USER_ID)).thenReturn(Optional.empty());
+
+        AccessDeniedException exception = assertThrows(AccessDeniedException.class,
+                () -> sportsCenterApplier.apply(sportsCenterId, plannedSportsCenter, USER_ID));
+
+        assertEquals(expectedMessage, exception.getMessage());
+        verify(appUserRepository).findByIdForShare(USER_ID);
+        verifyNoInteractions(sportsCenterRepository, firstRule, secondRule, entityManager,
+                sportsCenterEntitySynchronizer, pendingImageDeletionRepository, sportsCenterMapper);
     }
 
     private static SportsCenterEntity sportsCenterEntity(UUID sportsCenterId, long version) {
