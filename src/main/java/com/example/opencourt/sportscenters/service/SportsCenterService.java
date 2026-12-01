@@ -8,7 +8,6 @@ import com.example.opencourt.sportscenters.persistence.SportsCenterEntity;
 import com.example.opencourt.sportscenters.repository.SportsCenterRepository;
 import com.example.opencourt.sportscenters.service.creation.SportsCenterCreationTransaction;
 import com.example.opencourt.sportscenters.service.deletion.SportsCenterDeletionTransaction;
-import com.example.opencourt.sportscenters.service.exception.SportsCenterNotFoundException;
 import com.example.opencourt.sportscenters.service.patch.access.SportsCenterPatchAccessPrecheck;
 import com.example.opencourt.sportscenters.service.patch.apply.SportsCenterApplier;
 import com.example.opencourt.sportscenters.service.patch.apply.SportsCenterApplyResult;
@@ -102,20 +101,6 @@ public class SportsCenterService {
             return Optional.empty();
         }
         return Optional.of(sportsCenterMapper.toModel(approvedCenter.get()));
-    }
-
-    @Transactional(readOnly = true)
-    public Long getOwnerId(UUID sportsCenterId) {
-        SportsCenterEntity sportsCenter = sportsCenterRepository.findById(sportsCenterId)
-                .orElseThrow(() -> new SportsCenterNotFoundException(sportsCenterId));
-        return sportsCenter.getOwnerId();
-    }
-
-    @Transactional(readOnly = true)
-    public boolean isAdmin(UUID sportsCenterId, Long userId) {
-        SportsCenterEntity sportsCenter = sportsCenterRepository.findById(sportsCenterId)
-                .orElseThrow(() -> new SportsCenterNotFoundException(sportsCenterId));
-        return sportsCenter.getAdminIds().contains(userId);
     }
 
     public SportsCenter patch(UUID sportsCenterId, PatchSportsCenterRequest request,

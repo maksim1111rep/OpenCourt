@@ -10,7 +10,6 @@ import com.example.opencourt.sportscenters.persistence.SportsCenterEntity;
 import com.example.opencourt.sportscenters.repository.SportsCenterRepository;
 import com.example.opencourt.sportscenters.service.creation.SportsCenterCreationTransaction;
 import com.example.opencourt.sportscenters.service.deletion.SportsCenterDeletionTransaction;
-import com.example.opencourt.sportscenters.service.exception.SportsCenterNotFoundException;
 import com.example.opencourt.sportscenters.service.patch.access.SportsCenterPatchAccessPrecheck;
 import com.example.opencourt.sportscenters.service.patch.apply.SportsCenterApplier;
 import com.example.opencourt.sportscenters.service.patch.apply.SportsCenterApplyResult;
@@ -22,8 +21,6 @@ import com.example.opencourt.sportscenters.validation.UniqueDayOfWeekValidator;
 import com.example.opencourt.sportscenters.validation.UniquePatchRequestIdentifiersValidator;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.InjectMocks;
@@ -120,98 +117,6 @@ public class SportsCenterServiceTest {
         assertTrue(result.isEmpty());
         verify(sportsCenterRepository).findByIdAndApprovedTrue(sportsCenterId);
         verifyNoInteractions(sportsCenterMapper);
-    }
-
-    @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    public void shouldReturnOwnerIdRegardlessOfApproval(boolean approved) {
-        UUID sportsCenterId = UUID.randomUUID();
-        Long expectedOwnerId = 5L;
-        SportsCenterEntity sportsCenter = new SportsCenterEntity();
-        sportsCenter.setOwnerId(expectedOwnerId);
-        if (approved) {
-            sportsCenter.approve();
-        }
-        when(sportsCenterRepository.findById(sportsCenterId)).thenReturn(Optional.of(sportsCenter));
-
-        Long ownerId = assertDoesNotThrow(() -> sportsCenterService.getOwnerId(sportsCenterId));
-
-        assertEquals(expectedOwnerId, ownerId);
-        verify(sportsCenterRepository).findById(sportsCenterId);
-    }
-
-    @Test
-    public void shouldReturnNullOwnerIdWhenSportsCenterHasNoOwner() {
-        UUID sportsCenterId = UUID.randomUUID();
-        SportsCenterEntity sportsCenter = new SportsCenterEntity();
-        when(sportsCenterRepository.findById(sportsCenterId)).thenReturn(Optional.of(sportsCenter));
-
-        Long ownerId = assertDoesNotThrow(() -> sportsCenterService.getOwnerId(sportsCenterId));
-
-        assertNull(ownerId);
-        verify(sportsCenterRepository).findById(sportsCenterId);
-    }
-
-    @Test
-    public void shouldThrowNotFoundWhenGettingOwnerOfMissingSportsCenter() {
-        UUID sportsCenterId = UUID.randomUUID();
-        when(sportsCenterRepository.findById(sportsCenterId)).thenReturn(Optional.empty());
-
-        assertThrows(SportsCenterNotFoundException.class, () -> sportsCenterService.getOwnerId(sportsCenterId));
-
-        verify(sportsCenterRepository).findById(sportsCenterId);
-    }
-
-    @ParameterizedTest
-    @ValueSource(longs = {5L, 6L})
-    public void shouldReturnTrueWhenUserIsAmongSportsCenterAdmins(Long userId) {
-        UUID sportsCenterId = UUID.randomUUID();
-        SportsCenterEntity sportsCenter = mock(SportsCenterEntity.class);
-        when(sportsCenter.getAdminIds()).thenReturn(Set.of(5L, 6L));
-        when(sportsCenterRepository.findById(sportsCenterId)).thenReturn(Optional.of(sportsCenter));
-
-        boolean isAdmin = assertDoesNotThrow(() -> sportsCenterService.isAdmin(sportsCenterId, userId));
-
-        assertTrue(isAdmin);
-        verify(sportsCenterRepository).findById(sportsCenterId);
-    }
-
-    @Test
-    public void shouldReturnFalseWhenUserIsNotAmongSportsCenterAdmins() {
-        UUID sportsCenterId = UUID.randomUUID();
-        Long userId = 7L;
-        SportsCenterEntity sportsCenter = mock(SportsCenterEntity.class);
-        when(sportsCenter.getAdminIds()).thenReturn(Set.of(5L, 6L));
-        when(sportsCenterRepository.findById(sportsCenterId)).thenReturn(Optional.of(sportsCenter));
-
-        boolean isAdmin = assertDoesNotThrow(() -> sportsCenterService.isAdmin(sportsCenterId, userId));
-
-        assertFalse(isAdmin);
-        verify(sportsCenterRepository).findById(sportsCenterId);
-    }
-
-    @Test
-    public void shouldReturnFalseWhenSportsCenterHasNoAdmins() {
-        UUID sportsCenterId = UUID.randomUUID();
-        Long userId = 5L;
-        SportsCenterEntity sportsCenter = new SportsCenterEntity();
-        when(sportsCenterRepository.findById(sportsCenterId)).thenReturn(Optional.of(sportsCenter));
-
-        boolean isAdmin = assertDoesNotThrow(() -> sportsCenterService.isAdmin(sportsCenterId, userId));
-
-        assertFalse(isAdmin);
-        verify(sportsCenterRepository).findById(sportsCenterId);
-    }
-
-    @Test
-    public void shouldThrowNotFoundWhenCheckingAdminOfMissingSportsCenter() {
-        UUID sportsCenterId = UUID.randomUUID();
-        Long userId = 5L;
-        when(sportsCenterRepository.findById(sportsCenterId)).thenReturn(Optional.empty());
-
-        assertThrows(SportsCenterNotFoundException.class, () -> sportsCenterService.isAdmin(sportsCenterId, userId));
-
-        verify(sportsCenterRepository).findById(sportsCenterId);
     }
 
     @Test
