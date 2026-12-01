@@ -120,7 +120,8 @@ public class SportsCenterServiceIntegrationTest {
         jdbcTemplate.update("INSERT INTO app_users_role (user_id, role) VALUES (?, 'USER'), (?, 'CENTER_CREATOR')",
                 ownerId, ownerId);
 
-        SportsCenter sportsCenter = sportsCenterService.create(fixture.request(), fixture.files(), ownerId);
+        SportsCenter sportsCenter = assertDoesNotThrow(
+                () -> sportsCenterService.create(fixture.request(), fixture.files(), ownerId));
 
         assertNotNull(sportsCenter.id());
         assertFalse(sportsCenter.approved());
