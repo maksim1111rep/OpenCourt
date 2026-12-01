@@ -11,6 +11,7 @@ import com.example.opencourt.sportscenters.repository.SportsCenterRepository;
 import com.example.opencourt.sportscenters.service.creation.SportsCenterCreationTransaction;
 import com.example.opencourt.sportscenters.service.deletion.SportsCenterDeletionTransaction;
 import com.example.opencourt.sportscenters.service.exception.SportsCenterNotFoundException;
+import com.example.opencourt.sportscenters.service.patch.access.SportsCenterPatchAccessPrecheck;
 import com.example.opencourt.sportscenters.service.patch.apply.SportsCenterApplier;
 import com.example.opencourt.sportscenters.service.patch.apply.SportsCenterApplyResult;
 import com.example.opencourt.sportscenters.service.patch.plan.SportsCenterPlanner;
@@ -78,6 +79,9 @@ public class SportsCenterServiceTest {
 
     @Mock
     private SportsCenterCreationTransaction sportsCenterCreationTransaction;
+
+    @Mock
+    private SportsCenterPatchAccessPrecheck sportsCenterPatchAccessPrecheck;
 
     @InjectMocks
     private SportsCenterService sportsCenterService;
@@ -344,10 +348,12 @@ public class SportsCenterServiceTest {
                 () -> sportsCenterService.patch(sportsCenterId, request, files, expectedVersion, USER_ID));
 
         assertSame(savedSportsCenter, result);
-        verify(uploadValidator).validate(same(request), same(files));
         verify(uniqueDayOfWeekValidator).validate(same(request));
         verify(uniquePatchRequestIdentifiersValidator).validate(same(request));
-        InOrder patchOrder = inOrder(sportsCenterPlanner, photoCoordinator, sportsCenterApplier);
+        InOrder patchOrder = inOrder(sportsCenterPatchAccessPrecheck, uploadValidator, sportsCenterPlanner,
+                photoCoordinator, sportsCenterApplier);
+        patchOrder.verify(sportsCenterPatchAccessPrecheck).check(sportsCenterId, USER_ID);
+        patchOrder.verify(uploadValidator).validate(same(request), same(files));
         patchOrder.verify(sportsCenterPlanner).plan(eq(sportsCenterId), same(request), metadataCaptor.capture(),
                 eq(expectedVersion));
         patchOrder.verify(photoCoordinator).upload(filesCaptor.capture(), same(metadataCaptor.getValue()));
@@ -365,6 +371,23 @@ public class SportsCenterServiceTest {
         assertEquals(3L, metadata1.sizeBytes());
         assertEquals(2L, metadata2.sizeBytes());
         verify(photoCoordinator, never()).compensate(anyList(), any(Exception.class));
+    }
+
+    @Test
+    public void shouldStopPatchWhenAccessPrecheckFails() {
+        UUID sportsCenterId = UUID.randomUUID();
+        RuntimeException expectedException = new RuntimeException("Patch access check failed");
+        PatchSportsCenterRequest request = patchRequest();
+        MultiValueMap<String, MultipartFile> files = new LinkedMultiValueMap<>();
+        doThrow(expectedException).when(sportsCenterPatchAccessPrecheck).check(sportsCenterId, USER_ID);
+
+        RuntimeException actualException = assertThrows(RuntimeException.class,
+                () -> sportsCenterService.patch(sportsCenterId, request, files, 1L, USER_ID));
+
+        assertSame(expectedException, actualException);
+        verify(sportsCenterPatchAccessPrecheck).check(sportsCenterId, USER_ID);
+        verifyNoInteractions(uploadValidator, uniqueDayOfWeekValidator, uniquePatchRequestIdentifiersValidator,
+                sportsCenterPlanner, photoCoordinator, sportsCenterApplier);
     }
 
     @Test

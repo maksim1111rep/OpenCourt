@@ -13,6 +13,7 @@ import com.example.opencourt.sportscenters.model.CourtType;
 import com.example.opencourt.sportscenters.model.DayType;
 import com.example.opencourt.sportscenters.model.SportsCenter;
 import com.example.opencourt.sportscenters.service.SportsCenterService;
+import com.example.opencourt.sportscenters.service.exception.SportsCenterNotFoundException;
 import com.example.opencourt.sportscenters.service.exception.SportsCenterVersionConflictException;
 import com.example.opencourt.sportscenters.service.exception.SportsCenterVersionRequiredException;
 import org.junit.jupiter.api.Test;
@@ -238,6 +239,29 @@ public class SportsCenterControllerTest {
         assertTrue(requestCaptor.getValue().getName().isPresent());
         assertEquals(updatedName, requestCaptor.getValue().getName().getValue());
         assertTrue(filesCaptor.getValue().isEmpty());
+    }
+
+    @Test
+    public void shouldReturnNotFoundWhenPatchingMissingSportsCenter() throws Exception {
+        UUID sportsCenterId = UUID.randomUUID();
+        String entityTag = "\"5\"";
+        Long expectedVersion = 5L;
+        MockPart metadataPart = new MockPart("metadata", "{\"name\":\"Updated Center\"}".getBytes());
+        metadataPart.getHeaders().setContentType(MediaType.APPLICATION_JSON);
+        when(versionEntityTagCodec.parseVersion(entityTag)).thenReturn(expectedVersion);
+        when(sportsCenterService.patch(eq(sportsCenterId), any(), any(), eq(expectedVersion), eq(5L)))
+                .thenThrow(new SportsCenterNotFoundException(sportsCenterId));
+
+        mockMvc.perform(multipart("/sports-centers/{id}", sportsCenterId)
+                        .part(metadataPart)
+                        .principal(headAdminAuthentication())
+                        .with(httpRequest -> { httpRequest.setMethod("PATCH"); return httpRequest; })
+                        .header(HttpHeaders.IF_MATCH, entityTag))
+                .andExpectAll(status().isNotFound(),
+                        content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON),
+                        jsonPath("$.status").value(404), jsonPath("$.title").value("Sports center not found"));
+
+        verify(sportsCenterService).patch(eq(sportsCenterId), any(), any(), eq(expectedVersion), eq(5L));
     }
 
     @Test

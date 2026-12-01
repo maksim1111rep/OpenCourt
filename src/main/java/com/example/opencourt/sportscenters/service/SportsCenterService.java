@@ -9,6 +9,7 @@ import com.example.opencourt.sportscenters.repository.SportsCenterRepository;
 import com.example.opencourt.sportscenters.service.creation.SportsCenterCreationTransaction;
 import com.example.opencourt.sportscenters.service.deletion.SportsCenterDeletionTransaction;
 import com.example.opencourt.sportscenters.service.exception.SportsCenterNotFoundException;
+import com.example.opencourt.sportscenters.service.patch.access.SportsCenterPatchAccessPrecheck;
 import com.example.opencourt.sportscenters.service.patch.apply.SportsCenterApplier;
 import com.example.opencourt.sportscenters.service.patch.apply.SportsCenterApplyResult;
 import com.example.opencourt.sportscenters.service.patch.plan.SportsCenterPlanner;
@@ -41,6 +42,7 @@ public class SportsCenterService {
     private final SportsCenterRepository sportsCenterRepository;
     private final SportsCenterDeletionTransaction sportsCenterDeletionTransaction;
     private final SportsCenterCreationTransaction sportsCenterCreationTransaction;
+    private final SportsCenterPatchAccessPrecheck sportsCenterPatchAccessPrecheck;
 
     @Autowired
     public SportsCenterService(SportsCenterMapper sportsCenterMapper, PhotoUploadRequestValidator uploadValidator,
@@ -49,7 +51,8 @@ public class SportsCenterService {
                                SportsCenterPlanner sportsCenterPlanner, SportsCenterApplier sportsCenterApplier,
                                PhotoCoordinator photoCoordinator, SportsCenterRepository sportsCenterRepository,
                                SportsCenterDeletionTransaction sportsCenterDeletionTransaction,
-                               SportsCenterCreationTransaction sportsCenterCreationTransaction) {
+                               SportsCenterCreationTransaction sportsCenterCreationTransaction,
+                               SportsCenterPatchAccessPrecheck sportsCenterPatchAccessPrecheck) {
         this.sportsCenterMapper = sportsCenterMapper;
         this.uploadValidator = uploadValidator;
         this.uniqueDayOfWeekValidator = uniqueDayOfWeekValidator;
@@ -60,6 +63,7 @@ public class SportsCenterService {
         this.sportsCenterRepository = sportsCenterRepository;
         this.sportsCenterDeletionTransaction = sportsCenterDeletionTransaction;
         this.sportsCenterCreationTransaction = sportsCenterCreationTransaction;
+        this.sportsCenterPatchAccessPrecheck = sportsCenterPatchAccessPrecheck;
     }
 
     public SportsCenter create(CreateSportsCenterRequest request, MultiValueMap<String, MultipartFile> filesString,
@@ -117,6 +121,7 @@ public class SportsCenterService {
     public SportsCenter patch(UUID sportsCenterId, PatchSportsCenterRequest request,
                               MultiValueMap<String, MultipartFile> filesString,
                               Long expectedVersion, Long userId) throws IOException {
+        sportsCenterPatchAccessPrecheck.check(sportsCenterId, userId);
         uploadValidator.validate(request, filesString);
         uniqueDayOfWeekValidator.validate(request);
         uniquePatchRequestIdentifiersValidator.validate(request);

@@ -539,7 +539,7 @@ public class SecurityConfigHttpTest {
 
     @ParameterizedTest
     @CsvSource({"PATCH, USER", "DELETE, USER", "DELETE, CENTER_ADMIN"})
-    public void shouldRejectSportsCenterMutationWhenOwnerRoleIsNotAllowed(String method, UserRole role)
+    public void shouldRejectSportsCenterMutationWhenRoleIsNotAllowed(String method, UserRole role)
             throws Exception {
         Long userId = 5L;
         UUID sportsCenterId = UUID.randomUUID();
@@ -547,7 +547,6 @@ public class SecurityConfigHttpTest {
         AppUserEntity user = new AppUserEntity(userId, "user5", "encoded-password", roles);
         String accessToken = accessTokenForActiveSession(user);
         when(appUserRepository.findById(userId)).thenReturn(Optional.of(user));
-        when(sportsCenterService.getOwnerId(sportsCenterId)).thenReturn(userId);
 
         assertDoesNotThrow(() -> mockMvc.perform(sportsCenterRequest(method, sportsCenterId)
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)))
@@ -557,8 +556,9 @@ public class SecurityConfigHttpTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"PATCH, CENTER_CREATOR, 200", "DELETE, CENTER_CREATOR, 204", "PATCH, CENTER_ADMIN, 200"})
-    public void shouldAllowSportsCenterMutationWhenOwnerRoleIsAllowed(String method, UserRole role, int expectedStatus)
+    @CsvSource({"PATCH, HEAD_ADMIN, 200", "PATCH, CENTER_CREATOR, 200", "PATCH, CENTER_ADMIN, 200",
+            "DELETE, HEAD_ADMIN, 204", "DELETE, CENTER_CREATOR, 204"})
+    public void shouldAllowSportsCenterMutationWhenRoleIsAllowed(String method, UserRole role, int expectedStatus)
             throws Exception {
         Long userId = 5L;
         UUID sportsCenterId = UUID.randomUUID();
@@ -566,10 +566,11 @@ public class SecurityConfigHttpTest {
                 Set.of(UserRole.USER, role));
         String accessToken = accessTokenForActiveSession(user);
         when(appUserRepository.findById(userId)).thenReturn(Optional.of(user));
-        when(sportsCenterService.getOwnerId(sportsCenterId)).thenReturn(userId);
         when(versionEntityTagCodec.parseVersion(ENTITY_TAG)).thenReturn(EXPECTED_VERSION);
-        when(sportsCenterService.patch(eq(sportsCenterId), any(), any(), eq(EXPECTED_VERSION), eq(5L)))
-                .thenReturn(mock(SportsCenter.class));
+        if (method.equals("PATCH")) {
+            when(sportsCenterService.patch(eq(sportsCenterId), any(), any(), eq(EXPECTED_VERSION), eq(5L)))
+                    .thenReturn(mock(SportsCenter.class));
+        }
 
         assertDoesNotThrow(() -> mockMvc.perform(sportsCenterRequest(method, sportsCenterId)
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)))
@@ -580,7 +581,7 @@ public class SecurityConfigHttpTest {
 
     @ParameterizedTest
     @CsvSource({"PATCH, 200, 200", "DELETE, 204, 403"})
-    public void shouldUseRemainingRolesForOwnerWhenCreatorRoleIsRevoked(
+    public void shouldUseRemainingRolesForSportsCenterRoutesWhenCreatorRoleIsRevoked(
             String method, int expectedStatus, int expectedStatusAfterRevocation) throws Exception {
         Long userId = 5L;
         UUID sportsCenterId = UUID.randomUUID();
@@ -590,10 +591,11 @@ public class SecurityConfigHttpTest {
         AppUserEntity centerAdmin = new AppUserEntity(userId, "user5", "encoded-password", remainingRoles);
         String accessToken = accessTokenForActiveSession(creator);
         when(appUserRepository.findById(userId)).thenReturn(Optional.of(creator)).thenReturn(Optional.of(centerAdmin));
-        when(sportsCenterService.getOwnerId(sportsCenterId)).thenReturn(userId);
         when(versionEntityTagCodec.parseVersion(ENTITY_TAG)).thenReturn(EXPECTED_VERSION);
-        when(sportsCenterService.patch(eq(sportsCenterId), any(), any(), eq(EXPECTED_VERSION), eq(5L)))
-                .thenReturn(mock(SportsCenter.class));
+        if (method.equals("PATCH")) {
+            when(sportsCenterService.patch(eq(sportsCenterId), any(), any(), eq(EXPECTED_VERSION), eq(5L)))
+                    .thenReturn(mock(SportsCenter.class));
+        }
 
         assertDoesNotThrow(() -> mockMvc.perform(sportsCenterRequest(method, sportsCenterId)
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)))
