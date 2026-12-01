@@ -21,6 +21,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockPart;
@@ -29,6 +30,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.request.MockMultipartHttpServletRequestBuilder;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
@@ -38,12 +40,17 @@ import tools.jackson.databind.ObjectMapper;
 import java.time.DayOfWeek;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -79,6 +86,9 @@ public class SecuritySessionIntegrationTest {
 
     @MockitoBean
     private StorageService storageService;
+
+    private record AuthenticatedUser(Long id, String authorization) {
+    }
 
     @AfterEach
     public void clearTables() {
@@ -221,6 +231,116 @@ public class SecuritySessionIntegrationTest {
                 jdbcTemplate.queryForObject("SELECT count(*) FROM auth_refresh_tokens", Integer.class));
     }
 
+    @Test
+    public void shouldRejectAssignedAdminPatchWithSameTokenAfterAdminRoleIsRevokedOverHttp() throws Exception {
+        AuthenticatedUser headAdmin = registerUser("head-admin", UserRole.HEAD_ADMIN);
+        AuthenticatedUser owner = registerUser("owner", UserRole.CENTER_CREATOR);
+        AuthenticatedUser admin = registerUser("center-admin", UserRole.CENTER_CREATOR, UserRole.CENTER_ADMIN);
+        UUID sportsCenterId = createSportsCenter(owner.authorization());
+        jdbcTemplate.update("INSERT INTO sports_center_admin (sports_center_id, user_id) VALUES (?, ?)",
+                sportsCenterId, admin.id());
+        String expectedName = "Before revocation";
+        Set<String> expectedRoles = Set.of("USER", "CENTER_CREATOR");
+        List<Long> expectedAdminIds = List.of();
+
+        assertDoesNotThrow(() -> mockMvc.perform(patchSportsCenterRequest(sportsCenterId,
+                        currentSportsCenterVersion(sportsCenterId), expectedName)
+                        .header(HttpHeaders.AUTHORIZATION, admin.authorization())))
+                .andExpectAll(status().isOk(), jsonPath("$.name").value(expectedName));
+        assertDoesNotThrow(() -> mockMvc.perform(delete("/admin/users/{userId}/roles/{role}",
+                        admin.id(), UserRole.CENTER_ADMIN)
+                        .header(HttpHeaders.AUTHORIZATION, headAdmin.authorization())))
+                .andExpectAll(status().isNoContent(), content().string(""));
+        Long versionAfterRevocation = currentSportsCenterVersion(sportsCenterId);
+
+        assertDoesNotThrow(() -> mockMvc.perform(patchSportsCenterRequest(sportsCenterId,
+                        versionAfterRevocation, "After revocation")
+                        .header(HttpHeaders.AUTHORIZATION, admin.authorization())))
+                .andExpect(status().isForbidden());
+
+        assertEquals(expectedName, jdbcTemplate.queryForObject(
+                "SELECT name FROM sports_center WHERE id = ?", String.class, sportsCenterId));
+        assertEquals(versionAfterRevocation, currentSportsCenterVersion(sportsCenterId));
+        assertEquals(owner.id(), jdbcTemplate.queryForObject(
+                "SELECT owner_id FROM sports_center WHERE id = ?", Long.class, sportsCenterId));
+        assertEquals(expectedRoles, Set.copyOf(jdbcTemplate.queryForList(
+                "SELECT role FROM app_users_role WHERE user_id = ?", String.class, admin.id())));
+        assertEquals(expectedAdminIds, jdbcTemplate.queryForList(
+                "SELECT user_id FROM sports_center_admin WHERE sports_center_id = ?", Long.class, sportsCenterId));
+    }
+
+    @Test
+    public void shouldPreserveAssignedAdminAccessAfterCreatorRoleIsRevokedOverHttp() throws Exception {
+        AuthenticatedUser headAdmin = registerUser("head-admin", UserRole.HEAD_ADMIN);
+        AuthenticatedUser caller = registerUser("creator-admin", UserRole.CENTER_CREATOR, UserRole.CENTER_ADMIN);
+        UUID sportsCenterId = createSportsCenter(caller.authorization());
+        jdbcTemplate.update("INSERT INTO sports_center_admin (sports_center_id, user_id) VALUES (?, ?)",
+                sportsCenterId, caller.id());
+        String expectedName = "After revocation";
+        Set<String> expectedRoles = Set.of("USER", "CENTER_ADMIN");
+        List<Long> expectedAdminIds = List.of(caller.id());
+
+        assertDoesNotThrow(() -> mockMvc.perform(patchSportsCenterRequest(sportsCenterId,
+                        currentSportsCenterVersion(sportsCenterId), "Before revocation")
+                        .header(HttpHeaders.AUTHORIZATION, caller.authorization())))
+                .andExpect(status().isOk());
+        assertDoesNotThrow(() -> mockMvc.perform(delete("/admin/users/{userId}/roles/{role}",
+                        caller.id(), UserRole.CENTER_CREATOR)
+                        .header(HttpHeaders.AUTHORIZATION, headAdmin.authorization())))
+                .andExpectAll(status().isNoContent(), content().string(""));
+        Long versionAfterRevocation = currentSportsCenterVersion(sportsCenterId);
+
+        assertDoesNotThrow(() -> mockMvc.perform(patchSportsCenterRequest(sportsCenterId,
+                        versionAfterRevocation, expectedName)
+                        .header(HttpHeaders.AUTHORIZATION, caller.authorization())))
+                .andExpectAll(status().isOk(), jsonPath("$.name").value(expectedName));
+
+        assertEquals(expectedName, jdbcTemplate.queryForObject(
+                "SELECT name FROM sports_center WHERE id = ?", String.class, sportsCenterId));
+        assertNull(jdbcTemplate.queryForObject(
+                "SELECT owner_id FROM sports_center WHERE id = ?", Long.class, sportsCenterId));
+        assertEquals(expectedRoles, Set.copyOf(jdbcTemplate.queryForList(
+                "SELECT role FROM app_users_role WHERE user_id = ?", String.class, caller.id())));
+        assertEquals(expectedAdminIds, jdbcTemplate.queryForList(
+                "SELECT user_id FROM sports_center_admin WHERE sports_center_id = ?", Long.class, sportsCenterId));
+    }
+
+    @Test
+    public void shouldPreserveOwnerAccessAfterAdminRoleIsRevokedOverHttp() throws Exception {
+        AuthenticatedUser headAdmin = registerUser("head-admin", UserRole.HEAD_ADMIN);
+        AuthenticatedUser caller = registerUser("creator-admin", UserRole.CENTER_CREATOR, UserRole.CENTER_ADMIN);
+        UUID sportsCenterId = createSportsCenter(caller.authorization());
+        jdbcTemplate.update("INSERT INTO sports_center_admin (sports_center_id, user_id) VALUES (?, ?)",
+                sportsCenterId, caller.id());
+        String expectedName = "After revocation";
+        Set<String> expectedRoles = Set.of("USER", "CENTER_CREATOR");
+        List<Long> expectedAdminIds = List.of();
+
+        assertDoesNotThrow(() -> mockMvc.perform(patchSportsCenterRequest(sportsCenterId,
+                        currentSportsCenterVersion(sportsCenterId), "Before revocation")
+                        .header(HttpHeaders.AUTHORIZATION, caller.authorization())))
+                .andExpect(status().isOk());
+        assertDoesNotThrow(() -> mockMvc.perform(delete("/admin/users/{userId}/roles/{role}",
+                        caller.id(), UserRole.CENTER_ADMIN)
+                        .header(HttpHeaders.AUTHORIZATION, headAdmin.authorization())))
+                .andExpectAll(status().isNoContent(), content().string(""));
+        Long versionAfterRevocation = currentSportsCenterVersion(sportsCenterId);
+
+        assertDoesNotThrow(() -> mockMvc.perform(patchSportsCenterRequest(sportsCenterId,
+                        versionAfterRevocation, expectedName)
+                        .header(HttpHeaders.AUTHORIZATION, caller.authorization())))
+                .andExpectAll(status().isOk(), jsonPath("$.name").value(expectedName));
+
+        assertEquals(expectedName, jdbcTemplate.queryForObject(
+                "SELECT name FROM sports_center WHERE id = ?", String.class, sportsCenterId));
+        assertEquals(caller.id(), jdbcTemplate.queryForObject(
+                "SELECT owner_id FROM sports_center WHERE id = ?", Long.class, sportsCenterId));
+        assertEquals(expectedRoles, Set.copyOf(jdbcTemplate.queryForList(
+                "SELECT role FROM app_users_role WHERE user_id = ?", String.class, caller.id())));
+        assertEquals(expectedAdminIds, jdbcTemplate.queryForList(
+                "SELECT user_id FROM sports_center_admin WHERE sports_center_id = ?", Long.class, sportsCenterId));
+    }
+
     private LoginResponse postForTokens(String path, Object request, int expectedStatus) throws Exception {
         MvcResult result = assertDoesNotThrow(() -> mockMvc.perform(post(path).contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsBytes(request))))
@@ -232,6 +352,38 @@ public class SecuritySessionIntegrationTest {
                 .andReturn();
         return assertDoesNotThrow(() -> objectMapper.readValue(result.getResponse().getContentAsString(),
                 LoginResponse.class));
+    }
+
+    private AuthenticatedUser registerUser(String username, UserRole... roles) throws Exception {
+        LoginResponse tokens = postForTokens("/auth/register", new RegisterRequest(username, "password123"), 201);
+        Long userId = appUserRepository.findByUsername(username).orElseThrow().getId();
+        for (UserRole role : roles) {
+            jdbcTemplate.update("INSERT INTO app_users_role (user_id, role) VALUES (?, ?)", userId, role.name());
+        }
+        return new AuthenticatedUser(userId, "Bearer " + tokens.accessToken());
+    }
+
+    private UUID createSportsCenter(String authorization) throws Exception {
+        MvcResult result = assertDoesNotThrow(() -> mockMvc.perform(multipart("/sports-centers")
+                        .part(createMetadataPart()).header(HttpHeaders.AUTHORIZATION, authorization)))
+                .andExpect(status().isCreated())
+                .andReturn();
+        JsonNode response = objectMapper.readTree(result.getResponse().getContentAsString());
+        return UUID.fromString(response.get("id").asString());
+    }
+
+    private Long currentSportsCenterVersion(UUID sportsCenterId) {
+        return jdbcTemplate.queryForObject("SELECT version FROM sports_center WHERE id = ?",
+                Long.class, sportsCenterId);
+    }
+
+    private MockMultipartHttpServletRequestBuilder patchSportsCenterRequest(UUID sportsCenterId, Long version,
+                                                                           String name) {
+        MockPart metadata = new MockPart("metadata", objectMapper.writeValueAsBytes(Map.of("name", name)));
+        metadata.getHeaders().setContentType(MediaType.APPLICATION_JSON);
+        return multipart(HttpMethod.PATCH, "/sports-centers/{id}", sportsCenterId)
+                .part(metadata)
+                .header(HttpHeaders.IF_MATCH, String.format("\"%d\"", version));
     }
 
     private MockPart createMetadataPart() {
