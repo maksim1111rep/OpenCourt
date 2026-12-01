@@ -5,15 +5,16 @@ import com.example.opencourt.user.persistence.AppUserEntity;
 import com.example.opencourt.user.repository.AppUserRepository;
 import com.example.opencourt.user.service.exception.RoleNotAssignableException;
 import com.example.opencourt.user.service.exception.UserNotFoundException;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.EnumSet;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
@@ -29,8 +30,12 @@ public class UserRoleServiceTest {
     @Mock
     private AppUserRepository appUserRepository;
 
-    @InjectMocks
     private UserRoleService userRoleService;
+
+    @BeforeEach
+    void setUp() {
+        userRoleService = new UserRoleService(appUserRepository, List.of());
+    }
 
     @ParameterizedTest
     @EnumSource(value = UserRole.class, names = "HEAD_ADMIN", mode = EnumSource.Mode.EXCLUDE)

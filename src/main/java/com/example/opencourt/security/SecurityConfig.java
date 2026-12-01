@@ -59,6 +59,8 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/auth/logout").permitAll()
                         .requestMatchers(HttpMethod.POST, "/admin/users/{userId}/add-role")
                         .hasRole("HEAD_ADMIN")
+                        .requestMatchers(HttpMethod.DELETE, "/admin/users/{userId}/roles/{role}")
+                        .hasRole("HEAD_ADMIN")
                         .requestMatchers(HttpMethod.GET, "/sports-centers/{id}").permitAll()
                         .requestMatchers(HttpMethod.HEAD, "/sports-centers/{id}").permitAll()
                         .requestMatchers(HttpMethod.POST, "/sports-centers").hasAnyRole("HEAD_ADMIN", "CENTER_CREATOR")

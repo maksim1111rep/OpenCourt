@@ -101,6 +101,10 @@ public class SportsCenterEntity {
         return Set.copyOf(adminIds);
     }
 
+    public void removeAdmin(Long userId) {
+        adminIds.remove(userId);
+    }
+
     public List<DayScheduleEntity> getWeekSchedule() {
         return List.copyOf(weekSchedule);
     }

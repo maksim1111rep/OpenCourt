@@ -71,4 +71,8 @@ public class AppUserEntity {
     public void addRole(UserRole role) {
         this.roles.add(role);
     }
+
+    public void removeRole(UserRole role) {
+        this.roles.remove(role);
+    }
 }
