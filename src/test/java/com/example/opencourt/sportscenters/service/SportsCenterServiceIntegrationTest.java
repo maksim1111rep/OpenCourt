@@ -21,6 +21,8 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
@@ -48,13 +50,16 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicLong;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 @SpringBootTest
 @Testcontainers
@@ -105,6 +110,12 @@ public class SportsCenterServiceIntegrationTest {
             MultiValueMap<String, MultipartFile> files,
             Map<DayOfWeek, ExpectedDaySchedule> expectedWeekSchedule,
             List<ExpectedCourt> expectedCourts
+    ) {
+    }
+
+    private record PatchSportsCenterFixture(
+            PatchSportsCenterRequest request,
+            MultiValueMap<String, MultipartFile> files
     ) {
     }
 
@@ -332,6 +343,114 @@ public class SportsCenterServiceIntegrationTest {
     }
 
     @Test
+    public void shouldNotUploadPhotosWhenPatchAccessIsDenied() throws IOException {
+        AppUserEntity outsider = new AppUserEntity("patch-outsider", "encoded-password");
+        outsider.addRole(UserRole.CENTER_CREATOR);
+        Long outsiderId = appUserRepository.save(outsider).getId();
+        String imageKey1 = "denied-photo1.jpg", imageKey2 = "denied-photo2.png";
+        SportsCenterEntity sportsCenter = createSportsCenterWithPhotos(imageKey1, imageKey2);
+        sportsCenter.setOwnerId(userId);
+        sportsCenter = sportsCenterRepository.save(sportsCenter);
+        UUID sportsCenterId = sportsCenter.getId(), courtId = sportsCenter.getCourts().getFirst().getId();
+        Long expectedVersion = sportsCenter.getVersion();
+        String expectedMessage = "User is not an owner or an assigned administrator of the sports center";
+        String expectedCenterName = "Center", expectedCourtName = "Court";
+        Set<String> expectedImageKeys = Set.of(imageKey1, imageKey2);
+        PatchSportsCenterFixture fixture = createPatchFixture(courtId);
+
+        AccessDeniedException exception = assertThrows(AccessDeniedException.class,
+                () -> sportsCenterService.patch(sportsCenterId, fixture.request(), fixture.files(),
+                        expectedVersion, outsiderId));
+
+        assertEquals(expectedMessage, exception.getMessage());
+        verifyNoInteractions(storageService);
+        assertEquals(expectedCenterName, jdbcTemplate.queryForObject(
+                "SELECT name FROM sports_center WHERE id = ?", String.class, sportsCenterId));
+        assertEquals(expectedCourtName, jdbcTemplate.queryForObject(
+                "SELECT name FROM courts WHERE id = ?", String.class, courtId));
+        assertEquals(expectedImageKeys, Set.copyOf(jdbcTemplate.queryForList(
+                "SELECT name FROM photos WHERE court_id = ?", String.class, courtId)));
+        assertEquals(expectedVersion, jdbcTemplate.queryForObject(
+                "SELECT version FROM sports_center WHERE id = ?", Long.class, sportsCenterId));
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = UserRole.class, names = {"CENTER_CREATOR", "CENTER_ADMIN"})
+    public void shouldCompensatePhotosWhenPatchAccessIsRevokedDuringUpload(UserRole revokedRole) throws IOException {
+        AppUserEntity caller = new AppUserEntity("patch-" + revokedRole, "encoded-password");
+        caller.addRole(UserRole.CENTER_CREATOR);
+        caller.addRole(revokedRole);
+        Long callerId = appUserRepository.save(caller).getId();
+        String imageKey1 = "patch-" + revokedRole + "-photo1.jpg";
+        String imageKey2 = "patch-" + revokedRole + "-photo2.png";
+        SportsCenterEntity sportsCenter = createSportsCenterWithPhotos(imageKey1, imageKey2);
+        sportsCenter.setOwnerId(revokedRole == UserRole.CENTER_CREATOR ? callerId : userId);
+        sportsCenter = sportsCenterRepository.save(sportsCenter);
+        UUID sportsCenterId = sportsCenter.getId(), courtId = sportsCenter.getCourts().getFirst().getId();
+        Long originalVersion = sportsCenter.getVersion();
+        if (revokedRole == UserRole.CENTER_ADMIN) {
+            jdbcTemplate.update("INSERT INTO sports_center_admin (sports_center_id, user_id) VALUES (?, ?)",
+                    sportsCenterId, callerId);
+        }
+        PatchSportsCenterFixture fixture = createPatchFixture(courtId);
+        String expectedMessage = "User is not an owner or an assigned administrator of the sports center";
+        String expectedCenterName = "Center", expectedCourtName = "Court";
+        Set<String> expectedImageKeys = Set.of(imageKey1, imageKey2);
+        Set<String> expectedRoles = revokedRole == UserRole.CENTER_CREATOR
+                ? Set.of("USER") : Set.of("USER", "CENTER_CREATOR");
+        Long expectedOwnerId = revokedRole == UserRole.CENTER_CREATOR ? null : userId;
+        List<Long> expectedAdminIds = List.of();
+        int expectedUploadCount = 2;
+        Integer expectedPendingCount = 0;
+        List<String> uploadedImageKeys = new ArrayList<>();
+        AtomicLong versionAfterRevocation = new AtomicLong();
+        doAnswer(invocation -> {
+            uploadedImageKeys.add(invocation.getArgument(1, String.class));
+            if (uploadedImageKeys.size() == expectedUploadCount) {
+                userRoleService.removeRole(callerId, revokedRole);
+                versionAfterRevocation.set(jdbcTemplate.queryForObject(
+                        "SELECT version FROM sports_center WHERE id = ?", Long.class, sportsCenterId));
+            }
+            return null;
+        }).when(storageService).upload(any(byte[].class), anyString(), anyString());
+
+        AccessDeniedException exception = assertThrows(AccessDeniedException.class,
+                () -> sportsCenterService.patch(sportsCenterId, fixture.request(), fixture.files(),
+                        originalVersion, callerId));
+
+        assertEquals(expectedMessage, exception.getMessage());
+        assertEquals(expectedUploadCount, uploadedImageKeys.size());
+        for (String imageKey : uploadedImageKeys) {
+            verify(storageService).delete(imageKey);
+            assertEquals(expectedPendingCount, jdbcTemplate.queryForObject(
+                    "SELECT COUNT(*) FROM pending_image_upload WHERE loading_image_key = ?", Integer.class, imageKey));
+            assertEquals(expectedPendingCount, jdbcTemplate.queryForObject(
+                    "SELECT COUNT(*) FROM photos WHERE name = ?", Integer.class, imageKey));
+        }
+        verify(storageService, never()).delete(imageKey1);
+        verify(storageService, never()).delete(imageKey2);
+        assertEquals(expectedCenterName, jdbcTemplate.queryForObject(
+                "SELECT name FROM sports_center WHERE id = ?", String.class, sportsCenterId));
+        assertEquals(expectedCourtName, jdbcTemplate.queryForObject(
+                "SELECT name FROM courts WHERE id = ?", String.class, courtId));
+        assertEquals(expectedImageKeys, Set.copyOf(jdbcTemplate.queryForList(
+                "SELECT name FROM photos WHERE court_id = ?", String.class, courtId)));
+        assertEquals(expectedPendingCount, jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM pending_image_deletion WHERE image_key IN (?, ?)",
+                Integer.class, imageKey1, imageKey2));
+        assertEquals(expectedRoles, Set.copyOf(jdbcTemplate.queryForList(
+                "SELECT role FROM app_users_role WHERE user_id = ?", String.class, callerId)));
+        assertEquals(expectedOwnerId, jdbcTemplate.queryForObject(
+                "SELECT owner_id FROM sports_center WHERE id = ?", Long.class, sportsCenterId));
+        assertEquals(expectedAdminIds, jdbcTemplate.queryForList(
+                "SELECT user_id FROM sports_center_admin WHERE sports_center_id = ?", Long.class, sportsCenterId));
+        assertTrue(versionAfterRevocation.get() > originalVersion);
+        Long expectedVersion = versionAfterRevocation.get();
+        assertEquals(expectedVersion, jdbcTemplate.queryForObject(
+                "SELECT version FROM sports_center WHERE id = ?", Long.class, sportsCenterId));
+    }
+
+    @Test
     public void shouldKeepSportsCenterPendingWhenPatched() {
         SportsCenterEntity pendingCenter = createSportsCenterWithPhotos("pending-photo1.jpg", "pending-photo2.png");
         UUID sportsCenterId = pendingCenter.getId();
@@ -403,6 +522,33 @@ public class SportsCenterServiceIntegrationTest {
         assertEquals(expectedPendingImageKeys, pendingImageKeys);
         verify(storageService).delete(failedImageKey);
         verify(storageService).delete(deletedImageKey);
+    }
+
+    private PatchSportsCenterFixture createPatchFixture(UUID courtId) throws IOException {
+        UUID tempId1 = UUID.randomUUID(), tempId2 = UUID.randomUUID();
+        byte[] photoBytes1 = new ClassPathResource("images/image_bytes_validator_test.jpg").getContentAsByteArray();
+        byte[] photoBytes2 = new ClassPathResource("images/image_bytes_validator_test.png").getContentAsByteArray();
+        MockMultipartFile file1 = new MockMultipartFile(tempId1.toString(), "photo1.jpg", "image/jpeg", photoBytes1);
+        MockMultipartFile file2 = new MockMultipartFile(tempId2.toString(), "photo2.png", "image/png", photoBytes2);
+        MultiValueMap<String, MultipartFile> files = new LinkedMultiValueMap<>();
+        files.add(tempId1.toString(), file1);
+        files.add(tempId2.toString(), file2);
+        PatchPhotoRequest photo1 = new PatchPhotoRequest();
+        photo1.setTempId(tempId1);
+        photo1.setPosition((short) 1);
+        PatchPhotoRequest photo2 = new PatchPhotoRequest();
+        photo2.setTempId(tempId2);
+        photo2.setPosition((short) 2);
+        UpdateCourtRequest court = new UpdateCourtRequest();
+        court.setId(courtId);
+        court.setName("Updated Court");
+        court.setPhotos(List.of(photo1, photo2));
+        PatchCourtsRequest courts = new PatchCourtsRequest();
+        courts.setUpdate(List.of(court));
+        PatchSportsCenterRequest request = new PatchSportsCenterRequest();
+        request.setName("Updated Center");
+        request.setCourts(courts);
+        return new PatchSportsCenterFixture(request, files);
     }
 
     private SportsCenterEntity createSportsCenterWithPhotos(String imageKey1, String imageKey2) {
