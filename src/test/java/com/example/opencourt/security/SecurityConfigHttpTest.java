@@ -199,6 +199,76 @@ public class SecurityConfigHttpTest {
         verifyNoInteractions(userRoleService);
     }
 
+    @ParameterizedTest
+    @MethodSource("revocationHeadAdminRoleSets")
+    public void shouldAllowRemovingRoleWhenSenderHasHeadAdminRole(Set<UserRole> roles) throws Exception {
+        Long senderId = 5L, recipientId = 6L;
+        AppUserEntity sender = new AppUserEntity(senderId, "admin", "encoded-password", roles);
+        String accessToken = accessTokenForActiveSession(sender);
+        when(appUserRepository.findById(senderId)).thenReturn(Optional.of(sender));
+
+        assertDoesNotThrow(() -> mockMvc.perform(delete("/admin/users/{userId}/roles/{role}",
+                        recipientId, UserRole.CENTER_CREATOR)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)))
+                .andExpectAll(status().isNoContent(), content().string(""));
+
+        verify(userRoleService).removeRole(recipientId, UserRole.CENTER_CREATOR);
+    }
+
+    @ParameterizedTest
+    @MethodSource("nonHeadAdminRoleSets")
+    public void shouldRejectRemovingRoleWhenSenderHasNoHeadAdminRole(Set<UserRole> roles) throws Exception {
+        Long senderId = 5L, recipientId = 6L;
+        AppUserEntity sender = new AppUserEntity(senderId, "user5", "encoded-password", roles);
+        String accessToken = accessTokenForActiveSession(sender);
+        when(appUserRepository.findById(senderId)).thenReturn(Optional.of(sender));
+
+        assertDoesNotThrow(() -> mockMvc.perform(delete("/admin/users/{userId}/roles/{role}",
+                        recipientId, UserRole.CENTER_CREATOR)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)))
+                .andExpect(status().isForbidden());
+
+        verifyNoInteractions(userRoleService);
+    }
+
+    @Test
+    public void shouldRejectRemovingRoleWhenAccessTokenIsMissing() throws Exception {
+        Long recipientId = 6L;
+
+        assertDoesNotThrow(() -> mockMvc.perform(delete("/admin/users/{userId}/roles/{role}",
+                        recipientId, UserRole.CENTER_CREATOR)))
+                .andExpect(status().isUnauthorized());
+
+        verifyNoInteractions(userRoleService);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"expired", "revoked"})
+    public void shouldRejectRemovingRoleWhenAccessTokenIsInvalid(String tokenState) throws Exception {
+        Long senderId = 5L, recipientId = 6L;
+        AppUserEntity sender = new AppUserEntity(senderId, "admin", "encoded-password",
+                Set.of(UserRole.USER, UserRole.HEAD_ADMIN));
+        Instant now = Instant.now();
+        Instant expiresAt = tokenState.equals("expired") ? now.minusSeconds(120) : now.plusSeconds(600);
+        Instant revokedAt = tokenState.equals("revoked") ? now : null;
+        when(appUserRepository.findById(senderId)).thenReturn(Optional.of(sender));
+        when(authSessionRepository.findById(SESSION_ID))
+                .thenReturn(Optional.of(new AuthSessionEntity(SESSION_ID, sender, revokedAt)));
+        String accessToken = signedAccessToken(senderId.toString(), SESSION_ID.toString(), expiresAt);
+
+        assertDoesNotThrow(() -> mockMvc.perform(delete("/admin/users/{userId}/roles/{role}",
+                        recipientId, UserRole.CENTER_CREATOR)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)))
+                .andExpect(status().isUnauthorized());
+
+        verifyNoInteractions(userRoleService);
+    }
+
+    private static Stream<Set<UserRole>> revocationHeadAdminRoleSets() {
+        return Stream.of(Set.of(UserRole.USER, UserRole.HEAD_ADMIN),
+                Set.of(UserRole.USER, UserRole.HEAD_ADMIN, UserRole.CENTER_CREATOR, UserRole.CENTER_ADMIN));
+    }
+
     private static Stream<Set<UserRole>> headAdminRoleSets() {
         return Stream.of(
                 Set.of(UserRole.HEAD_ADMIN),

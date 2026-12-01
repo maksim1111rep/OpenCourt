@@ -4,6 +4,7 @@ import com.example.opencourt.auth.service.DatabaseJwtAuthoritiesConverter;
 import com.example.opencourt.user.model.UserRole;
 import com.example.opencourt.user.service.UserRoleService;
 import com.example.opencourt.user.service.exception.RoleNotAssignableException;
+import com.example.opencourt.user.service.exception.RoleNotRevocableException;
 import com.example.opencourt.user.service.exception.UserNotFoundException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -21,6 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -100,5 +102,68 @@ public class AdminUserControllerTest {
                 .andExpect(jsonPath("$.status").value(400))
                 .andExpect(jsonPath("$.title").value(expectedTitle))
                 .andExpect(jsonPath("$.detail").value(expectedDetail));
+    }
+
+    @Test
+    public void shouldReturnNoContentWhenRoleIsRemoved() throws Exception {
+        Long userId = 1L;
+
+        assertDoesNotThrow(() -> mockMvc.perform(delete("/admin/users/{userId}/roles/{role}",
+                        userId, UserRole.CENTER_CREATOR)))
+                .andExpectAll(status().isNoContent(), content().string(""));
+
+        verify(userRoleService).removeRole(userId, UserRole.CENTER_CREATOR);
+    }
+
+    @Test
+    public void shouldReturnBadRequestWhenRoleCannotBeRevoked() throws Exception {
+        Long userId = 1L;
+        String expectedTitle = "Role cannot be revoked";
+        String expectedDetail = "Role cannot be revoked through this operation: HEAD_ADMIN";
+        doThrow(new RoleNotRevocableException(UserRole.HEAD_ADMIN))
+                .when(userRoleService).removeRole(userId, UserRole.HEAD_ADMIN);
+
+        assertDoesNotThrow(() -> mockMvc.perform(delete("/admin/users/{userId}/roles/{role}",
+                        userId, UserRole.HEAD_ADMIN)))
+                .andExpectAll(status().isBadRequest(),
+                        content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON),
+                        jsonPath("$.status").value(400), jsonPath("$.title").value(expectedTitle),
+                        jsonPath("$.detail").value(expectedDetail));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"UNKNOWN", "center_creator"})
+    public void shouldReturnBadRequestWithoutCallingServiceWhenRoleIsInvalid(String role) throws Exception {
+        Long userId = 1L;
+
+        assertDoesNotThrow(() -> mockMvc.perform(delete("/admin/users/{userId}/roles/{role}", userId, role)))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(userRoleService);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"abc", "9223372036854775808"})
+    public void shouldReturnBadRequestWithoutCallingServiceWhenRevocationUserIdIsInvalid(String userId)
+            throws Exception {
+        assertDoesNotThrow(() -> mockMvc.perform(delete("/admin/users/{userId}/roles/{role}",
+                        userId, UserRole.CENTER_CREATOR)))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(userRoleService);
+    }
+
+    @Test
+    public void shouldReturnNotFoundWhenRevocationTargetDoesNotExist() throws Exception {
+        Long userId = 1L;
+        String expectedTitle = "User not found", expectedDetail = "Could not find user with id: 1";
+        doThrow(new UserNotFoundException(userId)).when(userRoleService).removeRole(userId, UserRole.CENTER_CREATOR);
+
+        assertDoesNotThrow(() -> mockMvc.perform(delete("/admin/users/{userId}/roles/{role}",
+                        userId, UserRole.CENTER_CREATOR)))
+                .andExpectAll(status().isNotFound(),
+                        content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON),
+                        jsonPath("$.status").value(404), jsonPath("$.title").value(expectedTitle),
+                        jsonPath("$.detail").value(expectedDetail));
     }
 }
