@@ -6,7 +6,7 @@ import com.example.opencourt.user.persistence.AppUserEntity;
 import org.springframework.stereotype.Component;
 
 @Component
-public class OwnerDeletionAccessRule implements SportsCenterDeletionAccessRule {
+public class CenterCreatorDeletionAccessRule implements SportsCenterDeletionAccessRule {
 
     @Override
     public boolean allows(AppUserEntity user, SportsCenterEntity sportsCenter) {

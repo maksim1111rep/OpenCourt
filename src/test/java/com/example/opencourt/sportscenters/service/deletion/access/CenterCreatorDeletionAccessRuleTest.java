@@ -15,9 +15,9 @@ import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-public class OwnerDeletionAccessRuleTest {
+public class CenterCreatorDeletionAccessRuleTest {
 
-    private final OwnerDeletionAccessRule rule = new OwnerDeletionAccessRule();
+    private final CenterCreatorDeletionAccessRule rule = new CenterCreatorDeletionAccessRule();
 
     @Test
     public void shouldAllowDeletionWhenUserOwnsCenterAndHasCreatorRole() {
