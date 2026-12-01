@@ -1,4 +1,4 @@
-package com.example.opencourt.sportscenters.service;
+package com.example.opencourt.sportscenters.service.deletion;
 
 import com.example.opencourt.sportscenters.model.CourtConfiguration;
 import com.example.opencourt.sportscenters.model.CourtMarking;
