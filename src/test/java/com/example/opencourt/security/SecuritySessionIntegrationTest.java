@@ -232,6 +232,40 @@ public class SecuritySessionIntegrationTest {
     }
 
     @Test
+    public void shouldRejectCreationWithSameTokenAfterCreatorRoleIsRevokedOverHttp() throws Exception {
+        AuthenticatedUser headAdmin = registerUser("head-admin", UserRole.HEAD_ADMIN);
+        AuthenticatedUser creator = registerUser("creator", UserRole.CENTER_CREATOR);
+        int expectedCenterCount = 1;
+        createSportsCenter(creator.authorization());
+
+        assertDoesNotThrow(() -> mockMvc.perform(delete("/admin/users/{userId}/roles/{role}",
+                        creator.id(), UserRole.CENTER_CREATOR)
+                        .header(HttpHeaders.AUTHORIZATION, headAdmin.authorization())))
+                .andExpectAll(status().isNoContent(), content().string(""));
+        assertDoesNotThrow(() -> mockMvc.perform(multipart("/sports-centers").part(createMetadataPart())
+                        .header(HttpHeaders.AUTHORIZATION, creator.authorization())))
+                .andExpect(status().isForbidden());
+
+        assertEquals(expectedCenterCount,
+                jdbcTemplate.queryForObject("SELECT count(*) FROM sports_center", Integer.class));
+    }
+
+    @Test
+    public void shouldReturnNoContentWhenRoleIsRevokedTwiceOverHttp() throws Exception {
+        AuthenticatedUser headAdmin = registerUser("head-admin", UserRole.HEAD_ADMIN);
+        AuthenticatedUser creator = registerUser("creator", UserRole.CENTER_CREATOR);
+
+        assertDoesNotThrow(() -> mockMvc.perform(delete("/admin/users/{userId}/roles/{role}",
+                        creator.id(), UserRole.CENTER_CREATOR)
+                        .header(HttpHeaders.AUTHORIZATION, headAdmin.authorization())))
+                .andExpectAll(status().isNoContent(), content().string(""));
+        assertDoesNotThrow(() -> mockMvc.perform(delete("/admin/users/{userId}/roles/{role}",
+                        creator.id(), UserRole.CENTER_CREATOR)
+                        .header(HttpHeaders.AUTHORIZATION, headAdmin.authorization())))
+                .andExpectAll(status().isNoContent(), content().string(""));
+    }
+
+    @Test
     public void shouldRejectAssignedAdminPatchWithSameTokenAfterAdminRoleIsRevokedOverHttp() throws Exception {
         AuthenticatedUser headAdmin = registerUser("head-admin", UserRole.HEAD_ADMIN);
         AuthenticatedUser owner = registerUser("owner", UserRole.CENTER_CREATOR);
