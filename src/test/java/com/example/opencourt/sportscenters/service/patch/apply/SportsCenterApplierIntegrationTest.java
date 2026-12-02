@@ -23,6 +23,7 @@ import com.example.opencourt.sportscenters.service.exception.SportsCenterVersion
 import com.example.opencourt.user.model.UserRole;
 import com.example.opencourt.user.persistence.AppUserEntity;
 import com.example.opencourt.user.repository.AppUserRepository;
+import com.example.opencourt.user.service.UserRoleService;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import org.junit.jupiter.api.BeforeEach;
@@ -34,6 +35,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.testcontainers.junit.jupiter.Container;
@@ -62,6 +64,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -73,7 +76,7 @@ import static org.mockito.Mockito.doAnswer;
 @ActiveProfiles("test")
 class SportsCenterApplierIntegrationTest {
 
-    @Autowired
+    @MockitoSpyBean
     private AppUserRepository appUserRepository;
 
     private Long userId;
@@ -87,6 +90,9 @@ class SportsCenterApplierIntegrationTest {
 
     @Autowired
     private SportsCenterRepository sportsCenterRepository;
+
+    @Autowired
+    private UserRoleService userRoleService;
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
@@ -285,6 +291,142 @@ class SportsCenterApplierIntegrationTest {
         }
     }
 
+    @Test
+    void shouldCompleteCreatorPatchBeforeRevocationWhenPatchLocksUserFirst() throws Exception {
+        Long creatorId = user("creator", UserRole.CENTER_CREATOR);
+        SportsCenter center = sportsCenter(creatorId, Set.of());
+        String expectedName = "Updated Center";
+        Set<String> expectedRoles = Set.of("USER");
+        SportsCenter plan = patchPlan(center, expectedName);
+        CountDownLatch patchLocked = new CountDownLatch(1), finishPatch = new CountDownLatch(1);
+        AtomicInteger patchPid = new AtomicInteger(), revocationPid = new AtomicInteger();
+        Answer<?> repositoryAnswer =
+                Mockito.mockingDetails(appUserRepository).getMockCreationSettings().getDefaultAnswer();
+        doAnswer(invocation -> {
+            Object result = repositoryAnswer.answer(invocation);
+            patchPid.set(backendPid());
+            patchLocked.countDown();
+            assertTrue(finishPatch.await(10, TimeUnit.SECONDS), "Patch was not released");
+            return result;
+        }).when(appUserRepository).findByIdForShare(creatorId);
+        doAnswer(invocation -> {
+            revocationPid.set(backendPid());
+            return repositoryAnswer.answer(invocation);
+        }).when(appUserRepository).findByIdForUpdate(creatorId);
+
+        try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
+            Future<?> patch = executor.submit(() -> sportsCenterApplier.apply(center.id(), plan, creatorId));
+            try {
+                assertTrue(patchLocked.await(5, TimeUnit.SECONDS), "Patch did not acquire the lock");
+                Future<?> revocation = executor.submit(
+                        () -> userRoleService.removeRole(creatorId, UserRole.CENTER_CREATOR));
+                await().atMost(Duration.ofSeconds(5))
+                        .until(() -> isBlockedBy(revocationPid.get(), patchPid.get()));
+                assertFalse(patch.isDone());
+                assertFalse(revocation.isDone());
+                finishPatch.countDown();
+
+                assertDoesNotThrow(() -> patch.get(5, TimeUnit.SECONDS));
+                assertDoesNotThrow(() -> revocation.get(5, TimeUnit.SECONDS));
+            } finally {
+                finishPatch.countDown();
+            }
+        }
+
+        assertEquals(expectedName, centerName(center.id()));
+        assertEquals(expectedRoles, roles(creatorId));
+        assertNull(ownerId(center.id()));
+    }
+
+    @Test
+    void shouldRejectCreatorPatchWhenRevocationCommitsBeforeAccessCheck() throws Exception {
+        Long creatorId = user("creator", UserRole.CENTER_CREATOR);
+        SportsCenter center = sportsCenter(creatorId, Set.of());
+        String expectedName = "Center";
+        Set<String> expectedRoles = Set.of("USER");
+        SportsCenter plan = patchPlan(center, "Updated Center");
+        CountDownLatch revocationLocked = new CountDownLatch(1), finishRevocation = new CountDownLatch(1);
+        AtomicInteger revocationPid = new AtomicInteger(), patchPid = new AtomicInteger();
+        Answer<?> repositoryAnswer =
+                Mockito.mockingDetails(appUserRepository).getMockCreationSettings().getDefaultAnswer();
+        doAnswer(invocation -> {
+            Object result = repositoryAnswer.answer(invocation);
+            revocationPid.set(backendPid());
+            revocationLocked.countDown();
+            assertTrue(finishRevocation.await(10, TimeUnit.SECONDS), "Revocation was not released");
+            return result;
+        }).when(appUserRepository).findByIdForUpdate(creatorId);
+        doAnswer(invocation -> {
+            patchPid.set(backendPid());
+            return repositoryAnswer.answer(invocation);
+        }).when(appUserRepository).findByIdForShare(creatorId);
+
+        try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
+            Future<?> revocation = executor.submit(
+                    () -> userRoleService.removeRole(creatorId, UserRole.CENTER_CREATOR));
+            try {
+                assertTrue(revocationLocked.await(5, TimeUnit.SECONDS), "Revocation did not acquire the lock");
+                Future<?> patch = executor.submit(() -> sportsCenterApplier.apply(center.id(), plan, creatorId));
+                await().atMost(Duration.ofSeconds(5))
+                        .until(() -> isBlockedBy(patchPid.get(), revocationPid.get()));
+                assertFalse(revocation.isDone());
+                assertFalse(patch.isDone());
+                finishRevocation.countDown();
+
+                assertDoesNotThrow(() -> revocation.get(5, TimeUnit.SECONDS));
+                ExecutionException failure = assertThrows(ExecutionException.class,
+                        () -> patch.get(5, TimeUnit.SECONDS));
+                assertInstanceOf(AccessDeniedException.class, failure.getCause());
+            } finally {
+                finishRevocation.countDown();
+            }
+        }
+
+        assertEquals(expectedName, centerName(center.id()));
+        assertEquals(expectedRoles, roles(creatorId));
+        assertNull(ownerId(center.id()));
+    }
+
+    private Long user(String username, UserRole role) {
+        AppUserEntity user = new AppUserEntity(username + "-" + UUID.randomUUID().toString().substring(0, 8),
+                "encoded-password");
+        user.addRole(role);
+        return appUserRepository.save(user).getId();
+    }
+
+    private SportsCenter sportsCenter(Long ownerId, Set<Long> adminIds) {
+        SportsCenterEntity center = new SportsCenterEntity("Center", "Moscow", "Lenina 1", "+79001234567");
+        center.setOwnerId(ownerId);
+        for (DayOfWeek day : DayOfWeek.values()) {
+            center.addDaySchedule(new DayScheduleEntity(center, day, DayType.DAY_OFF));
+        }
+        sportsCenterRepository.save(center);
+        for (Long adminId : adminIds) {
+            jdbcTemplate.update("INSERT INTO sports_center_admin (sports_center_id, user_id) VALUES (?, ?)",
+                    center.getId(), adminId);
+        }
+        Map<DayOfWeek, DaySchedule> schedule = new EnumMap<>(DayOfWeek.class);
+        for (DayScheduleEntity day : center.getWeekSchedule()) {
+            schedule.put(day.getDayOfWeek(), new DayScheduleDayOff(day.getId()));
+        }
+        return new SportsCenter(center.getId(), center.getVersion(), false, ownerId, "Center", "Moscow", "Lenina 1",
+                new WeekSchedule(schedule), "+79001234567", List.of());
+    }
+
+    private SportsCenter patchPlan(SportsCenter center, String name) {
+        return new SportsCenter(center.id(), center.version(), center.approved(), center.ownerId(), name, center.city(),
+                center.address(), center.weekSchedule(), center.phone(), center.courts());
+    }
+
+    private Long ownerId(UUID centerId) {
+        return jdbcTemplate.queryForObject("SELECT owner_id FROM sports_center WHERE id = ?", Long.class, centerId);
+    }
+
+    private Set<String> roles(Long userId) {
+        return Set.copyOf(jdbcTemplate.queryForList(
+                "SELECT role FROM app_users_role WHERE user_id = ?", String.class, userId));
+    }
+
     private PersistedSportsCenter persistSportsCenter() {
         SportsCenterEntity sportsCenter = new SportsCenterEntity("Center", "Moscow", "Lenina 1", "+79001234567");
         for (DayOfWeek day : DayOfWeek.values()) {
@@ -451,6 +593,11 @@ class SportsCenterApplierIntegrationTest {
 
     private int backendPid() {
         return ((Number) entityManager.createNativeQuery("SELECT pg_backend_pid()").getSingleResult()).intValue();
+    }
+
+    private boolean isBlockedBy(int waitingPid, int blockingPid) {
+        return Boolean.TRUE.equals(jdbcTemplate.queryForObject(
+                "SELECT ? = ANY(pg_blocking_pids(?))", Boolean.class, blockingPid, waitingPid));
     }
 
     private boolean isBlockedBy(int blockingPid) {
