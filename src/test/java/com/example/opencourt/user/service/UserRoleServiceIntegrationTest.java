@@ -108,7 +108,41 @@ public class UserRoleServiceIntegrationTest {
         Set<String> expectedRoles = new HashSet<>(Set.of("USER", "HEAD_ADMIN"));
         expectedRoles.add(role.name());
 
-        grantConcurrently(userId, role, role);
+        CountDownLatch userLocked = new CountDownLatch(1), finishFirstGrant = new CountDownLatch(1);
+        AtomicInteger firstPid = new AtomicInteger(), secondPid = new AtomicInteger();
+        AtomicBoolean firstLock = new AtomicBoolean(true);
+        Answer<?> repositoryAnswer =
+                Mockito.mockingDetails(appUserRepository).getMockCreationSettings().getDefaultAnswer();
+        doAnswer(invocation -> {
+            boolean first = firstLock.compareAndSet(true, false);
+            if (!first) {
+                secondPid.set(jdbcTemplate.queryForObject("SELECT pg_backend_pid()", Integer.class));
+            }
+            Object result = repositoryAnswer.answer(invocation);
+            if (first) {
+                firstPid.set(jdbcTemplate.queryForObject("SELECT pg_backend_pid()", Integer.class));
+                userLocked.countDown();
+                assertTrue(finishFirstGrant.await(10, TimeUnit.SECONDS), "First grant was not released");
+            }
+            return result;
+        }).when(appUserRepository).findByIdForUpdate(userId);
+
+        try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
+            Future<?> firstGrant = executor.submit(() -> userRoleService.addRole(userId, role));
+            try {
+                assertTrue(userLocked.await(5, TimeUnit.SECONDS), "First grant did not lock the user");
+                Future<?> secondGrant = executor.submit(() -> userRoleService.addRole(userId, role));
+                await().atMost(Duration.ofSeconds(5)).until(() -> isRequestBlockedBy(secondPid.get(), firstPid.get()));
+                assertFalse(firstGrant.isDone());
+                assertFalse(secondGrant.isDone());
+                finishFirstGrant.countDown();
+
+                assertDoesNotThrow(() -> firstGrant.get(5, TimeUnit.SECONDS));
+                assertDoesNotThrow(() -> secondGrant.get(5, TimeUnit.SECONDS));
+            } finally {
+                finishFirstGrant.countDown();
+            }
+        }
 
         List<String> savedRoles = jdbcTemplate.queryForList(
                 "SELECT role FROM app_users_role WHERE user_id = ?", String.class, userId);
@@ -123,7 +157,41 @@ public class UserRoleServiceIntegrationTest {
         Long userId = appUserRepository.save(user).getId();
         Set<String> expectedRoles = Set.of("USER", "HEAD_ADMIN", "CENTER_CREATOR", "CENTER_ADMIN");
 
-        grantConcurrently(userId, UserRole.CENTER_CREATOR, UserRole.CENTER_ADMIN);
+        CountDownLatch userLocked = new CountDownLatch(1), finishFirstGrant = new CountDownLatch(1);
+        AtomicInteger firstPid = new AtomicInteger(), secondPid = new AtomicInteger();
+        AtomicBoolean firstLock = new AtomicBoolean(true);
+        Answer<?> repositoryAnswer =
+                Mockito.mockingDetails(appUserRepository).getMockCreationSettings().getDefaultAnswer();
+        doAnswer(invocation -> {
+            boolean first = firstLock.compareAndSet(true, false);
+            if (!first) {
+                secondPid.set(jdbcTemplate.queryForObject("SELECT pg_backend_pid()", Integer.class));
+            }
+            Object result = repositoryAnswer.answer(invocation);
+            if (first) {
+                firstPid.set(jdbcTemplate.queryForObject("SELECT pg_backend_pid()", Integer.class));
+                userLocked.countDown();
+                assertTrue(finishFirstGrant.await(10, TimeUnit.SECONDS), "First grant was not released");
+            }
+            return result;
+        }).when(appUserRepository).findByIdForUpdate(userId);
+
+        try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
+            Future<?> firstGrant = executor.submit(() -> userRoleService.addRole(userId, UserRole.CENTER_CREATOR));
+            try {
+                assertTrue(userLocked.await(5, TimeUnit.SECONDS), "First grant did not lock the user");
+                Future<?> secondGrant = executor.submit(() -> userRoleService.addRole(userId, UserRole.CENTER_ADMIN));
+                await().atMost(Duration.ofSeconds(5)).until(() -> isRequestBlockedBy(secondPid.get(), firstPid.get()));
+                assertFalse(firstGrant.isDone());
+                assertFalse(secondGrant.isDone());
+                finishFirstGrant.countDown();
+
+                assertDoesNotThrow(() -> firstGrant.get(5, TimeUnit.SECONDS));
+                assertDoesNotThrow(() -> secondGrant.get(5, TimeUnit.SECONDS));
+            } finally {
+                finishFirstGrant.countDown();
+            }
+        }
 
         List<String> savedRoles = jdbcTemplate.queryForList(
                 "SELECT role FROM app_users_role WHERE user_id = ?", String.class, userId);
@@ -250,6 +318,104 @@ public class UserRoleServiceIntegrationTest {
         assertEquals(expectedCenterVersion, centerVersion(centerId));
     }
 
+    @Test
+    public void shouldPreserveBothCleanupResultsWhenDifferentRolesAreRevokedConcurrently() throws Exception {
+        Long userId = user("user1", UserRole.CENTER_CREATOR, UserRole.CENTER_ADMIN);
+        UUID centerId = sportsCenter("Center", userId, Set.of(userId));
+        Set<String> expectedRoles = Set.of("USER");
+        Set<Long> expectedAdmins = Set.of();
+
+        CountDownLatch userLocked = new CountDownLatch(1), finishFirstRevocation = new CountDownLatch(1);
+        AtomicInteger firstPid = new AtomicInteger(), secondPid = new AtomicInteger();
+        AtomicBoolean firstLock = new AtomicBoolean(true);
+        Answer<?> repositoryAnswer =
+                Mockito.mockingDetails(appUserRepository).getMockCreationSettings().getDefaultAnswer();
+        doAnswer(invocation -> {
+            boolean first = firstLock.compareAndSet(true, false);
+            if (!first) {
+                secondPid.set(jdbcTemplate.queryForObject("SELECT pg_backend_pid()", Integer.class));
+            }
+            Object result = repositoryAnswer.answer(invocation);
+            if (first) {
+                firstPid.set(jdbcTemplate.queryForObject("SELECT pg_backend_pid()", Integer.class));
+                userLocked.countDown();
+                assertTrue(finishFirstRevocation.await(10, TimeUnit.SECONDS), "First revocation was not released");
+            }
+            return result;
+        }).when(appUserRepository).findByIdForUpdate(userId);
+
+        try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
+            Future<?> firstRevocation = executor.submit(
+                    () -> userRoleService.removeRole(userId, UserRole.CENTER_CREATOR));
+            try {
+                assertTrue(userLocked.await(5, TimeUnit.SECONDS), "First revocation did not lock the user");
+                Future<?> secondRevocation = executor.submit(
+                        () -> userRoleService.removeRole(userId, UserRole.CENTER_ADMIN));
+                await().atMost(Duration.ofSeconds(5)).until(() -> isRequestBlockedBy(secondPid.get(), firstPid.get()));
+                assertFalse(firstRevocation.isDone());
+                assertFalse(secondRevocation.isDone());
+                finishFirstRevocation.countDown();
+
+                assertDoesNotThrow(() -> firstRevocation.get(5, TimeUnit.SECONDS));
+                assertDoesNotThrow(() -> secondRevocation.get(5, TimeUnit.SECONDS));
+            } finally {
+                finishFirstRevocation.countDown();
+            }
+        }
+
+        assertEquals(expectedRoles, roles(userId));
+        assertNull(ownerId(centerId));
+        assertEquals(expectedAdmins, adminIds(centerId));
+    }
+
+    @Test
+    public void shouldPreserveBothCleanupResultsWhenDifferentUsersShareCenter() throws Exception {
+        Long ownerId = user("owner", UserRole.CENTER_CREATOR);
+        Long adminId = user("admin", UserRole.CENTER_ADMIN);
+        UUID centerId = sportsCenter("Center", ownerId, Set.of(adminId));
+        Set<String> expectedRoles = Set.of("USER");
+        Set<Long> expectedAdmins = Set.of();
+        CountDownLatch centerLocked = new CountDownLatch(1), finishFirstRevocation = new CountDownLatch(1);
+        AtomicInteger firstPid = new AtomicInteger(), secondPid = new AtomicInteger();
+        Answer<?> repositoryAnswer =
+                Mockito.mockingDetails(appUserRepository).getMockCreationSettings().getDefaultAnswer();
+        doAnswer(invocation -> {
+            invocation.callRealMethod();
+            firstPid.set(jdbcTemplate.queryForObject("SELECT pg_backend_pid()", Integer.class));
+            centerLocked.countDown();
+            assertTrue(finishFirstRevocation.await(10, TimeUnit.SECONDS), "First revocation was not released");
+            return null;
+        }).when(centerCreatorCleanupStrategy).cleanup(ownerId);
+        doAnswer(invocation -> {
+            secondPid.set(jdbcTemplate.queryForObject("SELECT pg_backend_pid()", Integer.class));
+            return repositoryAnswer.answer(invocation);
+        }).when(appUserRepository).findByIdForUpdate(adminId);
+
+        try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
+            Future<?> firstRevocation = executor.submit(
+                    () -> userRoleService.removeRole(ownerId, UserRole.CENTER_CREATOR));
+            try {
+                assertTrue(centerLocked.await(5, TimeUnit.SECONDS), "First revocation did not lock the center");
+                Future<?> secondRevocation = executor.submit(
+                        () -> userRoleService.removeRole(adminId, UserRole.CENTER_ADMIN));
+                await().atMost(Duration.ofSeconds(5)).until(() -> isRequestBlockedBy(secondPid.get(), firstPid.get()));
+                assertFalse(firstRevocation.isDone());
+                assertFalse(secondRevocation.isDone());
+                finishFirstRevocation.countDown();
+
+                assertDoesNotThrow(() -> firstRevocation.get(5, TimeUnit.SECONDS));
+                assertDoesNotThrow(() -> secondRevocation.get(5, TimeUnit.SECONDS));
+            } finally {
+                finishFirstRevocation.countDown();
+            }
+        }
+
+        assertEquals(expectedRoles, roles(ownerId));
+        assertEquals(expectedRoles, roles(adminId));
+        assertNull(ownerId(centerId));
+        assertEquals(expectedAdmins, adminIds(centerId));
+    }
+
     private Long user(String username, UserRole... roles) {
         AppUserEntity user = new AppUserEntity(username, "encoded-password");
         for (UserRole role : roles) {
@@ -291,48 +457,12 @@ public class UserRoleServiceIntegrationTest {
         return jdbcTemplate.queryForObject("SELECT version FROM sports_center WHERE id = ?", Long.class, centerId);
     }
 
-    private void grantConcurrently(Long userId, UserRole firstRole, UserRole secondRole) throws Exception {
-        CountDownLatch userLocked = new CountDownLatch(1);
-        CountDownLatch finishFirstGrant = new CountDownLatch(1);
-        AtomicInteger firstGrantPid = new AtomicInteger();
-        AtomicBoolean firstLock = new AtomicBoolean(true);
-        Answer<?> originalAnswer =
-                Mockito.mockingDetails(appUserRepository).getMockCreationSettings().getDefaultAnswer();
-
-        doAnswer(invocation -> {
-            Object result = originalAnswer.answer(invocation);
-            if (firstLock.compareAndSet(true, false)) {
-                firstGrantPid.set(jdbcTemplate.queryForObject("SELECT pg_backend_pid()", Integer.class));
-                userLocked.countDown();
-                assertTrue(finishFirstGrant.await(10, TimeUnit.SECONDS), "First role grant was not released");
-            }
-            return result;
-        }).when(appUserRepository).findByIdForUpdate(userId);
-
-        try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
-            Future<?> firstGrant = executor.submit(() -> userRoleService.addRole(userId, firstRole));
-            try {
-                assertTrue(userLocked.await(5, TimeUnit.SECONDS), "First role grant did not lock the user");
-                Future<?> secondGrant = executor.submit(() -> userRoleService.addRole(userId, secondRole));
-                await().atMost(Duration.ofSeconds(5)).until(() -> isRequestBlockedBy(firstGrantPid.get()));
-                assertFalse(firstGrant.isDone());
-                assertFalse(secondGrant.isDone());
-                finishFirstGrant.countDown();
-
-                assertDoesNotThrow(() -> firstGrant.get(5, TimeUnit.SECONDS));
-                assertDoesNotThrow(() -> secondGrant.get(5, TimeUnit.SECONDS));
-            } finally {
-                finishFirstGrant.countDown();
-            }
-        }
-    }
-
-    private boolean isRequestBlockedBy(int blockingPid) {
+    private boolean isRequestBlockedBy(int waitingPid, int blockingPid) {
         return Boolean.TRUE.equals(jdbcTemplate.queryForObject("""
                 SELECT EXISTS (
                     SELECT 1 FROM pg_stat_activity
-                    WHERE ? = ANY(pg_blocking_pids(pid))
+                    WHERE pid = ? AND ? = ANY(pg_blocking_pids(pid))
                 )
-                """, Boolean.class, blockingPid));
+                """, Boolean.class, waitingPid, blockingPid));
     }
 }
