@@ -19,6 +19,7 @@ import com.example.opencourt.sportscenters.persistence.PhotoEntity;
 import com.example.opencourt.sportscenters.persistence.SportsCenterEntity;
 import com.example.opencourt.sportscenters.repository.PendingImageDeletionRepository;
 import com.example.opencourt.sportscenters.repository.SportsCenterRepository;
+import com.example.opencourt.sportscenters.service.deletion.SportsCenterDeletionTransaction;
 import com.example.opencourt.sportscenters.service.exception.SportsCenterVersionConflictException;
 import com.example.opencourt.user.model.UserRole;
 import com.example.opencourt.user.persistence.AppUserEntity;
@@ -56,6 +57,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.awaitility.Awaitility.await;
@@ -90,6 +92,9 @@ class SportsCenterApplierIntegrationTest {
 
     @MockitoSpyBean
     private SportsCenterRepository sportsCenterRepository;
+
+    @Autowired
+    private SportsCenterDeletionTransaction sportsCenterDeletionTransaction;
 
     @Autowired
     private UserRoleService userRoleService;
@@ -583,6 +588,104 @@ class SportsCenterApplierIntegrationTest {
         assertEquals(ownerId, ownerId(center.id()));
         assertEquals(expectedAdminRoles, roles(adminId));
         assertEquals(expectedAdmins, adminIds(center.id()));
+    }
+
+    @Test
+    void shouldRejectPatchWhenDeletionCommitsFirst() throws Exception {
+        Long creatorId = user("creator", UserRole.CENTER_CREATOR);
+        SportsCenter center = sportsCenter(creatorId, Set.of());
+        SportsCenter plan = patchPlan(center, "Updated Center");
+        CountDownLatch deletionLocked = new CountDownLatch(1), finishDeletion = new CountDownLatch(1);
+        AtomicInteger deletionPid = new AtomicInteger(), patchPid = new AtomicInteger();
+        Answer<?> repositoryAnswer =
+                Mockito.mockingDetails(sportsCenterRepository).getMockCreationSettings().getDefaultAnswer();
+        AtomicBoolean firstLock = new AtomicBoolean(true);
+        doAnswer(invocation -> {
+            boolean first = firstLock.compareAndSet(true, false);
+            if (!first) {
+                patchPid.set(backendPid());
+            }
+            Object result = repositoryAnswer.answer(invocation);
+            if (first) {
+                deletionPid.set(backendPid());
+                deletionLocked.countDown();
+                assertTrue(finishDeletion.await(10, TimeUnit.SECONDS), "Deletion was not released");
+            }
+            return result;
+        }).when(sportsCenterRepository).findByIdForUpdate(center.id());
+
+        try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
+            Future<?> deletion = executor.submit(
+                    () -> sportsCenterDeletionTransaction.delete(center.id(), center.version(), creatorId));
+            try {
+                assertTrue(deletionLocked.await(5, TimeUnit.SECONDS), "Deletion did not acquire the lock");
+                Future<?> patch = executor.submit(() -> sportsCenterApplier.apply(center.id(), plan, creatorId));
+                await().atMost(Duration.ofSeconds(5))
+                        .until(() -> isBlockedBy(patchPid.get(), deletionPid.get()));
+                assertFalse(deletion.isDone());
+                assertFalse(patch.isDone());
+                finishDeletion.countDown();
+
+                assertDoesNotThrow(() -> deletion.get(5, TimeUnit.SECONDS));
+                ExecutionException failure = assertThrows(ExecutionException.class,
+                        () -> patch.get(5, TimeUnit.SECONDS));
+                assertInstanceOf(SportsCenterVersionConflictException.class, failure.getCause());
+            } finally {
+                finishDeletion.countDown();
+            }
+        }
+
+        assertFalse(sportsCenterRepository.existsById(center.id()));
+    }
+
+    @Test
+    void shouldRejectStaleDeletionWhenPatchCommitsFirst() throws Exception {
+        Long creatorId = user("creator", UserRole.CENTER_CREATOR);
+        SportsCenter center = sportsCenter(creatorId, Set.of());
+        String expectedName = "Updated Center";
+        SportsCenter plan = patchPlan(center, expectedName);
+        CountDownLatch patchLocked = new CountDownLatch(1), finishPatch = new CountDownLatch(1);
+        AtomicInteger patchPid = new AtomicInteger(), deletionPid = new AtomicInteger();
+        Answer<?> repositoryAnswer =
+                Mockito.mockingDetails(sportsCenterRepository).getMockCreationSettings().getDefaultAnswer();
+        AtomicBoolean firstLock = new AtomicBoolean(true);
+        doAnswer(invocation -> {
+            boolean first = firstLock.compareAndSet(true, false);
+            if (!first) {
+                deletionPid.set(backendPid());
+            }
+            Object result = repositoryAnswer.answer(invocation);
+            if (first) {
+                patchPid.set(backendPid());
+                patchLocked.countDown();
+                assertTrue(finishPatch.await(10, TimeUnit.SECONDS), "Patch was not released");
+            }
+            return result;
+        }).when(sportsCenterRepository).findByIdForUpdate(center.id());
+
+        try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
+            Future<?> patch = executor.submit(() -> sportsCenterApplier.apply(center.id(), plan, creatorId));
+            try {
+                assertTrue(patchLocked.await(5, TimeUnit.SECONDS), "Patch did not acquire the lock");
+                Future<?> deletion = executor.submit(
+                        () -> sportsCenterDeletionTransaction.delete(center.id(), center.version(), creatorId));
+                await().atMost(Duration.ofSeconds(5))
+                        .until(() -> isBlockedBy(deletionPid.get(), patchPid.get()));
+                assertFalse(patch.isDone());
+                assertFalse(deletion.isDone());
+                finishPatch.countDown();
+
+                assertDoesNotThrow(() -> patch.get(5, TimeUnit.SECONDS));
+                ExecutionException failure = assertThrows(ExecutionException.class,
+                        () -> deletion.get(5, TimeUnit.SECONDS));
+                assertInstanceOf(SportsCenterVersionConflictException.class, failure.getCause());
+            } finally {
+                finishPatch.countDown();
+            }
+        }
+
+        assertTrue(sportsCenterRepository.existsById(center.id()));
+        assertEquals(expectedName, centerName(center.id()));
     }
 
     private Long user(String username, UserRole role) {
