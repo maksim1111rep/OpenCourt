@@ -16,6 +16,7 @@ import com.example.opencourt.sportscenters.controller.SportsCenterController;
 import com.example.opencourt.sportscenters.controller.etag.VersionEntityTagCodec;
 import com.example.opencourt.sportscenters.controller.request.create.CreateDayScheduleRequest;
 import com.example.opencourt.sportscenters.controller.request.create.CreateSportsCenterRequest;
+import com.example.opencourt.sportscenters.controller.response.PendingSportsCenterResponse;
 import com.example.opencourt.sportscenters.model.DayType;
 import com.example.opencourt.sportscenters.model.SportsCenter;
 import com.example.opencourt.sportscenters.service.AdminSportsCenterService;
@@ -39,6 +40,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
@@ -136,6 +139,47 @@ public class SecurityConfigHttpTest {
 
     @MockitoBean
     private UserDetailsService userDetailsService;
+
+    @ParameterizedTest
+    @MethodSource("headAdminRoleSets")
+    public void shouldAllowGettingPendingCentersWhenSenderHasHeadAdminRole(Set<UserRole> roles) throws Exception {
+        Long senderId = 5L;
+        int pageNumber = 0, pageSize = 20;
+        AppUserEntity sender = new AppUserEntity(senderId, "admin", "encoded-password", roles);
+        String accessToken = accessTokenForActiveSession(sender);
+        Page<PendingSportsCenterResponse> pendingPage = Page.empty(PageRequest.of(pageNumber, pageSize));
+        when(appUserRepository.findById(senderId)).thenReturn(Optional.of(sender));
+        when(adminSportsCenterService.getPendingCenters(pageNumber, pageSize)).thenReturn(pendingPage);
+
+        assertDoesNotThrow(() -> mockMvc.perform(get("/admin/sports-centers/pending")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)))
+                .andExpect(status().isOk());
+
+        verify(adminSportsCenterService).getPendingCenters(pageNumber, pageSize);
+    }
+
+    @ParameterizedTest
+    @MethodSource("nonHeadAdminRoleSets")
+    public void shouldRejectGettingPendingCentersWhenSenderHasNoHeadAdminRole(Set<UserRole> roles) throws Exception {
+        Long senderId = 5L;
+        AppUserEntity sender = new AppUserEntity(senderId, "user5", "encoded-password", roles);
+        String accessToken = accessTokenForActiveSession(sender);
+        when(appUserRepository.findById(senderId)).thenReturn(Optional.of(sender));
+
+        assertDoesNotThrow(() -> mockMvc.perform(get("/admin/sports-centers/pending")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)))
+                .andExpect(status().isForbidden());
+
+        verifyNoInteractions(adminSportsCenterService);
+    }
+
+    @Test
+    public void shouldRejectGettingPendingCentersWhenAccessTokenIsMissing() throws Exception {
+        assertDoesNotThrow(() -> mockMvc.perform(get("/admin/sports-centers/pending")))
+                .andExpect(status().isUnauthorized());
+
+        verifyNoInteractions(adminSportsCenterService);
+    }
 
     @ParameterizedTest
     @MethodSource("headAdminRoleSets")

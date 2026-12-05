@@ -1,6 +1,7 @@
 package com.example.opencourt.user.controller;
 
 import com.example.opencourt.auth.service.DatabaseJwtAuthoritiesConverter;
+import com.example.opencourt.sportscenters.controller.response.PendingSportsCenterResponse;
 import com.example.opencourt.sportscenters.service.AdminSportsCenterService;
 import com.example.opencourt.user.model.UserRole;
 import com.example.opencourt.user.service.UserRoleService;
@@ -9,21 +10,30 @@ import com.example.opencourt.user.service.exception.RoleNotRevocableException;
 import com.example.opencourt.user.service.exception.UserNotFoundException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.ComponentScan;
 import org.springframework.context.annotation.FilterType;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+
+import java.util.List;
+import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -41,6 +51,85 @@ public class AdminUserControllerTest {
 
     @MockitoBean
     private AdminSportsCenterService adminSportsCenterService;
+
+    @Test
+    public void shouldReturnPendingCentersWhenPageParametersAreProvided() throws Exception {
+        int pageNumber = 1, pageSize = 2, expectedTotalPages = 3;
+        long totalElements = 5;
+        UUID id1 = UUID.randomUUID(), id2 = UUID.randomUUID();
+        String name1 = "Center 1", city1 = "Moscow", address1 = "Lenina 1", phone1 = "+79001234567";
+        String name2 = "Center 2", city2 = "Saint Petersburg", address2 = "Nevsky 1", phone2 = "+79001234568";
+        Long ownerId1 = 5L, ownerId2 = 6L;
+        List<PendingSportsCenterResponse> pendingCenters = List.of(
+                new PendingSportsCenterResponse(id1, name1, city1, address1, phone1, ownerId1),
+                new PendingSportsCenterResponse(id2, name2, city2, address2, phone2, ownerId2));
+        Page<PendingSportsCenterResponse> pendingPage =
+                new PageImpl<>(pendingCenters, PageRequest.of(pageNumber, pageSize), totalElements);
+        when(adminSportsCenterService.getPendingCenters(pageNumber, pageSize)).thenReturn(pendingPage);
+
+        assertDoesNotThrow(() -> mockMvc.perform(get("/admin/sports-centers/pending")
+                        .param("page", Integer.toString(pageNumber)).param("size", Integer.toString(pageSize))))
+                .andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.content.length()").value(pageSize))
+                .andExpect(jsonPath("$.content[0].id").value(id1.toString()))
+                .andExpect(jsonPath("$.content[0].name").value(name1))
+                .andExpect(jsonPath("$.content[0].city").value(city1))
+                .andExpect(jsonPath("$.content[0].address").value(address1))
+                .andExpect(jsonPath("$.content[0].phone").value(phone1))
+                .andExpect(jsonPath("$.content[0].ownerId").value(ownerId1))
+                .andExpect(jsonPath("$.content[1].id").value(id2.toString()))
+                .andExpect(jsonPath("$.content[1].name").value(name2))
+                .andExpect(jsonPath("$.content[1].city").value(city2))
+                .andExpect(jsonPath("$.content[1].address").value(address2))
+                .andExpect(jsonPath("$.content[1].phone").value(phone2))
+                .andExpect(jsonPath("$.content[1].ownerId").value(ownerId2))
+                .andExpect(jsonPath("$.number").value(pageNumber))
+                .andExpect(jsonPath("$.size").value(pageSize))
+                .andExpect(jsonPath("$.totalElements").value(totalElements))
+                .andExpect(jsonPath("$.totalPages").value(expectedTotalPages));
+
+        verify(adminSportsCenterService).getPendingCenters(pageNumber, pageSize);
+    }
+
+    @Test
+    public void shouldUseDefaultPageParametersWhenGettingPendingCenters() throws Exception {
+        int expectedPageNumber = 0, expectedPageSize = 20;
+        Page<PendingSportsCenterResponse> pendingPage =
+                Page.empty(PageRequest.of(expectedPageNumber, expectedPageSize));
+        when(adminSportsCenterService.getPendingCenters(expectedPageNumber, expectedPageSize)).thenReturn(pendingPage);
+
+        assertDoesNotThrow(() -> mockMvc.perform(get("/admin/sports-centers/pending")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content").isEmpty());
+
+        verify(adminSportsCenterService).getPendingCenters(expectedPageNumber, expectedPageSize);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"0, 1", "0, 100"})
+    public void shouldAcceptBoundaryPageParametersWhenGettingPendingCenters(int pageNumber, int pageSize)
+            throws Exception {
+        Page<PendingSportsCenterResponse> pendingPage = Page.empty(PageRequest.of(pageNumber, pageSize));
+        when(adminSportsCenterService.getPendingCenters(pageNumber, pageSize)).thenReturn(pendingPage);
+
+        assertDoesNotThrow(() -> mockMvc.perform(get("/admin/sports-centers/pending")
+                        .param("page", Integer.toString(pageNumber)).param("size", Integer.toString(pageSize))))
+                .andExpect(status().isOk());
+
+        verify(adminSportsCenterService).getPendingCenters(pageNumber, pageSize);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"-1, 20", "0, 0", "0, 101", "abc, 20", "0, abc"})
+    public void shouldReturnBadRequestWithoutCallingServiceWhenPendingPageParametersAreInvalid(String page, String size)
+            throws Exception {
+        assertDoesNotThrow(() -> mockMvc.perform(get("/admin/sports-centers/pending")
+                        .param("page", page).param("size", size)))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(adminSportsCenterService);
+    }
 
     @ParameterizedTest
     @EnumSource(value = UserRole.class, names = "HEAD_ADMIN", mode = EnumSource.Mode.EXCLUDE)
