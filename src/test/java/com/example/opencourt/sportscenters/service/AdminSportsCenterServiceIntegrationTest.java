@@ -1,0 +1,157 @@
+package com.example.opencourt.sportscenters.service;
+
+import com.example.opencourt.sportscenters.controller.response.PendingSportsCenterResponse;
+import com.example.opencourt.storage.StorageService;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.data.domain.Page;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.UUID;
+
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+@SpringBootTest
+@Testcontainers
+@ActiveProfiles("test")
+public class AdminSportsCenterServiceIntegrationTest {
+
+    @Container
+    @ServiceConnection
+    private static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:18");
+
+    @Autowired
+    private AdminSportsCenterService adminSportsCenterService;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+
+    @MockitoBean
+    private StorageService storageService;
+
+    @AfterEach
+    public void clearTables() {
+        jdbcTemplate.execute("TRUNCATE TABLE sports_center, app_users CASCADE");
+    }
+
+    @Test
+    public void shouldExcludeApprovedCentersWhenGettingPendingCenters() {
+        UUID id1 = UUID.randomUUID(), id2 = UUID.randomUUID();
+        String name1 = "Center B", city1 = "Moscow", address1 = "Lenina 1", phone1 = "+79001234567";
+        String name2 = "Center A", city2 = "Saint Petersburg", address2 = "Nevsky 1", phone2 = "+79001234568";
+        Long ownerId = jdbcTemplate.queryForObject("""
+                INSERT INTO app_users (username, password_hash) VALUES ('owner1', 'encoded-password') RETURNING id
+                """, Long.class);
+        jdbcTemplate.update("""
+                INSERT INTO sports_center (id, name, city, address, phone, approved, owner_id)
+                VALUES (?, ?, ?, ?, ?, false, ?),
+                       (?, ?, ?, ?, ?, true, NULL)
+                """, id1, name1, city1, address1, phone1, ownerId, id2, name2, city2, address2, phone2);
+        List<PendingSportsCenterResponse> expectedContent = List.of(
+                new PendingSportsCenterResponse(id1, name1, city1, address1, phone1, ownerId));
+        long expectedTotalElements = 1;
+
+        Page<PendingSportsCenterResponse> result = assertDoesNotThrow(
+                () -> adminSportsCenterService.getPendingCenters(0, 10));
+
+        assertEquals(expectedContent, result.getContent());
+        assertEquals(expectedTotalElements, result.getTotalElements());
+    }
+
+    @Test
+    public void shouldSortByIdWhenPendingCentersHaveSameName() {
+        List<UUID> ids = new ArrayList<>(List.of(UUID.randomUUID(), UUID.randomUUID()));
+        ids.sort(Comparator.comparing(UUID::toString));
+        UUID id1 = ids.getFirst(), id2 = ids.getLast();
+        String name = "Center";
+        String city1 = "Moscow", address1 = "Lenina 1", phone1 = "+79001234567";
+        String city2 = "Saint Petersburg", address2 = "Nevsky 1", phone2 = "+79001234568";
+        jdbcTemplate.update("""
+                INSERT INTO sports_center (id, name, city, address, phone, approved)
+                VALUES (?, ?, ?, ?, ?, false),
+                       (?, ?, ?, ?, ?, false)
+                """, id2, name, city2, address2, phone2, id1, name, city1, address1, phone1);
+        List<PendingSportsCenterResponse> expectedContent = List.of(
+                new PendingSportsCenterResponse(id1, name, city1, address1, phone1, null),
+                new PendingSportsCenterResponse(id2, name, city2, address2, phone2, null));
+
+        Page<PendingSportsCenterResponse> result = assertDoesNotThrow(
+                () -> adminSportsCenterService.getPendingCenters(0, 10));
+
+        assertEquals(expectedContent, result.getContent());
+    }
+
+    @Test
+    public void shouldReturnRequestedPagesWhenPendingCentersExceedPageSize() {
+        UUID id1 = UUID.randomUUID(), id2 = UUID.randomUUID(), id3 = UUID.randomUUID();
+        String name1 = "Center C", city1 = "Moscow", address1 = "Lenina 3", phone1 = "+79001234567";
+        String name2 = "Center A", city2 = "Saint Petersburg", address2 = "Nevsky 1", phone2 = "+79001234568";
+        String name3 = "Center B", city3 = "Moscow", address3 = "Lenina 2", phone3 = "+79001234569";
+        int pageSize = 2, expectedTotalPages = 2;
+        long expectedTotalElements = 3;
+        jdbcTemplate.update("""
+                INSERT INTO sports_center (id, name, city, address, phone, approved)
+                VALUES (?, ?, ?, ?, ?, false),
+                       (?, ?, ?, ?, ?, false),
+                       (?, ?, ?, ?, ?, false)
+                """, id1, name1, city1, address1, phone1, id2, name2, city2, address2, phone2,
+                id3, name3, city3, address3, phone3);
+        List<PendingSportsCenterResponse> expectedFirstContent = List.of(
+                new PendingSportsCenterResponse(id2, name2, city2, address2, phone2, null),
+                new PendingSportsCenterResponse(id3, name3, city3, address3, phone3, null));
+        List<PendingSportsCenterResponse> expectedSecondContent = List.of(
+                new PendingSportsCenterResponse(id1, name1, city1, address1, phone1, null));
+        List<PendingSportsCenterResponse> expectedThirdContent = List.of();
+
+        Page<PendingSportsCenterResponse> firstPage = assertDoesNotThrow(
+                () -> adminSportsCenterService.getPendingCenters(0, pageSize));
+        Page<PendingSportsCenterResponse> secondPage = assertDoesNotThrow(
+                () -> adminSportsCenterService.getPendingCenters(1, pageSize));
+        Page<PendingSportsCenterResponse> thirdPage = assertDoesNotThrow(
+                () -> adminSportsCenterService.getPendingCenters(2, pageSize));
+
+        assertEquals(expectedFirstContent, firstPage.getContent());
+        assertEquals(expectedSecondContent, secondPage.getContent());
+        assertEquals(expectedThirdContent, thirdPage.getContent());
+        List<Page<PendingSportsCenterResponse>> pages = List.of(firstPage, secondPage, thirdPage);
+        for (int pageNumber = 0; pageNumber < pages.size(); pageNumber++) {
+            Page<PendingSportsCenterResponse> page = pages.get(pageNumber);
+            assertEquals(pageNumber, page.getNumber());
+            assertEquals(pageSize, page.getSize());
+            assertEquals(expectedTotalElements, page.getTotalElements());
+            assertEquals(expectedTotalPages, page.getTotalPages());
+        }
+    }
+
+    @Test
+    public void shouldReturnEmptyPageWhenNoPendingCentersExist() {
+        UUID id = UUID.randomUUID();
+        String name = "Center", city = "Moscow", address = "Lenina 1", phone = "+79001234567";
+        jdbcTemplate.update("""
+                INSERT INTO sports_center (id, name, city, address, phone, approved)
+                VALUES (?, ?, ?, ?, ?, true)
+                """, id, name, city, address, phone);
+        List<PendingSportsCenterResponse> expectedContent = List.of();
+        long expectedTotalElements = 0;
+        int expectedTotalPages = 0;
+
+        Page<PendingSportsCenterResponse> result = assertDoesNotThrow(
+                () -> adminSportsCenterService.getPendingCenters(0, 10));
+
+        assertEquals(expectedContent, result.getContent());
+        assertEquals(expectedTotalElements, result.getTotalElements());
+        assertEquals(expectedTotalPages, result.getTotalPages());
+    }
+}
