@@ -46,6 +46,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockPart;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
 import org.springframework.security.oauth2.jwt.JwsHeader;
@@ -75,6 +76,7 @@ import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -139,6 +141,74 @@ public class SecurityConfigHttpTest {
 
     @MockitoBean
     private UserDetailsService userDetailsService;
+
+    @ParameterizedTest
+    @MethodSource("headAdminRoleSets")
+    public void shouldAllowApprovingCenterWhenSenderHasHeadAdminRole(Set<UserRole> roles) throws Exception {
+        UUID centerId = UUID.randomUUID();
+        Long senderId = 5L;
+        AppUserEntity sender = new AppUserEntity(senderId, "admin", "encoded-password", roles);
+        String accessToken = accessTokenForActiveSession(sender);
+        when(appUserRepository.findById(senderId)).thenReturn(Optional.of(sender));
+        when(versionEntityTagCodec.parseVersion(ENTITY_TAG)).thenReturn(EXPECTED_VERSION);
+
+        assertDoesNotThrow(() -> mockMvc.perform(post("/admin/sports-centers/{id}/approve", centerId)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)
+                        .header(HttpHeaders.IF_MATCH, ENTITY_TAG)))
+                .andExpect(status().isNoContent());
+
+        verify(versionEntityTagCodec).parseVersion(ENTITY_TAG);
+        verify(adminSportsCenterService).approve(centerId, EXPECTED_VERSION, senderId);
+    }
+
+    @ParameterizedTest
+    @MethodSource("nonHeadAdminRoleSets")
+    public void shouldRejectApprovingCenterWhenSenderHasNoHeadAdminRole(Set<UserRole> roles) throws Exception {
+        UUID centerId = UUID.randomUUID();
+        Long senderId = 5L;
+        AppUserEntity sender = new AppUserEntity(senderId, "user5", "encoded-password", roles);
+        String accessToken = accessTokenForActiveSession(sender);
+        when(appUserRepository.findById(senderId)).thenReturn(Optional.of(sender));
+
+        assertDoesNotThrow(() -> mockMvc.perform(post("/admin/sports-centers/{id}/approve", centerId)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)
+                        .header(HttpHeaders.IF_MATCH, ENTITY_TAG)))
+                .andExpect(status().isForbidden());
+
+        verifyNoInteractions(versionEntityTagCodec, adminSportsCenterService);
+    }
+
+    @Test
+    public void shouldRejectApprovingCenterWhenAccessTokenIsMissing() throws Exception {
+        UUID centerId = UUID.randomUUID();
+
+        assertDoesNotThrow(() -> mockMvc.perform(post("/admin/sports-centers/{id}/approve", centerId)
+                        .header(HttpHeaders.IF_MATCH, ENTITY_TAG)))
+                .andExpect(status().isUnauthorized());
+
+        verifyNoInteractions(versionEntityTagCodec, adminSportsCenterService);
+    }
+
+    @Test
+    public void shouldReturnForbiddenWhenApprovalServiceDeniesAccess() throws Exception {
+        UUID centerId = UUID.randomUUID();
+        Long senderId = 5L;
+        AppUserEntity sender = new AppUserEntity(senderId, "admin", "encoded-password",
+                Set.of(UserRole.USER, UserRole.HEAD_ADMIN));
+        String accessToken = accessTokenForActiveSession(sender);
+        when(appUserRepository.findById(senderId)).thenReturn(Optional.of(sender));
+        when(versionEntityTagCodec.parseVersion(ENTITY_TAG)).thenReturn(EXPECTED_VERSION);
+        doThrow(new AccessDeniedException("User does not have permission to approve a sports center"))
+                .when(adminSportsCenterService).approve(centerId, EXPECTED_VERSION, senderId);
+
+        assertDoesNotThrow(() -> mockMvc.perform(post("/admin/sports-centers/{id}/approve", centerId)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)
+                        .header(HttpHeaders.IF_MATCH, ENTITY_TAG)))
+                .andExpect(status().isForbidden());
+
+        verify(versionEntityTagCodec).parseVersion(ENTITY_TAG);
+        verify(adminSportsCenterService).approve(centerId, EXPECTED_VERSION, senderId);
+    }
 
     @ParameterizedTest
     @MethodSource("headAdminRoleSets")

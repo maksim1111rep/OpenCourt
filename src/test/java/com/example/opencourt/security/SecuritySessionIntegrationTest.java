@@ -46,11 +46,14 @@ import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -94,6 +97,55 @@ public class SecuritySessionIntegrationTest {
     public void clearTables() {
         jdbcTemplate.execute("TRUNCATE TABLE auth_refresh_tokens, auth_sessions, app_users_role, app_users, "
                 + "sports_center CASCADE");
+    }
+
+    @Test
+    public void shouldPublishCenterWhenHeadAdminApprovesItOverHttp() throws Exception {
+        AuthenticatedUser headAdmin = registerUser("head-admin", UserRole.HEAD_ADMIN);
+        AuthenticatedUser creator = registerUser("creator", UserRole.CENTER_CREATOR);
+        UUID sportsCenterId = createSportsCenter(creator.authorization());
+        Long initialVersion = currentSportsCenterVersion(sportsCenterId), expectedVersion = initialVersion + 1;
+        String entityTag = String.format("\"%d\"", initialVersion), expectedName = "Center";
+        int expectedPendingCount = 1;
+
+        assertDoesNotThrow(() -> mockMvc.perform(get("/sports-centers/{id}", sportsCenterId)))
+                .andExpect(status().isNotFound());
+        assertDoesNotThrow(() -> mockMvc.perform(get("/admin/sports-centers/pending")
+                        .header(HttpHeaders.AUTHORIZATION, headAdmin.authorization())))
+                .andExpectAll(status().isOk(), jsonPath("$.content.length()").value(expectedPendingCount),
+                        jsonPath("$.content[0].id").value(sportsCenterId.toString()));
+
+        assertDoesNotThrow(() -> mockMvc.perform(post("/admin/sports-centers/{id}/approve", sportsCenterId)
+                        .header(HttpHeaders.AUTHORIZATION, headAdmin.authorization())
+                        .header(HttpHeaders.IF_MATCH, entityTag)))
+                .andExpectAll(status().isNoContent(), content().string(""));
+
+        assertTrue(jdbcTemplate.queryForObject(
+                "SELECT approved FROM sports_center WHERE id = ?", Boolean.class, sportsCenterId));
+        assertEquals(expectedVersion, currentSportsCenterVersion(sportsCenterId));
+        assertDoesNotThrow(() -> mockMvc.perform(get("/sports-centers/{id}", sportsCenterId)))
+                .andExpectAll(status().isOk(), jsonPath("$.id").value(sportsCenterId.toString()),
+                        jsonPath("$.version").value(expectedVersion), jsonPath("$.name").value(expectedName));
+        assertDoesNotThrow(() -> mockMvc.perform(get("/admin/sports-centers/pending")
+                        .header(HttpHeaders.AUTHORIZATION, headAdmin.authorization())))
+                .andExpectAll(status().isOk(), jsonPath("$.content").isEmpty());
+    }
+
+    @Test
+    public void shouldPreservePendingCenterWhenCreatorAttemptsApprovalOverHttp() throws Exception {
+        AuthenticatedUser creator = registerUser("creator", UserRole.CENTER_CREATOR);
+        UUID sportsCenterId = createSportsCenter(creator.authorization());
+        Long expectedVersion = currentSportsCenterVersion(sportsCenterId);
+        String entityTag = String.format("\"%d\"", expectedVersion);
+
+        assertDoesNotThrow(() -> mockMvc.perform(post("/admin/sports-centers/{id}/approve", sportsCenterId)
+                        .header(HttpHeaders.AUTHORIZATION, creator.authorization())
+                        .header(HttpHeaders.IF_MATCH, entityTag)))
+                .andExpect(status().isForbidden());
+
+        assertFalse(jdbcTemplate.queryForObject(
+                "SELECT approved FROM sports_center WHERE id = ?", Boolean.class, sportsCenterId));
+        assertEquals(expectedVersion, currentSportsCenterVersion(sportsCenterId));
     }
 
     @Test
