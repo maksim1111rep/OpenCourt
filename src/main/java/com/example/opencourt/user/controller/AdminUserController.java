@@ -9,6 +9,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import org.springframework.data.domain.Page;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -37,10 +38,10 @@ public class AdminUserController {
     }
 
     @GetMapping("/sports-centers/pending")
-    public Page<PendingSportsCenterResponse> getPendingSportsCenters(
+    public ResponseEntity<Page<PendingSportsCenterResponse>> getPendingSportsCenters(
             @RequestParam(defaultValue = "0") @Min(value = 0, message = "Page number must be at least 0") int page,
             @RequestParam(defaultValue = "20") @Min(value = 1, message = "Page size must be at least 1")
             @Max(value = 100, message = "Page size must not exceed 100") int size) {
-        return adminSportsCenterService.getPendingCenters(page, size);
+        return new ResponseEntity<>(adminSportsCenterService.getPendingCenters(page, size), HttpStatus.OK);
     }
 }
