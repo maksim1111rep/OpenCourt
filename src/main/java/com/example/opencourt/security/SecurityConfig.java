@@ -68,6 +68,7 @@ public class SecurityConfig {
                         .hasAnyRole("HEAD_ADMIN", "CENTER_CREATOR", "CENTER_ADMIN")
                         .requestMatchers(HttpMethod.DELETE, "/sports-centers/{id}")
                         .hasAnyRole("HEAD_ADMIN", "CENTER_CREATOR")
+                        .requestMatchers(HttpMethod.GET, "/admin/sports-centers/pending").hasAnyRole("HEAD_ADMIN")
                         .anyRequest().denyAll())
                 .oauth2ResourceServer(oauth2 -> oauth2.jwt(Customizer.withDefaults()));
         return http.build();

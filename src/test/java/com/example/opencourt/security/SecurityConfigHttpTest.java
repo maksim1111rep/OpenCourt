@@ -18,6 +18,7 @@ import com.example.opencourt.sportscenters.controller.request.create.CreateDaySc
 import com.example.opencourt.sportscenters.controller.request.create.CreateSportsCenterRequest;
 import com.example.opencourt.sportscenters.model.DayType;
 import com.example.opencourt.sportscenters.model.SportsCenter;
+import com.example.opencourt.sportscenters.service.AdminSportsCenterService;
 import com.example.opencourt.sportscenters.service.SportsCenterService;
 import com.example.opencourt.user.repository.AppUserRepository;
 import com.example.opencourt.user.controller.AdminUserController;
@@ -120,6 +121,9 @@ public class SecurityConfigHttpTest {
 
     @MockitoBean
     private UserRoleService userRoleService;
+
+    @MockitoBean
+    private AdminSportsCenterService adminSportsCenterService;
 
     @MockitoBean
     private VersionEntityTagCodec versionEntityTagCodec;

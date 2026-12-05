@@ -1,6 +1,8 @@
 package com.example.opencourt.sportscenters.repository;
 
 import com.example.opencourt.sportscenters.persistence.SportsCenterEntity;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.CrudRepository;
 import org.springframework.data.repository.query.Param;
@@ -37,4 +39,6 @@ public interface SportsCenterRepository extends CrudRepository<SportsCenterEntit
             FOR UPDATE OF sc
             """, nativeQuery = true)
     List<SportsCenterEntity> findAllByAdminIdForUpdate(@Param("userId") Long userId);
+
+    Page<SportsCenterEntity> findAllByApprovedFalse(Pageable pageable);
 }

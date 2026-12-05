@@ -1,6 +1,7 @@
 package com.example.opencourt.user.controller;
 
 import com.example.opencourt.auth.service.DatabaseJwtAuthoritiesConverter;
+import com.example.opencourt.sportscenters.service.AdminSportsCenterService;
 import com.example.opencourt.user.model.UserRole;
 import com.example.opencourt.user.service.UserRoleService;
 import com.example.opencourt.user.service.exception.RoleNotAssignableException;
@@ -37,6 +38,9 @@ public class AdminUserControllerTest {
 
     @MockitoBean
     private UserRoleService userRoleService;
+
+    @MockitoBean
+    private AdminSportsCenterService adminSportsCenterService;
 
     @ParameterizedTest
     @EnumSource(value = UserRole.class, names = "HEAD_ADMIN", mode = EnumSource.Mode.EXCLUDE)
