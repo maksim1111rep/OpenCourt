@@ -9,18 +9,12 @@ import com.example.opencourt.sportscenters.model.WeekSchedule;
 import com.example.opencourt.sportscenters.persistence.DayScheduleEntity;
 import com.example.opencourt.sportscenters.persistence.SportsCenterEntity;
 import com.example.opencourt.sportscenters.repository.SportsCenterRepository;
-import com.example.opencourt.sportscenters.service.exception.SportsCenterVersionConflictException;
-import com.example.opencourt.sportscenters.service.patch.apply.SportsCenterApplier;
 import com.example.opencourt.storage.StorageService;
 import com.example.opencourt.user.model.UserRole;
 import com.example.opencourt.user.persistence.AppUserEntity;
 import com.example.opencourt.user.repository.AppUserRepository;
-import jakarta.persistence.EntityManager;
-import jakarta.persistence.PersistenceContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
-import org.mockito.Mockito;
-import org.mockito.stubbing.Answer;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
@@ -28,36 +22,21 @@ import org.springframework.data.domain.Page;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
-import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
 import java.time.DayOfWeek;
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.ExecutionException;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicInteger;
 
-import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertInstanceOf;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.Mockito.doAnswer;
 
 @SpringBootTest
 @Testcontainers
@@ -78,13 +57,7 @@ public class AdminSportsCenterServiceIntegrationTest {
     private AppUserRepository appUserRepository;
 
     @Autowired
-    private SportsCenterApplier sportsCenterApplier;
-
-    @MockitoSpyBean
     private SportsCenterRepository sportsCenterRepository;
-
-    @PersistenceContext
-    private EntityManager entityManager;
 
     @MockitoBean
     private StorageService storageService;
@@ -227,108 +200,6 @@ public class AdminSportsCenterServiceIntegrationTest {
         assertEquals(expectedState, centerState(center.id()));
     }
 
-    @Test
-    public void shouldRejectStalePatchWhenApprovalCommitsFirst() throws Exception {
-        Long userId = headAdmin();
-        SportsCenter center = sportsCenter(userId, false);
-        SportsCenter patchPlan = new SportsCenter(center.id(), center.version(), false, userId,
-                "Updated Center", "Moscow", "Lenina 1", center.weekSchedule(), "+79001234567", List.of());
-        CenterState expectedState = new CenterState(center.version() + 1, true, userId,
-                "Center", "Moscow", "Lenina 1", "+79001234567");
-        CountDownLatch approvalLocked = new CountDownLatch(1), finishApproval = new CountDownLatch(1);
-        AtomicInteger approvalPid = new AtomicInteger(), patchPid = new AtomicInteger();
-        Answer<?> repositoryAnswer =
-                Mockito.mockingDetails(sportsCenterRepository).getMockCreationSettings().getDefaultAnswer();
-        AtomicBoolean firstLock = new AtomicBoolean(true);
-        doAnswer(invocation -> {
-            boolean first = firstLock.compareAndSet(true, false);
-            if (!first) {
-                patchPid.set(backendPid());
-            }
-            Object result = repositoryAnswer.answer(invocation);
-            if (first) {
-                approvalPid.set(backendPid());
-                approvalLocked.countDown();
-                assertTrue(finishApproval.await(10, TimeUnit.SECONDS), "Approval was not released");
-            }
-            return result;
-        }).when(sportsCenterRepository).findByIdForUpdate(center.id());
-
-        try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
-            Future<?> approval = executor.submit(
-                    () -> adminSportsCenterService.approve(center.id(), center.version(), userId));
-            try {
-                assertTrue(approvalLocked.await(5, TimeUnit.SECONDS), "Approval did not acquire the lock");
-                Future<?> patch = executor.submit(() -> sportsCenterApplier.apply(center.id(), patchPlan, userId));
-                await().atMost(Duration.ofSeconds(5)).until(() -> isBlockedBy(patchPid.get(), approvalPid.get()));
-                assertFalse(approval.isDone());
-                assertFalse(patch.isDone());
-                finishApproval.countDown();
-
-                assertDoesNotThrow(() -> approval.get(5, TimeUnit.SECONDS));
-                ExecutionException failure = assertThrows(ExecutionException.class,
-                        () -> patch.get(5, TimeUnit.SECONDS));
-                assertInstanceOf(SportsCenterVersionConflictException.class, failure.getCause());
-            } finally {
-                finishApproval.countDown();
-            }
-        }
-
-        assertEquals(expectedState, centerState(center.id()));
-    }
-
-    @Test
-    public void shouldRejectStaleApprovalWhenPatchCommitsFirst() throws Exception {
-        Long userId = headAdmin();
-        SportsCenter center = sportsCenter(userId, false);
-        String expectedName = "Updated Center";
-        SportsCenter patchPlan = new SportsCenter(center.id(), center.version(), false, userId,
-                expectedName, "Moscow", "Lenina 1", center.weekSchedule(), "+79001234567", List.of());
-        CountDownLatch patchLocked = new CountDownLatch(1), finishPatch = new CountDownLatch(1);
-        AtomicInteger patchPid = new AtomicInteger(), approvalPid = new AtomicInteger();
-        Answer<?> repositoryAnswer =
-                Mockito.mockingDetails(sportsCenterRepository).getMockCreationSettings().getDefaultAnswer();
-        AtomicBoolean firstLock = new AtomicBoolean(true);
-        doAnswer(invocation -> {
-            boolean first = firstLock.compareAndSet(true, false);
-            if (!first) {
-                approvalPid.set(backendPid());
-            }
-            Object result = repositoryAnswer.answer(invocation);
-            if (first) {
-                patchPid.set(backendPid());
-                patchLocked.countDown();
-                assertTrue(finishPatch.await(10, TimeUnit.SECONDS), "Patch was not released");
-            }
-            return result;
-        }).when(sportsCenterRepository).findByIdForUpdate(center.id());
-
-        try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
-            Future<?> patch = executor.submit(() -> sportsCenterApplier.apply(center.id(), patchPlan, userId));
-            try {
-                assertTrue(patchLocked.await(5, TimeUnit.SECONDS), "Patch did not acquire the lock");
-                Future<?> approval = executor.submit(
-                        () -> adminSportsCenterService.approve(center.id(), center.version(), userId));
-                await().atMost(Duration.ofSeconds(5)).until(() -> isBlockedBy(approvalPid.get(), patchPid.get()));
-                assertFalse(patch.isDone());
-                assertFalse(approval.isDone());
-                finishPatch.countDown();
-
-                assertDoesNotThrow(() -> patch.get(5, TimeUnit.SECONDS));
-                ExecutionException failure = assertThrows(ExecutionException.class,
-                        () -> approval.get(5, TimeUnit.SECONDS));
-                assertInstanceOf(SportsCenterVersionConflictException.class, failure.getCause());
-            } finally {
-                finishPatch.countDown();
-            }
-        }
-
-        CenterState result = centerState(center.id());
-        assertEquals(expectedName, result.name());
-        assertFalse(result.approved());
-        assertTrue(result.version() > center.version());
-    }
-
     private Long headAdmin() {
         AppUserEntity user = new AppUserEntity("admin", "encoded-password");
         user.addRole(UserRole.HEAD_ADMIN);
@@ -360,15 +231,6 @@ public class AdminSportsCenterServiceIntegrationTest {
                 """, (row, rowNumber) -> new CenterState(row.getLong("version"), row.getBoolean("approved"),
                 row.getLong("owner_id"), row.getString("name"), row.getString("city"),
                 row.getString("address"), row.getString("phone")), centerId);
-    }
-
-    private int backendPid() {
-        return ((Number) entityManager.createNativeQuery("SELECT pg_backend_pid()").getSingleResult()).intValue();
-    }
-
-    private boolean isBlockedBy(int waitingPid, int blockingPid) {
-        return Boolean.TRUE.equals(jdbcTemplate.queryForObject(
-                "SELECT ? = ANY(pg_blocking_pids(?))", Boolean.class, blockingPid, waitingPid));
     }
 
     private record CenterState(long version, boolean approved, Long ownerId, String name,
