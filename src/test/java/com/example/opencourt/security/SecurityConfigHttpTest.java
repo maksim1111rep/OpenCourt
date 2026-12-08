@@ -143,6 +143,89 @@ public class SecurityConfigHttpTest {
     private UserDetailsService userDetailsService;
 
     @ParameterizedTest
+    @MethodSource("assignmentRoleSets")
+    public void shouldAllowAssigningAdminWhenSenderHasRequiredRole(Set<UserRole> roles) throws Exception {
+        UUID centerId = UUID.randomUUID();
+        Long senderId = 5L, assignedUserId = 10L;
+        AppUserEntity sender = new AppUserEntity(senderId, "user5", "encoded-password", roles);
+        String accessToken = accessTokenForActiveSession(sender);
+        when(appUserRepository.findById(senderId)).thenReturn(Optional.of(sender));
+        when(versionEntityTagCodec.parseVersion(ENTITY_TAG)).thenReturn(EXPECTED_VERSION);
+
+        assertDoesNotThrow(() -> mockMvc.perform(post("/sports-centers/{centerId}/assign-admin", centerId)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"userId\":10}")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)
+                        .header(HttpHeaders.IF_MATCH, ENTITY_TAG)))
+                .andExpectAll(status().isNoContent(), content().string(""));
+
+        verify(versionEntityTagCodec).parseVersion(ENTITY_TAG);
+        verify(sportsCenterService).assignAdmin(centerId, assignedUserId, EXPECTED_VERSION, senderId);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = UserRole.class, names = {"USER", "CENTER_ADMIN"})
+    public void shouldRejectAssigningAdminWhenSenderHasNoRequiredRole(UserRole role) throws Exception {
+        UUID centerId = UUID.randomUUID();
+        Long senderId = 5L;
+        AppUserEntity sender = new AppUserEntity(senderId, "user5", "encoded-password",
+                EnumSet.of(UserRole.USER, role));
+        String accessToken = accessTokenForActiveSession(sender);
+        when(appUserRepository.findById(senderId)).thenReturn(Optional.of(sender));
+
+        assertDoesNotThrow(() -> mockMvc.perform(post("/sports-centers/{centerId}/assign-admin", centerId)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"userId\":10}")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)
+                        .header(HttpHeaders.IF_MATCH, ENTITY_TAG)))
+                .andExpect(status().isForbidden());
+
+        verifyNoInteractions(versionEntityTagCodec, sportsCenterService);
+    }
+
+    @Test
+    public void shouldRejectAssigningAdminWhenAccessTokenIsMissing() throws Exception {
+        UUID centerId = UUID.randomUUID();
+
+        assertDoesNotThrow(() -> mockMvc.perform(post("/sports-centers/{centerId}/assign-admin", centerId)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"userId\":10}")
+                        .header(HttpHeaders.IF_MATCH, ENTITY_TAG)))
+                .andExpect(status().isUnauthorized());
+
+        verifyNoInteractions(versionEntityTagCodec, sportsCenterService);
+    }
+
+    @Test
+    public void shouldReturnForbiddenWhenAssignmentServiceDeniesAccess() throws Exception {
+        UUID centerId = UUID.randomUUID();
+        Long senderId = 5L, assignedUserId = 10L;
+        AppUserEntity sender = new AppUserEntity(senderId, "user5", "encoded-password",
+                Set.of(UserRole.USER, UserRole.CENTER_CREATOR));
+        String accessToken = accessTokenForActiveSession(sender);
+        when(appUserRepository.findById(senderId)).thenReturn(Optional.of(sender));
+        when(versionEntityTagCodec.parseVersion(ENTITY_TAG)).thenReturn(EXPECTED_VERSION);
+        doThrow(new AccessDeniedException("User does not have permission to assign a sports center administrator"))
+                .when(sportsCenterService).assignAdmin(centerId, assignedUserId, EXPECTED_VERSION, senderId);
+
+        assertDoesNotThrow(() -> mockMvc.perform(post("/sports-centers/{centerId}/assign-admin", centerId)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"userId\":10}")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)
+                        .header(HttpHeaders.IF_MATCH, ENTITY_TAG)))
+                .andExpect(status().isForbidden());
+
+        verify(versionEntityTagCodec).parseVersion(ENTITY_TAG);
+        verify(sportsCenterService).assignAdmin(centerId, assignedUserId, EXPECTED_VERSION, senderId);
+    }
+
+    private static Stream<Set<UserRole>> assignmentRoleSets() {
+        return Stream.of(
+                Set.of(UserRole.USER, UserRole.HEAD_ADMIN),
+                Set.of(UserRole.USER, UserRole.CENTER_CREATOR),
+                Set.of(UserRole.USER, UserRole.HEAD_ADMIN, UserRole.CENTER_CREATOR),
+                Set.of(UserRole.USER, UserRole.HEAD_ADMIN, UserRole.CENTER_ADMIN),
+                Set.of(UserRole.USER, UserRole.CENTER_CREATOR, UserRole.CENTER_ADMIN),
+                Set.of(UserRole.USER, UserRole.HEAD_ADMIN, UserRole.CENTER_CREATOR, UserRole.CENTER_ADMIN));
+    }
+
+    @ParameterizedTest
     @MethodSource("headAdminRoleSets")
     public void shouldAllowApprovingCenterWhenSenderHasHeadAdminRole(Set<UserRole> roles) throws Exception {
         UUID centerId = UUID.randomUUID();

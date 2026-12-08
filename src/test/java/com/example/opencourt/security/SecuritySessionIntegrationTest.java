@@ -30,6 +30,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.request.MockMultipartHttpServletRequestBuilder;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -97,6 +98,67 @@ public class SecuritySessionIntegrationTest {
     public void clearTables() {
         jdbcTemplate.execute("TRUNCATE TABLE auth_refresh_tokens, auth_sessions, app_users_role, app_users, "
                 + "sports_center CASCADE");
+    }
+
+    @Test
+    public void shouldPreserveDataWhenNonOwnerCreatorAttemptsAssignmentOverHttp() throws Exception {
+        AuthenticatedUser owner = registerUser("owner", UserRole.CENTER_CREATOR);
+        AuthenticatedUser creator = registerUser("creator", UserRole.CENTER_CREATOR);
+        AuthenticatedUser assignedUser = registerUser("user1");
+        UUID sportsCenterId = createSportsCenter(owner.authorization());
+        Long expectedVersion = currentSportsCenterVersion(sportsCenterId);
+        Set<String> expectedRoles = Set.of("USER");
+        List<Long> expectedAdminIds = List.of();
+
+        assertDoesNotThrow(() -> mockMvc.perform(assignmentRequest(sportsCenterId, assignedUser.id(), expectedVersion)
+                        .header(HttpHeaders.AUTHORIZATION, creator.authorization())))
+                .andExpect(status().isForbidden());
+
+        assertEquals(expectedRoles, Set.copyOf(jdbcTemplate.queryForList(
+                "SELECT role FROM app_users_role WHERE user_id = ?", String.class, assignedUser.id())));
+        assertEquals(expectedAdminIds, jdbcTemplate.queryForList(
+                "SELECT user_id FROM sports_center_admin WHERE sports_center_id = ?", Long.class, sportsCenterId));
+        assertEquals(owner.id(), jdbcTemplate.queryForObject(
+                "SELECT owner_id FROM sports_center WHERE id = ?", Long.class, sportsCenterId));
+        assertEquals(expectedVersion, currentSportsCenterVersion(sportsCenterId));
+    }
+
+    @Test
+    public void shouldRejectAssignmentWithSameTokenAfterCreatorRoleIsRevokedOverHttp() throws Exception {
+        AuthenticatedUser headAdmin = registerUser("head-admin", UserRole.HEAD_ADMIN);
+        AuthenticatedUser creator = registerUser("creator", UserRole.CENTER_CREATOR);
+        AuthenticatedUser assignedAdmin = registerUser("user1");
+        AuthenticatedUser candidate = registerUser("user2");
+        UUID sportsCenterId = createSportsCenter(creator.authorization());
+        Set<String> expectedCreatorRoles = Set.of("USER"), expectedCandidateRoles = Set.of("USER");
+        Set<String> expectedAdminRoles = Set.of("USER", "CENTER_ADMIN");
+        List<Long> expectedAdminIds = List.of(assignedAdmin.id());
+
+        assertDoesNotThrow(() -> mockMvc.perform(assignmentRequest(sportsCenterId, assignedAdmin.id(),
+                        currentSportsCenterVersion(sportsCenterId))
+                        .header(HttpHeaders.AUTHORIZATION, creator.authorization())))
+                .andExpectAll(status().isNoContent(), content().string(""));
+        assertDoesNotThrow(() -> mockMvc.perform(delete("/admin/users/{userId}/roles/{role}",
+                        creator.id(), UserRole.CENTER_CREATOR)
+                        .header(HttpHeaders.AUTHORIZATION, headAdmin.authorization())))
+                .andExpectAll(status().isNoContent(), content().string(""));
+        Long versionAfterRevocation = currentSportsCenterVersion(sportsCenterId);
+
+        assertDoesNotThrow(() -> mockMvc.perform(assignmentRequest(sportsCenterId, candidate.id(),
+                        versionAfterRevocation).header(HttpHeaders.AUTHORIZATION, creator.authorization())))
+                .andExpect(status().isForbidden());
+
+        assertEquals(expectedCreatorRoles, Set.copyOf(jdbcTemplate.queryForList(
+                "SELECT role FROM app_users_role WHERE user_id = ?", String.class, creator.id())));
+        assertEquals(expectedCandidateRoles, Set.copyOf(jdbcTemplate.queryForList(
+                "SELECT role FROM app_users_role WHERE user_id = ?", String.class, candidate.id())));
+        assertEquals(expectedAdminRoles, Set.copyOf(jdbcTemplate.queryForList(
+                "SELECT role FROM app_users_role WHERE user_id = ?", String.class, assignedAdmin.id())));
+        assertEquals(expectedAdminIds, jdbcTemplate.queryForList(
+                "SELECT user_id FROM sports_center_admin WHERE sports_center_id = ?", Long.class, sportsCenterId));
+        assertNull(jdbcTemplate.queryForObject(
+                "SELECT owner_id FROM sports_center WHERE id = ?", Long.class, sportsCenterId));
+        assertEquals(versionAfterRevocation, currentSportsCenterVersion(sportsCenterId));
     }
 
     @Test
@@ -461,6 +523,13 @@ public class SecuritySessionIntegrationTest {
     private Long currentSportsCenterVersion(UUID sportsCenterId) {
         return jdbcTemplate.queryForObject("SELECT version FROM sports_center WHERE id = ?",
                 Long.class, sportsCenterId);
+    }
+
+    private MockHttpServletRequestBuilder assignmentRequest(UUID sportsCenterId, Long assignedUserId, Long version) {
+        return post("/sports-centers/{centerId}/assign-admin", sportsCenterId)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsBytes(Map.of("userId", assignedUserId)))
+                .header(HttpHeaders.IF_MATCH, String.format("\"%d\"", version));
     }
 
     private MockMultipartHttpServletRequestBuilder patchSportsCenterRequest(UUID sportsCenterId, Long version,
