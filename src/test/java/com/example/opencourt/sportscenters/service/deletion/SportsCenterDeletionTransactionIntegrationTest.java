@@ -192,7 +192,7 @@ public class SportsCenterDeletionTransactionIntegrationTest {
         doAnswer(invocation -> {
             revocationPid.set(jdbcTemplate.queryForObject("SELECT pg_backend_pid()", Integer.class));
             return originalAnswer.answer(invocation);
-        }).when(appUserRepository).findByIdForUpdate(creatorId);
+        }).when(appUserRepository).findByIdForNoKeyUpdate(creatorId);
 
         try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
             Future<?> deletion = executor.submit(
@@ -243,7 +243,7 @@ public class SportsCenterDeletionTransactionIntegrationTest {
             userLocked.countDown();
             assertTrue(finishRevocation.await(10, TimeUnit.SECONDS), "Revocation was not released");
             return result;
-        }).when(appUserRepository).findByIdForUpdate(creatorId);
+        }).when(appUserRepository).findByIdForNoKeyUpdate(creatorId);
         doAnswer(invocation -> {
             deletionPid.set(jdbcTemplate.queryForObject("SELECT pg_backend_pid()", Integer.class));
             return originalAnswer.answer(invocation);

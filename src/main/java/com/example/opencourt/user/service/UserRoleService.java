@@ -31,7 +31,7 @@ public class UserRoleService {
         if (role == UserRole.HEAD_ADMIN) {
             throw new RoleNotAssignableException(role);
         }
-        AppUserEntity user = appUserRepository.findByIdForUpdate(userId)
+        AppUserEntity user = appUserRepository.findByIdForNoKeyUpdate(userId)
                 .orElseThrow(() -> new UserNotFoundException(userId));
         user.addRole(role);
     }
@@ -41,7 +41,7 @@ public class UserRoleService {
         if (role == UserRole.USER || role == UserRole.HEAD_ADMIN) {
             throw new RoleNotRevocableException(role);
         }
-        AppUserEntity user = appUserRepository.findByIdForUpdate(userId)
+        AppUserEntity user = appUserRepository.findByIdForNoKeyUpdate(userId)
                 .orElseThrow(() -> new UserNotFoundException(userId));
         UserRoleCleanupStrategy strategy = cleanupStrategies.get(role);
         if (strategy == null) {

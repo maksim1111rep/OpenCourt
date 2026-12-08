@@ -60,7 +60,7 @@ public class UserRoleServiceTest {
         AppUserEntity user = new AppUserEntity(userId, "user1", "encoded-password",
                 Set.of(UserRole.USER, UserRole.HEAD_ADMIN));
         Set<UserRole> expectedRoles = EnumSet.of(UserRole.USER, UserRole.HEAD_ADMIN, role);
-        when(appUserRepository.findByIdForUpdate(userId)).thenReturn(Optional.of(user));
+        when(appUserRepository.findByIdForNoKeyUpdate(userId)).thenReturn(Optional.of(user));
 
         assertDoesNotThrow(() -> userRoleService.addRole(userId, role));
 
@@ -72,7 +72,7 @@ public class UserRoleServiceTest {
         Long userId = 1L;
         Set<UserRole> expectedRoles = Set.of(UserRole.USER, UserRole.CENTER_CREATOR);
         AppUserEntity user = new AppUserEntity(userId, "user1", "encoded-password", expectedRoles);
-        lenient().when(appUserRepository.findByIdForUpdate(userId)).thenReturn(Optional.of(user));
+        lenient().when(appUserRepository.findByIdForNoKeyUpdate(userId)).thenReturn(Optional.of(user));
 
         assertThrows(RoleNotAssignableException.class, () -> userRoleService.addRole(userId, UserRole.HEAD_ADMIN));
 
@@ -82,7 +82,7 @@ public class UserRoleServiceTest {
     @Test
     public void shouldThrowUserNotFoundExceptionWhenUserDoesNotExist() {
         Long userId = 1L;
-        when(appUserRepository.findByIdForUpdate(userId)).thenReturn(Optional.empty());
+        when(appUserRepository.findByIdForNoKeyUpdate(userId)).thenReturn(Optional.empty());
 
         assertThrows(UserNotFoundException.class, () -> userRoleService.addRole(userId, UserRole.CENTER_CREATOR));
     }
@@ -93,7 +93,7 @@ public class UserRoleServiceTest {
         AppUserEntity user = new AppUserEntity(userId, "user1", "encoded-password",
                 Set.of(UserRole.USER, UserRole.HEAD_ADMIN, UserRole.CENTER_CREATOR, UserRole.CENTER_ADMIN));
         Set<UserRole> expectedRoles = Set.of(UserRole.USER, UserRole.HEAD_ADMIN, UserRole.CENTER_ADMIN);
-        when(appUserRepository.findByIdForUpdate(userId)).thenReturn(Optional.of(user));
+        when(appUserRepository.findByIdForNoKeyUpdate(userId)).thenReturn(Optional.of(user));
 
         assertDoesNotThrow(() -> userRoleService.removeRole(userId, UserRole.CENTER_CREATOR));
 
@@ -108,7 +108,7 @@ public class UserRoleServiceTest {
         AppUserEntity user = new AppUserEntity(userId, "user1", "encoded-password",
                 Set.of(UserRole.USER, UserRole.HEAD_ADMIN, UserRole.CENTER_CREATOR, UserRole.CENTER_ADMIN));
         Set<UserRole> expectedRoles = Set.of(UserRole.USER, UserRole.HEAD_ADMIN, UserRole.CENTER_CREATOR);
-        when(appUserRepository.findByIdForUpdate(userId)).thenReturn(Optional.of(user));
+        when(appUserRepository.findByIdForNoKeyUpdate(userId)).thenReturn(Optional.of(user));
 
         assertDoesNotThrow(() -> userRoleService.removeRole(userId, UserRole.CENTER_ADMIN));
 
@@ -122,7 +122,7 @@ public class UserRoleServiceTest {
         Long userId = 1L;
         Set<UserRole> expectedRoles = Set.of(UserRole.USER, UserRole.HEAD_ADMIN, UserRole.CENTER_ADMIN);
         AppUserEntity user = new AppUserEntity(userId, "user1", "encoded-password", expectedRoles);
-        when(appUserRepository.findByIdForUpdate(userId)).thenReturn(Optional.of(user));
+        when(appUserRepository.findByIdForNoKeyUpdate(userId)).thenReturn(Optional.of(user));
 
         assertDoesNotThrow(() -> userRoleService.removeRole(userId, UserRole.CENTER_CREATOR));
 
@@ -136,7 +136,7 @@ public class UserRoleServiceTest {
         Long userId = 1L;
         Set<UserRole> expectedRoles = Set.of(UserRole.USER, UserRole.HEAD_ADMIN, UserRole.CENTER_CREATOR);
         AppUserEntity user = new AppUserEntity(userId, "user1", "encoded-password", expectedRoles);
-        when(appUserRepository.findByIdForUpdate(userId)).thenReturn(Optional.of(user));
+        when(appUserRepository.findByIdForNoKeyUpdate(userId)).thenReturn(Optional.of(user));
 
         assertDoesNotThrow(() -> userRoleService.removeRole(userId, UserRole.CENTER_ADMIN));
 
@@ -151,7 +151,7 @@ public class UserRoleServiceTest {
         Long userId = 1L;
         Set<UserRole> expectedRoles = Set.of(UserRole.USER, UserRole.HEAD_ADMIN, UserRole.CENTER_CREATOR);
         AppUserEntity user = new AppUserEntity(userId, "user1", "encoded-password", expectedRoles);
-        lenient().when(appUserRepository.findByIdForUpdate(userId)).thenReturn(Optional.of(user));
+        lenient().when(appUserRepository.findByIdForNoKeyUpdate(userId)).thenReturn(Optional.of(user));
 
         assertThrows(RoleNotRevocableException.class, () -> userRoleService.removeRole(userId, role));
 
@@ -163,7 +163,7 @@ public class UserRoleServiceTest {
     @Test
     public void shouldRejectRevocationWhenUserDoesNotExist() {
         Long userId = 1L;
-        when(appUserRepository.findByIdForUpdate(userId)).thenReturn(Optional.empty());
+        when(appUserRepository.findByIdForNoKeyUpdate(userId)).thenReturn(Optional.empty());
 
         assertThrows(UserNotFoundException.class, () -> userRoleService.removeRole(userId, UserRole.CENTER_CREATOR));
 
@@ -177,7 +177,7 @@ public class UserRoleServiceTest {
         AppUserEntity user = new AppUserEntity(userId, "user1", "encoded-password",
                 Set.of(UserRole.USER, UserRole.CENTER_CREATOR));
         RuntimeException expectedException = new RuntimeException("Cleanup failed");
-        when(appUserRepository.findByIdForUpdate(userId)).thenReturn(Optional.of(user));
+        when(appUserRepository.findByIdForNoKeyUpdate(userId)).thenReturn(Optional.of(user));
         doThrow(expectedException).when(centerCreatorCleanupStrategy).cleanup(userId);
 
         RuntimeException actualException = assertThrows(RuntimeException.class,
@@ -192,7 +192,7 @@ public class UserRoleServiceTest {
         Set<UserRole> expectedRoles = Set.of(UserRole.USER, UserRole.CENTER_CREATOR);
         AppUserEntity user = new AppUserEntity(userId, "user1", "encoded-password", expectedRoles);
         UserRoleService serviceWithoutStrategies = new UserRoleService(appUserRepository, List.of());
-        when(appUserRepository.findByIdForUpdate(userId)).thenReturn(Optional.of(user));
+        when(appUserRepository.findByIdForNoKeyUpdate(userId)).thenReturn(Optional.of(user));
 
         assertThrows(IllegalStateException.class,
                 () -> serviceWithoutStrategies.removeRole(userId, UserRole.CENTER_CREATOR));

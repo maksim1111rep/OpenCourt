@@ -165,14 +165,14 @@ public class SportsCenterService {
         Optional<AppUserEntity> optionalRequestingUser;
         Optional<AppUserEntity> optionalAssignedUser;
         if (requestingUserId.equals(assignedUserId)) {
-            optionalRequestingUser = appUserRepository.findByIdForUpdate(requestingUserId);
+            optionalRequestingUser = appUserRepository.findByIdForNoKeyUpdate(requestingUserId);
             optionalAssignedUser = optionalRequestingUser;
         } else if (requestingUserId < assignedUserId) {
-            optionalRequestingUser = appUserRepository.findByIdForUpdate(requestingUserId);
-            optionalAssignedUser = appUserRepository.findByIdForUpdate(assignedUserId);
+            optionalRequestingUser = appUserRepository.findByIdForNoKeyUpdate(requestingUserId);
+            optionalAssignedUser = appUserRepository.findByIdForNoKeyUpdate(assignedUserId);
         } else {
-            optionalAssignedUser = appUserRepository.findByIdForUpdate(assignedUserId);
-            optionalRequestingUser = appUserRepository.findByIdForUpdate(requestingUserId);
+            optionalAssignedUser = appUserRepository.findByIdForNoKeyUpdate(assignedUserId);
+            optionalRequestingUser = appUserRepository.findByIdForNoKeyUpdate(requestingUserId);
         }
         AppUserEntity requestingUser = optionalRequestingUser
                 .orElseThrow(() -> new AccessDeniedException("User was not found"));

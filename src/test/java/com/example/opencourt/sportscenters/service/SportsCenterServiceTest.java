@@ -500,8 +500,8 @@ public class SportsCenterServiceTest {
         assertEquals(expectedRoles, fixture.assignedUser().getRoles());
         assertEquals(expectedAdminIds, fixture.sportsCenter().getAdminIds());
         verify(assignmentValidator).validate(fixture.assignedUser(), fixture.sportsCenter());
-        verify(appUserRepository).findByIdForUpdate(10L);
-        verify(appUserRepository).findByIdForUpdate(20L);
+        verify(appUserRepository).findByIdForNoKeyUpdate(10L);
+        verify(appUserRepository).findByIdForNoKeyUpdate(20L);
         verify(sportsCenterRepository).findByIdForUpdate(fixture.sportsCenterId());
     }
 
@@ -543,7 +543,7 @@ public class SportsCenterServiceTest {
         AdminAssignmentFixture fixture = adminAssignmentFixture(10L, 10L);
         Set<UserRole> expectedRoles = Set.of(UserRole.USER, UserRole.HEAD_ADMIN, UserRole.CENTER_ADMIN);
         Set<Long> expectedAdminIds = Set.of(10L, 40L, 50L);
-        when(appUserRepository.findByIdForUpdate(10L)).thenReturn(Optional.of(fixture.requestingUser()));
+        when(appUserRepository.findByIdForNoKeyUpdate(10L)).thenReturn(Optional.of(fixture.requestingUser()));
         when(sportsCenterRepository.findByIdForUpdate(fixture.sportsCenterId()))
                 .thenReturn(Optional.of(fixture.sportsCenter()));
         when(firstAssignmentRule.allows(fixture.requestingUser(), fixture.sportsCenter())).thenReturn(true);
@@ -553,7 +553,7 @@ public class SportsCenterServiceTest {
         assertEquals(expectedRoles, fixture.requestingUser().getRoles());
         assertEquals(expectedAdminIds, fixture.sportsCenter().getAdminIds());
         verify(assignmentValidator).validate(fixture.requestingUser(), fixture.sportsCenter());
-        verify(appUserRepository).findByIdForUpdate(10L);
+        verify(appUserRepository).findByIdForNoKeyUpdate(10L);
         verifyNoMoreInteractions(appUserRepository);
     }
 
@@ -561,8 +561,8 @@ public class SportsCenterServiceTest {
     public void shouldRejectAdminAssignmentWhenRequestingUserDoesNotExist() {
         AdminAssignmentFixture fixture = adminAssignmentFixture(10L, 20L);
         Set<UserRole> expectedRoles = Set.of(UserRole.USER);
-        when(appUserRepository.findByIdForUpdate(10L)).thenReturn(Optional.empty());
-        when(appUserRepository.findByIdForUpdate(20L)).thenReturn(Optional.of(fixture.assignedUser()));
+        when(appUserRepository.findByIdForNoKeyUpdate(10L)).thenReturn(Optional.empty());
+        when(appUserRepository.findByIdForNoKeyUpdate(20L)).thenReturn(Optional.of(fixture.assignedUser()));
 
         assertThrows(AccessDeniedException.class,
                 () -> sportsCenterService.assignAdmin(fixture.sportsCenterId(), 20L, 3L, 10L));
@@ -575,8 +575,8 @@ public class SportsCenterServiceTest {
     public void shouldRejectAdminAssignmentWhenSportsCenterDoesNotExist() {
         AdminAssignmentFixture fixture = adminAssignmentFixture(10L, 20L);
         Set<UserRole> expectedRoles = Set.of(UserRole.USER);
-        when(appUserRepository.findByIdForUpdate(10L)).thenReturn(Optional.of(fixture.requestingUser()));
-        when(appUserRepository.findByIdForUpdate(20L)).thenReturn(Optional.of(fixture.assignedUser()));
+        when(appUserRepository.findByIdForNoKeyUpdate(10L)).thenReturn(Optional.of(fixture.requestingUser()));
+        when(appUserRepository.findByIdForNoKeyUpdate(20L)).thenReturn(Optional.of(fixture.assignedUser()));
         when(sportsCenterRepository.findByIdForUpdate(fixture.sportsCenterId())).thenReturn(Optional.empty());
 
         assertThrows(SportsCenterNotFoundException.class,
@@ -640,8 +640,8 @@ public class SportsCenterServiceTest {
         AdminAssignmentFixture fixture = adminAssignmentFixture(10L, 20L);
         Set<UserRole> expectedRequestingRoles = Set.of(UserRole.USER, UserRole.HEAD_ADMIN);
         Set<Long> expectedAdminIds = Set.of(40L, 50L);
-        when(appUserRepository.findByIdForUpdate(10L)).thenReturn(Optional.of(fixture.requestingUser()));
-        when(appUserRepository.findByIdForUpdate(20L)).thenReturn(Optional.empty());
+        when(appUserRepository.findByIdForNoKeyUpdate(10L)).thenReturn(Optional.of(fixture.requestingUser()));
+        when(appUserRepository.findByIdForNoKeyUpdate(20L)).thenReturn(Optional.empty());
         when(sportsCenterRepository.findByIdForUpdate(fixture.sportsCenterId()))
                 .thenReturn(Optional.of(fixture.sportsCenter()));
         when(firstAssignmentRule.allows(fixture.requestingUser(), fixture.sportsCenter())).thenReturn(true);
@@ -652,7 +652,7 @@ public class SportsCenterServiceTest {
         assertEquals(expectedRequestingRoles, fixture.requestingUser().getRoles());
         assertEquals(expectedAdminIds, fixture.sportsCenter().getAdminIds());
         verifyNoInteractions(assignmentValidator);
-        verify(appUserRepository).findByIdForUpdate(20L);
+        verify(appUserRepository).findByIdForNoKeyUpdate(20L);
     }
 
     @Test
@@ -686,15 +686,15 @@ public class SportsCenterServiceTest {
                 fixture.sportsCenterId(), assignedUserId, 3L, requestingUserId));
 
         InOrder lockOrder = inOrder(appUserRepository, sportsCenterRepository);
-        lockOrder.verify(appUserRepository).findByIdForUpdate(10L);
-        lockOrder.verify(appUserRepository).findByIdForUpdate(20L);
+        lockOrder.verify(appUserRepository).findByIdForNoKeyUpdate(10L);
+        lockOrder.verify(appUserRepository).findByIdForNoKeyUpdate(20L);
         lockOrder.verify(sportsCenterRepository).findByIdForUpdate(fixture.sportsCenterId());
     }
 
     private void stubAssignmentLookups(AdminAssignmentFixture fixture) {
-        when(appUserRepository.findByIdForUpdate(fixture.requestingUser().getId()))
+        when(appUserRepository.findByIdForNoKeyUpdate(fixture.requestingUser().getId()))
                 .thenReturn(Optional.of(fixture.requestingUser()));
-        when(appUserRepository.findByIdForUpdate(fixture.assignedUser().getId()))
+        when(appUserRepository.findByIdForNoKeyUpdate(fixture.assignedUser().getId()))
                 .thenReturn(Optional.of(fixture.assignedUser()));
         when(sportsCenterRepository.findByIdForUpdate(fixture.sportsCenterId()))
                 .thenReturn(Optional.of(fixture.sportsCenter()));

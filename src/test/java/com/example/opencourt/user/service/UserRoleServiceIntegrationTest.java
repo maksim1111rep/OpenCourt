@@ -125,7 +125,7 @@ public class UserRoleServiceIntegrationTest {
                 assertTrue(finishFirstGrant.await(10, TimeUnit.SECONDS), "First grant was not released");
             }
             return result;
-        }).when(appUserRepository).findByIdForUpdate(userId);
+        }).when(appUserRepository).findByIdForNoKeyUpdate(userId);
 
         try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
             Future<?> firstGrant = executor.submit(() -> userRoleService.addRole(userId, role));
@@ -174,7 +174,7 @@ public class UserRoleServiceIntegrationTest {
                 assertTrue(finishFirstGrant.await(10, TimeUnit.SECONDS), "First grant was not released");
             }
             return result;
-        }).when(appUserRepository).findByIdForUpdate(userId);
+        }).when(appUserRepository).findByIdForNoKeyUpdate(userId);
 
         try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
             Future<?> firstGrant = executor.submit(() -> userRoleService.addRole(userId, UserRole.CENTER_CREATOR));
@@ -342,7 +342,7 @@ public class UserRoleServiceIntegrationTest {
                 assertTrue(finishFirstRevocation.await(10, TimeUnit.SECONDS), "First revocation was not released");
             }
             return result;
-        }).when(appUserRepository).findByIdForUpdate(userId);
+        }).when(appUserRepository).findByIdForNoKeyUpdate(userId);
 
         try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
             Future<?> firstRevocation = executor.submit(
@@ -389,7 +389,7 @@ public class UserRoleServiceIntegrationTest {
         doAnswer(invocation -> {
             secondPid.set(jdbcTemplate.queryForObject("SELECT pg_backend_pid()", Integer.class));
             return repositoryAnswer.answer(invocation);
-        }).when(appUserRepository).findByIdForUpdate(adminId);
+        }).when(appUserRepository).findByIdForNoKeyUpdate(adminId);
 
         try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
             Future<?> firstRevocation = executor.submit(

@@ -317,7 +317,7 @@ class SportsCenterApplierIntegrationTest {
         doAnswer(invocation -> {
             revocationPid.set(backendPid());
             return repositoryAnswer.answer(invocation);
-        }).when(appUserRepository).findByIdForUpdate(creatorId);
+        }).when(appUserRepository).findByIdForNoKeyUpdate(creatorId);
 
         try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
             Future<?> patch = executor.submit(() -> sportsCenterApplier.apply(center.id(), plan, creatorId));
@@ -360,7 +360,7 @@ class SportsCenterApplierIntegrationTest {
             revocationLocked.countDown();
             assertTrue(finishRevocation.await(10, TimeUnit.SECONDS), "Revocation was not released");
             return result;
-        }).when(appUserRepository).findByIdForUpdate(creatorId);
+        }).when(appUserRepository).findByIdForNoKeyUpdate(creatorId);
         doAnswer(invocation -> {
             patchPid.set(backendPid());
             return repositoryAnswer.answer(invocation);
@@ -414,7 +414,7 @@ class SportsCenterApplierIntegrationTest {
         doAnswer(invocation -> {
             revocationPid.set(backendPid());
             return repositoryAnswer.answer(invocation);
-        }).when(appUserRepository).findByIdForUpdate(adminId);
+        }).when(appUserRepository).findByIdForNoKeyUpdate(adminId);
 
         try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
             Future<?> patch = executor.submit(() -> sportsCenterApplier.apply(center.id(), plan, adminId));
@@ -458,7 +458,7 @@ class SportsCenterApplierIntegrationTest {
             revocationLocked.countDown();
             assertTrue(finishRevocation.await(10, TimeUnit.SECONDS), "Revocation was not released");
             return result;
-        }).when(appUserRepository).findByIdForUpdate(adminId);
+        }).when(appUserRepository).findByIdForNoKeyUpdate(adminId);
         doAnswer(invocation -> {
             patchPid.set(backendPid());
             return repositoryAnswer.answer(invocation);

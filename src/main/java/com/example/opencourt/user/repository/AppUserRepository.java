@@ -14,8 +14,8 @@ public interface AppUserRepository extends CrudRepository<AppUserEntity, Long> {
     @Query(value = "SELECT * FROM app_users WHERE id = :id FOR SHARE", nativeQuery = true)
     Optional<AppUserEntity> findByIdForShare(@Param("id") Long id);
 
-    @Query(value = "SELECT * FROM app_users WHERE id = :id FOR UPDATE", nativeQuery = true)
-    Optional<AppUserEntity> findByIdForUpdate(@Param("id") Long id);
+    @Query(value = "SELECT * FROM app_users WHERE id = :id FOR NO KEY UPDATE", nativeQuery = true)
+    Optional<AppUserEntity> findByIdForNoKeyUpdate(@Param("id") Long id);
 
     boolean existsByUsername(String username);
 

@@ -121,7 +121,7 @@ public class SportsCenterCreationTransactionIntegrationTest {
         doAnswer(invocation -> {
             revocationPid.set(jdbcTemplate.queryForObject("SELECT pg_backend_pid()", Integer.class));
             return originalAnswer.answer(invocation);
-        }).when(appUserRepository).findByIdForUpdate(creatorId);
+        }).when(appUserRepository).findByIdForNoKeyUpdate(creatorId);
 
         SportsCenter savedSportsCenter;
         try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
@@ -173,7 +173,7 @@ public class SportsCenterCreationTransactionIntegrationTest {
             userLocked.countDown();
             assertTrue(finishRevocation.await(10, TimeUnit.SECONDS), "Revocation was not released");
             return result;
-        }).when(appUserRepository).findByIdForUpdate(creatorId);
+        }).when(appUserRepository).findByIdForNoKeyUpdate(creatorId);
         doAnswer(invocation -> {
             creationPid.set(jdbcTemplate.queryForObject("SELECT pg_backend_pid()", Integer.class));
             return originalAnswer.answer(invocation);
