@@ -2,6 +2,7 @@ package com.example.opencourt.sportscenters.controller;
 
 import com.example.opencourt.auth.service.JwtIdExtractor;
 import com.example.opencourt.sportscenters.controller.etag.VersionEntityTagCodec;
+import com.example.opencourt.sportscenters.controller.request.AssignSportsCenterAdminRequest;
 import com.example.opencourt.sportscenters.controller.response.SportsCenterResponse;
 import com.example.opencourt.sportscenters.controller.request.create.CreateSportsCenterRequest;
 import com.example.opencourt.sportscenters.controller.request.update.PatchSportsCenterRequest;
@@ -43,6 +44,17 @@ public class SportsCenterController {
         Long ownerId = jwtIdExtractor.extractUserId(authentication.getToken());
         SportsCenter sportsCenter = sportsCenterService.create(request, files, ownerId);
         return new ResponseEntity<>(new SportsCenterResponse(sportsCenter), HttpStatus.CREATED);
+    }
+
+    @PostMapping("/{centerId}/assign-admin")
+    public ResponseEntity<Void> assignAdmin(@PathVariable UUID centerId,
+            @Valid @RequestBody AssignSportsCenterAdminRequest request,
+            @RequestHeader(value = HttpHeaders.IF_MATCH, required = false) String ifMatch,
+            JwtAuthenticationToken authentication) {
+        Long expectedVersion = versionEntityTagCodec.parseVersion(ifMatch);
+        Long requestingUserId = jwtIdExtractor.extractUserId(authentication.getToken());
+        sportsCenterService.assignAdmin(centerId, request.userId(), expectedVersion, requestingUserId);
+        return ResponseEntity.noContent().build();
     }
 
     @GetMapping("/{id}")
