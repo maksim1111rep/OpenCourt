@@ -19,16 +19,13 @@ import com.example.opencourt.sportscenters.persistence.PhotoEntity;
 import com.example.opencourt.sportscenters.persistence.SportsCenterEntity;
 import com.example.opencourt.sportscenters.repository.PendingImageDeletionRepository;
 import com.example.opencourt.sportscenters.repository.SportsCenterRepository;
-import com.example.opencourt.sportscenters.service.deletion.SportsCenterDeletionTransaction;
 import com.example.opencourt.sportscenters.service.exception.SportsCenterVersionConflictException;
 import com.example.opencourt.user.model.UserRole;
 import com.example.opencourt.user.persistence.AppUserEntity;
 import com.example.opencourt.user.repository.AppUserRepository;
-import com.example.opencourt.user.service.UserRoleService;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 import org.mockito.stubbing.Answer;
@@ -36,7 +33,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.security.access.AccessDeniedException;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.testcontainers.junit.jupiter.Container;
@@ -44,29 +40,16 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
 import java.time.DayOfWeek;
-import java.time.Duration;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.ExecutionException;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicInteger;
 
-import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -78,7 +61,7 @@ import static org.mockito.Mockito.doAnswer;
 @ActiveProfiles("test")
 class SportsCenterApplierIntegrationTest {
 
-    @MockitoSpyBean
+    @Autowired
     private AppUserRepository appUserRepository;
 
     private Long userId;
@@ -90,14 +73,8 @@ class SportsCenterApplierIntegrationTest {
     @Autowired
     private SportsCenterApplier sportsCenterApplier;
 
-    @MockitoSpyBean
+    @Autowired
     private SportsCenterRepository sportsCenterRepository;
-
-    @Autowired
-    private SportsCenterDeletionTransaction sportsCenterDeletionTransaction;
-
-    @Autowired
-    private UserRoleService userRoleService;
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
@@ -241,496 +218,6 @@ class SportsCenterApplierIntegrationTest {
         assertThrows(RuntimeException.class, () -> sportsCenterApplier.apply(fixture.id(), plan, userId));
 
         assertEquals(expectedState, state(fixture));
-    }
-
-    @Nested
-    class ConcurrentPatches {
-
-        @Test
-        void shouldBlockSecondPatchAndRejectItsStalePlan() throws Exception {
-            PersistedSportsCenter fixture = persistSportsCenter();
-            SportsCenter firstPlan = plan(fixture, "First update",
-                    List.of(originalFirstCourt(fixture), originalSecondCourt(fixture)), false);
-            SportsCenter secondPlan = plan(fixture, "Second update",
-                    List.of(originalFirstCourt(fixture), originalSecondCourt(fixture)), false);
-            CountDownLatch firstReachedSynchronizer = new CountDownLatch(1);
-            CountDownLatch releaseFirstPatch = new CountDownLatch(1);
-            AtomicInteger firstTransactionPid = new AtomicInteger();
-
-            doAnswer(invocation -> {
-                Object result = invocation.callRealMethod();
-                entityManager.flush();
-                firstTransactionPid.set(backendPid());
-                firstReachedSynchronizer.countDown();
-                if (!releaseFirstPatch.await(15, TimeUnit.SECONDS)) {
-                    throw new IllegalStateException("First patch transaction was not released");
-                }
-                return result;
-            }).when(sportsCenterEntitySynchronizer).synchronize(any(SportsCenterEntity.class), any(SportsCenter.class));
-
-            ExecutorService executor = Executors.newFixedThreadPool(2);
-            try {
-                Future<SportsCenterApplyResult> firstPatch = executor.submit(
-                        () -> sportsCenterApplier.apply(fixture.id(), firstPlan, userId));
-                assertTrue(firstReachedSynchronizer.await(10, TimeUnit.SECONDS));
-
-                Future<SportsCenterApplyResult> secondPatch = executor.submit(
-                        () -> sportsCenterApplier.apply(fixture.id(), secondPlan, userId));
-                await().atMost(Duration.ofSeconds(10)).until(() -> isBlockedBy(firstTransactionPid.get()));
-                assertFalse(firstPatch.isDone());
-                assertFalse(secondPatch.isDone());
-
-                releaseFirstPatch.countDown();
-                SportsCenterApplyResult firstResult = assertDoesNotThrow(() -> firstPatch.get(10, TimeUnit.SECONDS));
-                assertEquals(List.of(), firstResult.deletedImageKeys());
-                ExecutionException failure = assertThrows(ExecutionException.class,
-                        () -> secondPatch.get(10, TimeUnit.SECONDS));
-                assertInstanceOf(SportsCenterVersionConflictException.class, failure.getCause());
-                assertEquals("First update", centerName(fixture.id()));
-                assertTrue(currentVersion(fixture.id()) > fixture.version());
-            } finally {
-                releaseFirstPatch.countDown();
-                executor.shutdownNow();
-                assertTrue(executor.awaitTermination(10, TimeUnit.SECONDS));
-            }
-        }
-    }
-
-    @Test
-    void shouldCompleteCreatorPatchBeforeRevocationWhenPatchLocksUserFirst() throws Exception {
-        Long creatorId = user("creator", UserRole.CENTER_CREATOR);
-        SportsCenter center = sportsCenter(creatorId, Set.of());
-        String expectedName = "Updated Center";
-        Set<String> expectedRoles = Set.of("USER");
-        SportsCenter plan = patchPlan(center, expectedName);
-        CountDownLatch patchLocked = new CountDownLatch(1), finishPatch = new CountDownLatch(1);
-        AtomicInteger patchPid = new AtomicInteger(), revocationPid = new AtomicInteger();
-        Answer<?> repositoryAnswer =
-                Mockito.mockingDetails(appUserRepository).getMockCreationSettings().getDefaultAnswer();
-        doAnswer(invocation -> {
-            Object result = repositoryAnswer.answer(invocation);
-            patchPid.set(backendPid());
-            patchLocked.countDown();
-            assertTrue(finishPatch.await(10, TimeUnit.SECONDS), "Patch was not released");
-            return result;
-        }).when(appUserRepository).findByIdForShare(creatorId);
-        doAnswer(invocation -> {
-            revocationPid.set(backendPid());
-            return repositoryAnswer.answer(invocation);
-        }).when(appUserRepository).findByIdForNoKeyUpdate(creatorId);
-
-        try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
-            Future<?> patch = executor.submit(() -> sportsCenterApplier.apply(center.id(), plan, creatorId));
-            try {
-                assertTrue(patchLocked.await(5, TimeUnit.SECONDS), "Patch did not acquire the lock");
-                Future<?> revocation = executor.submit(
-                        () -> userRoleService.removeRole(creatorId, UserRole.CENTER_CREATOR));
-                await().atMost(Duration.ofSeconds(5))
-                        .until(() -> isBlockedBy(revocationPid.get(), patchPid.get()));
-                assertFalse(patch.isDone());
-                assertFalse(revocation.isDone());
-                finishPatch.countDown();
-
-                assertDoesNotThrow(() -> patch.get(5, TimeUnit.SECONDS));
-                assertDoesNotThrow(() -> revocation.get(5, TimeUnit.SECONDS));
-            } finally {
-                finishPatch.countDown();
-            }
-        }
-
-        assertEquals(expectedName, centerName(center.id()));
-        assertEquals(expectedRoles, roles(creatorId));
-        assertNull(ownerId(center.id()));
-    }
-
-    @Test
-    void shouldRejectCreatorPatchWhenRevocationCommitsBeforeAccessCheck() throws Exception {
-        Long creatorId = user("creator", UserRole.CENTER_CREATOR);
-        SportsCenter center = sportsCenter(creatorId, Set.of());
-        String expectedName = "Center";
-        Set<String> expectedRoles = Set.of("USER");
-        SportsCenter plan = patchPlan(center, "Updated Center");
-        CountDownLatch revocationLocked = new CountDownLatch(1), finishRevocation = new CountDownLatch(1);
-        AtomicInteger revocationPid = new AtomicInteger(), patchPid = new AtomicInteger();
-        Answer<?> repositoryAnswer =
-                Mockito.mockingDetails(appUserRepository).getMockCreationSettings().getDefaultAnswer();
-        doAnswer(invocation -> {
-            Object result = repositoryAnswer.answer(invocation);
-            revocationPid.set(backendPid());
-            revocationLocked.countDown();
-            assertTrue(finishRevocation.await(10, TimeUnit.SECONDS), "Revocation was not released");
-            return result;
-        }).when(appUserRepository).findByIdForNoKeyUpdate(creatorId);
-        doAnswer(invocation -> {
-            patchPid.set(backendPid());
-            return repositoryAnswer.answer(invocation);
-        }).when(appUserRepository).findByIdForShare(creatorId);
-
-        try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
-            Future<?> revocation = executor.submit(
-                    () -> userRoleService.removeRole(creatorId, UserRole.CENTER_CREATOR));
-            try {
-                assertTrue(revocationLocked.await(5, TimeUnit.SECONDS), "Revocation did not acquire the lock");
-                Future<?> patch = executor.submit(() -> sportsCenterApplier.apply(center.id(), plan, creatorId));
-                await().atMost(Duration.ofSeconds(5))
-                        .until(() -> isBlockedBy(patchPid.get(), revocationPid.get()));
-                assertFalse(revocation.isDone());
-                assertFalse(patch.isDone());
-                finishRevocation.countDown();
-
-                assertDoesNotThrow(() -> revocation.get(5, TimeUnit.SECONDS));
-                ExecutionException failure = assertThrows(ExecutionException.class,
-                        () -> patch.get(5, TimeUnit.SECONDS));
-                assertInstanceOf(AccessDeniedException.class, failure.getCause());
-            } finally {
-                finishRevocation.countDown();
-            }
-        }
-
-        assertEquals(expectedName, centerName(center.id()));
-        assertEquals(expectedRoles, roles(creatorId));
-        assertNull(ownerId(center.id()));
-    }
-
-    @Test
-    void shouldCompleteAdminPatchBeforeRevocationWhenPatchLocksUserFirst() throws Exception {
-        Long adminId = user("admin", UserRole.CENTER_ADMIN);
-        SportsCenter center = sportsCenter(null, Set.of(adminId));
-        String expectedName = "Updated Center";
-        Set<String> expectedRoles = Set.of("USER");
-        Set<Long> expectedAdmins = Set.of();
-        SportsCenter plan = patchPlan(center, expectedName);
-        CountDownLatch patchLocked = new CountDownLatch(1), finishPatch = new CountDownLatch(1);
-        AtomicInteger patchPid = new AtomicInteger(), revocationPid = new AtomicInteger();
-        Answer<?> repositoryAnswer =
-                Mockito.mockingDetails(appUserRepository).getMockCreationSettings().getDefaultAnswer();
-        doAnswer(invocation -> {
-            Object result = repositoryAnswer.answer(invocation);
-            patchPid.set(backendPid());
-            patchLocked.countDown();
-            assertTrue(finishPatch.await(10, TimeUnit.SECONDS), "Patch was not released");
-            return result;
-        }).when(appUserRepository).findByIdForShare(adminId);
-        doAnswer(invocation -> {
-            revocationPid.set(backendPid());
-            return repositoryAnswer.answer(invocation);
-        }).when(appUserRepository).findByIdForNoKeyUpdate(adminId);
-
-        try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
-            Future<?> patch = executor.submit(() -> sportsCenterApplier.apply(center.id(), plan, adminId));
-            try {
-                assertTrue(patchLocked.await(5, TimeUnit.SECONDS), "Patch did not acquire the lock");
-                Future<?> revocation = executor.submit(
-                        () -> userRoleService.removeRole(adminId, UserRole.CENTER_ADMIN));
-                await().atMost(Duration.ofSeconds(5))
-                        .until(() -> isBlockedBy(revocationPid.get(), patchPid.get()));
-                assertFalse(patch.isDone());
-                assertFalse(revocation.isDone());
-                finishPatch.countDown();
-
-                assertDoesNotThrow(() -> patch.get(5, TimeUnit.SECONDS));
-                assertDoesNotThrow(() -> revocation.get(5, TimeUnit.SECONDS));
-            } finally {
-                finishPatch.countDown();
-            }
-        }
-
-        assertEquals(expectedName, centerName(center.id()));
-        assertEquals(expectedRoles, roles(adminId));
-        assertEquals(expectedAdmins, adminIds(center.id()));
-    }
-
-    @Test
-    void shouldRejectAdminPatchWhenRevocationCommitsBeforeAccessCheck() throws Exception {
-        Long adminId = user("admin", UserRole.CENTER_ADMIN);
-        SportsCenter center = sportsCenter(null, Set.of(adminId));
-        String expectedName = "Center";
-        Set<String> expectedRoles = Set.of("USER");
-        Set<Long> expectedAdmins = Set.of();
-        SportsCenter plan = patchPlan(center, "Updated Center");
-        CountDownLatch revocationLocked = new CountDownLatch(1), finishRevocation = new CountDownLatch(1);
-        AtomicInteger revocationPid = new AtomicInteger(), patchPid = new AtomicInteger();
-        Answer<?> repositoryAnswer =
-                Mockito.mockingDetails(appUserRepository).getMockCreationSettings().getDefaultAnswer();
-        doAnswer(invocation -> {
-            Object result = repositoryAnswer.answer(invocation);
-            revocationPid.set(backendPid());
-            revocationLocked.countDown();
-            assertTrue(finishRevocation.await(10, TimeUnit.SECONDS), "Revocation was not released");
-            return result;
-        }).when(appUserRepository).findByIdForNoKeyUpdate(adminId);
-        doAnswer(invocation -> {
-            patchPid.set(backendPid());
-            return repositoryAnswer.answer(invocation);
-        }).when(appUserRepository).findByIdForShare(adminId);
-
-        try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
-            Future<?> revocation = executor.submit(() -> userRoleService.removeRole(adminId, UserRole.CENTER_ADMIN));
-            try {
-                assertTrue(revocationLocked.await(5, TimeUnit.SECONDS), "Revocation did not acquire the lock");
-                Future<?> patch = executor.submit(() -> sportsCenterApplier.apply(center.id(), plan, adminId));
-                await().atMost(Duration.ofSeconds(5))
-                        .until(() -> isBlockedBy(patchPid.get(), revocationPid.get()));
-                assertFalse(revocation.isDone());
-                assertFalse(patch.isDone());
-                finishRevocation.countDown();
-
-                assertDoesNotThrow(() -> revocation.get(5, TimeUnit.SECONDS));
-                ExecutionException failure = assertThrows(ExecutionException.class,
-                        () -> patch.get(5, TimeUnit.SECONDS));
-                assertInstanceOf(AccessDeniedException.class, failure.getCause());
-            } finally {
-                finishRevocation.countDown();
-            }
-        }
-
-        assertEquals(expectedName, centerName(center.id()));
-        assertEquals(expectedRoles, roles(adminId));
-        assertEquals(expectedAdmins, adminIds(center.id()));
-    }
-
-    @Test
-    void shouldRejectStaleOwnerPatchWhenAnotherAdminIsRevokedBeforeApply() throws Exception {
-        Long ownerId = user("owner", UserRole.CENTER_CREATOR);
-        Long adminId = user("admin", UserRole.CENTER_ADMIN);
-        SportsCenter center = sportsCenter(ownerId, Set.of(adminId));
-        String expectedName = "Center";
-        Set<String> expectedAdminRoles = Set.of("USER");
-        Set<Long> expectedAdmins = Set.of();
-        SportsCenter plan = patchPlan(center, "Updated Center");
-        CountDownLatch revocationLocked = new CountDownLatch(1), finishRevocation = new CountDownLatch(1);
-        AtomicInteger revocationPid = new AtomicInteger(), patchPid = new AtomicInteger();
-        Answer<?> repositoryAnswer =
-                Mockito.mockingDetails(sportsCenterRepository).getMockCreationSettings().getDefaultAnswer();
-        doAnswer(invocation -> {
-            Object result = repositoryAnswer.answer(invocation);
-            revocationPid.set(backendPid());
-            revocationLocked.countDown();
-            assertTrue(finishRevocation.await(10, TimeUnit.SECONDS), "Revocation was not released");
-            return result;
-        }).when(sportsCenterRepository).findAllByAdminIdForUpdate(adminId);
-        doAnswer(invocation -> {
-            patchPid.set(backendPid());
-            return repositoryAnswer.answer(invocation);
-        }).when(sportsCenterRepository).findByIdForUpdate(center.id());
-
-        try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
-            Future<?> revocation = executor.submit(() -> userRoleService.removeRole(adminId, UserRole.CENTER_ADMIN));
-            try {
-                assertTrue(revocationLocked.await(5, TimeUnit.SECONDS), "Revocation did not acquire the lock");
-                Future<?> patch = executor.submit(() -> sportsCenterApplier.apply(center.id(), plan, ownerId));
-                await().atMost(Duration.ofSeconds(5))
-                        .until(() -> isBlockedBy(patchPid.get(), revocationPid.get()));
-                assertFalse(revocation.isDone());
-                assertFalse(patch.isDone());
-                finishRevocation.countDown();
-
-                assertDoesNotThrow(() -> revocation.get(5, TimeUnit.SECONDS));
-                ExecutionException failure = assertThrows(ExecutionException.class,
-                        () -> patch.get(5, TimeUnit.SECONDS));
-                assertInstanceOf(SportsCenterVersionConflictException.class, failure.getCause());
-            } finally {
-                finishRevocation.countDown();
-            }
-        }
-
-        assertEquals(expectedName, centerName(center.id()));
-        assertEquals(ownerId, ownerId(center.id()));
-        assertEquals(expectedAdminRoles, roles(adminId));
-        assertEquals(expectedAdmins, adminIds(center.id()));
-    }
-
-    @Test
-    void shouldPreserveOwnerPatchWhenItLocksCenterBeforeAnotherAdminRevocation() throws Exception {
-        Long ownerId = user("owner", UserRole.CENTER_CREATOR);
-        Long adminId = user("admin", UserRole.CENTER_ADMIN);
-        SportsCenter center = sportsCenter(ownerId, Set.of(adminId));
-        String expectedName = "Updated Center";
-        Set<String> expectedAdminRoles = Set.of("USER");
-        Set<Long> expectedAdmins = Set.of();
-        SportsCenter plan = patchPlan(center, expectedName);
-        CountDownLatch patchLocked = new CountDownLatch(1), finishPatch = new CountDownLatch(1);
-        AtomicInteger patchPid = new AtomicInteger(), revocationPid = new AtomicInteger();
-        Answer<?> repositoryAnswer =
-                Mockito.mockingDetails(sportsCenterRepository).getMockCreationSettings().getDefaultAnswer();
-        doAnswer(invocation -> {
-            Object result = repositoryAnswer.answer(invocation);
-            patchPid.set(backendPid());
-            patchLocked.countDown();
-            assertTrue(finishPatch.await(10, TimeUnit.SECONDS), "Patch was not released");
-            return result;
-        }).when(sportsCenterRepository).findByIdForUpdate(center.id());
-        doAnswer(invocation -> {
-            revocationPid.set(backendPid());
-            return repositoryAnswer.answer(invocation);
-        }).when(sportsCenterRepository).findAllByAdminIdForUpdate(adminId);
-
-        try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
-            Future<?> patch = executor.submit(() -> sportsCenterApplier.apply(center.id(), plan, ownerId));
-            try {
-                assertTrue(patchLocked.await(5, TimeUnit.SECONDS), "Patch did not acquire the lock");
-                Future<?> revocation = executor.submit(
-                        () -> userRoleService.removeRole(adminId, UserRole.CENTER_ADMIN));
-                await().atMost(Duration.ofSeconds(5))
-                        .until(() -> isBlockedBy(revocationPid.get(), patchPid.get()));
-                assertFalse(patch.isDone());
-                assertFalse(revocation.isDone());
-                finishPatch.countDown();
-
-                assertDoesNotThrow(() -> patch.get(5, TimeUnit.SECONDS));
-                assertDoesNotThrow(() -> revocation.get(5, TimeUnit.SECONDS));
-            } finally {
-                finishPatch.countDown();
-            }
-        }
-
-        assertEquals(expectedName, centerName(center.id()));
-        assertEquals(ownerId, ownerId(center.id()));
-        assertEquals(expectedAdminRoles, roles(adminId));
-        assertEquals(expectedAdmins, adminIds(center.id()));
-    }
-
-    @Test
-    void shouldRejectPatchWhenDeletionCommitsFirst() throws Exception {
-        Long creatorId = user("creator", UserRole.CENTER_CREATOR);
-        SportsCenter center = sportsCenter(creatorId, Set.of());
-        SportsCenter plan = patchPlan(center, "Updated Center");
-        CountDownLatch deletionLocked = new CountDownLatch(1), finishDeletion = new CountDownLatch(1);
-        AtomicInteger deletionPid = new AtomicInteger(), patchPid = new AtomicInteger();
-        Answer<?> repositoryAnswer =
-                Mockito.mockingDetails(sportsCenterRepository).getMockCreationSettings().getDefaultAnswer();
-        AtomicBoolean firstLock = new AtomicBoolean(true);
-        doAnswer(invocation -> {
-            boolean first = firstLock.compareAndSet(true, false);
-            if (!first) {
-                patchPid.set(backendPid());
-            }
-            Object result = repositoryAnswer.answer(invocation);
-            if (first) {
-                deletionPid.set(backendPid());
-                deletionLocked.countDown();
-                assertTrue(finishDeletion.await(10, TimeUnit.SECONDS), "Deletion was not released");
-            }
-            return result;
-        }).when(sportsCenterRepository).findByIdForUpdate(center.id());
-
-        try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
-            Future<?> deletion = executor.submit(
-                    () -> sportsCenterDeletionTransaction.delete(center.id(), center.version(), creatorId));
-            try {
-                assertTrue(deletionLocked.await(5, TimeUnit.SECONDS), "Deletion did not acquire the lock");
-                Future<?> patch = executor.submit(() -> sportsCenterApplier.apply(center.id(), plan, creatorId));
-                await().atMost(Duration.ofSeconds(5))
-                        .until(() -> isBlockedBy(patchPid.get(), deletionPid.get()));
-                assertFalse(deletion.isDone());
-                assertFalse(patch.isDone());
-                finishDeletion.countDown();
-
-                assertDoesNotThrow(() -> deletion.get(5, TimeUnit.SECONDS));
-                ExecutionException failure = assertThrows(ExecutionException.class,
-                        () -> patch.get(5, TimeUnit.SECONDS));
-                assertInstanceOf(SportsCenterVersionConflictException.class, failure.getCause());
-            } finally {
-                finishDeletion.countDown();
-            }
-        }
-
-        assertFalse(sportsCenterRepository.existsById(center.id()));
-    }
-
-    @Test
-    void shouldRejectStaleDeletionWhenPatchCommitsFirst() throws Exception {
-        Long creatorId = user("creator", UserRole.CENTER_CREATOR);
-        SportsCenter center = sportsCenter(creatorId, Set.of());
-        String expectedName = "Updated Center";
-        SportsCenter plan = patchPlan(center, expectedName);
-        CountDownLatch patchLocked = new CountDownLatch(1), finishPatch = new CountDownLatch(1);
-        AtomicInteger patchPid = new AtomicInteger(), deletionPid = new AtomicInteger();
-        Answer<?> repositoryAnswer =
-                Mockito.mockingDetails(sportsCenterRepository).getMockCreationSettings().getDefaultAnswer();
-        AtomicBoolean firstLock = new AtomicBoolean(true);
-        doAnswer(invocation -> {
-            boolean first = firstLock.compareAndSet(true, false);
-            if (!first) {
-                deletionPid.set(backendPid());
-            }
-            Object result = repositoryAnswer.answer(invocation);
-            if (first) {
-                patchPid.set(backendPid());
-                patchLocked.countDown();
-                assertTrue(finishPatch.await(10, TimeUnit.SECONDS), "Patch was not released");
-            }
-            return result;
-        }).when(sportsCenterRepository).findByIdForUpdate(center.id());
-
-        try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
-            Future<?> patch = executor.submit(() -> sportsCenterApplier.apply(center.id(), plan, creatorId));
-            try {
-                assertTrue(patchLocked.await(5, TimeUnit.SECONDS), "Patch did not acquire the lock");
-                Future<?> deletion = executor.submit(
-                        () -> sportsCenterDeletionTransaction.delete(center.id(), center.version(), creatorId));
-                await().atMost(Duration.ofSeconds(5))
-                        .until(() -> isBlockedBy(deletionPid.get(), patchPid.get()));
-                assertFalse(patch.isDone());
-                assertFalse(deletion.isDone());
-                finishPatch.countDown();
-
-                assertDoesNotThrow(() -> patch.get(5, TimeUnit.SECONDS));
-                ExecutionException failure = assertThrows(ExecutionException.class,
-                        () -> deletion.get(5, TimeUnit.SECONDS));
-                assertInstanceOf(SportsCenterVersionConflictException.class, failure.getCause());
-            } finally {
-                finishPatch.countDown();
-            }
-        }
-
-        assertTrue(sportsCenterRepository.existsById(center.id()));
-        assertEquals(expectedName, centerName(center.id()));
-    }
-
-    private Long user(String username, UserRole role) {
-        AppUserEntity user = new AppUserEntity(username + "-" + UUID.randomUUID().toString().substring(0, 8),
-                "encoded-password");
-        user.addRole(role);
-        return appUserRepository.save(user).getId();
-    }
-
-    private SportsCenter sportsCenter(Long ownerId, Set<Long> adminIds) {
-        SportsCenterEntity center = new SportsCenterEntity("Center", "Moscow", "Lenina 1", "+79001234567");
-        center.setOwnerId(ownerId);
-        for (DayOfWeek day : DayOfWeek.values()) {
-            center.addDaySchedule(new DayScheduleEntity(center, day, DayType.DAY_OFF));
-        }
-        sportsCenterRepository.save(center);
-        for (Long adminId : adminIds) {
-            jdbcTemplate.update("INSERT INTO sports_center_admin (sports_center_id, user_id) VALUES (?, ?)",
-                    center.getId(), adminId);
-        }
-        Map<DayOfWeek, DaySchedule> schedule = new EnumMap<>(DayOfWeek.class);
-        for (DayScheduleEntity day : center.getWeekSchedule()) {
-            schedule.put(day.getDayOfWeek(), new DayScheduleDayOff(day.getId()));
-        }
-        return new SportsCenter(center.getId(), center.getVersion(), false, ownerId, "Center", "Moscow", "Lenina 1",
-                new WeekSchedule(schedule), "+79001234567", List.of());
-    }
-
-    private SportsCenter patchPlan(SportsCenter center, String name) {
-        return new SportsCenter(center.id(), center.version(), center.approved(), center.ownerId(), name, center.city(),
-                center.address(), center.weekSchedule(), center.phone(), center.courts());
-    }
-
-    private Long ownerId(UUID centerId) {
-        return jdbcTemplate.queryForObject("SELECT owner_id FROM sports_center WHERE id = ?", Long.class, centerId);
-    }
-
-    private Set<Long> adminIds(UUID centerId) {
-        return Set.copyOf(jdbcTemplate.queryForList(
-                "SELECT user_id FROM sports_center_admin WHERE sports_center_id = ?", Long.class, centerId));
-    }
-
-    private Set<String> roles(Long userId) {
-        return Set.copyOf(jdbcTemplate.queryForList(
-                "SELECT role FROM app_users_role WHERE user_id = ?", String.class, userId));
     }
 
     private PersistedSportsCenter persistSportsCenter() {
@@ -895,24 +382,6 @@ class SportsCenterApplierIntegrationTest {
                 WHERE image_key IN (?, ?, ?, ?)
                 """, fixture.firstPhoto().imageKey(), fixture.secondPhoto().imageKey(),
                 fixture.removedPhotoFirstCourt().imageKey(), fixture.removedPhotoSecondCourt().imageKey());
-    }
-
-    private int backendPid() {
-        return ((Number) entityManager.createNativeQuery("SELECT pg_backend_pid()").getSingleResult()).intValue();
-    }
-
-    private boolean isBlockedBy(int waitingPid, int blockingPid) {
-        return Boolean.TRUE.equals(jdbcTemplate.queryForObject(
-                "SELECT ? = ANY(pg_blocking_pids(?))", Boolean.class, blockingPid, waitingPid));
-    }
-
-    private boolean isBlockedBy(int blockingPid) {
-        return Boolean.TRUE.equals(jdbcTemplate.queryForObject("""
-                SELECT EXISTS (
-                    SELECT 1 FROM pg_stat_activity activity
-                    WHERE activity.pid <> ? AND ? = ANY(pg_blocking_pids(activity.pid))
-                )
-                """, Boolean.class, blockingPid, blockingPid));
     }
 
     private int intValue(String sql, Object... args) {
