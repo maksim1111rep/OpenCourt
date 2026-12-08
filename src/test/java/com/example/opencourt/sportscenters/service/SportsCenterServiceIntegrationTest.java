@@ -16,13 +16,10 @@ import com.example.opencourt.storage.StorageService;
 import com.example.opencourt.user.model.UserRole;
 import com.example.opencourt.user.persistence.AppUserEntity;
 import com.example.opencourt.user.repository.AppUserRepository;
-import com.example.opencourt.user.service.UserRoleService;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
@@ -43,21 +40,15 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 import java.io.IOException;
 import java.time.DayOfWeek;
 import java.time.LocalTime;
-import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.atomic.AtomicLong;
 
 import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
@@ -68,9 +59,6 @@ public class SportsCenterServiceIntegrationTest {
 
     @Autowired
     private AppUserRepository appUserRepository;
-
-    @Autowired
-    private UserRoleService userRoleService;
 
     private Long userId;
 
@@ -189,43 +177,6 @@ public class SportsCenterServiceIntegrationTest {
         SportsCenterEntity savedSportsCenter = entityManager.find(SportsCenterEntity.class, sportsCenter.id());
         assertNotNull(savedSportsCenter);
         assertFalse(savedSportsCenter.isApproved());
-    }
-
-    @Test
-    public void shouldCompensatePhotosWhenCreatorRoleIsRevokedDuringUpload() throws IOException {
-        CreateSportsCenterFixture fixture = createValidFixture();
-        AppUserEntity creator = new AppUserEntity("user15", "encoded-password");
-        creator.addRole(UserRole.CENTER_CREATOR);
-        Long creatorId = appUserRepository.save(creator).getId();
-        List<String> uploadedImageKeys = new ArrayList<>();
-        int expectedUploadCount = 2;
-        Integer expectedCenterCount = 0;
-        Integer expectedPendingUploadCount = 0;
-        Set<String> expectedRoles = Set.of("USER");
-        doAnswer(invocation -> {
-            uploadedImageKeys.add(invocation.getArgument(1, String.class));
-            if (uploadedImageKeys.size() == expectedUploadCount) {
-                userRoleService.removeRole(creatorId, UserRole.CENTER_CREATOR);
-            }
-            return null;
-        }).when(storageService).upload(any(byte[].class), anyString(), anyString());
-
-        assertThrows(AccessDeniedException.class,
-                () -> sportsCenterService.create(fixture.request(), fixture.files(), creatorId));
-
-        assertEquals(expectedUploadCount, uploadedImageKeys.size());
-        for (String imageKey : uploadedImageKeys) {
-            verify(storageService).delete(imageKey);
-            Integer pendingUploadCount = jdbcTemplate.queryForObject(
-                    "SELECT COUNT(*) FROM pending_image_upload WHERE loading_image_key = ?", Integer.class, imageKey);
-            assertEquals(expectedPendingUploadCount, pendingUploadCount);
-        }
-        Integer centerCount = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM sports_center WHERE owner_id = ?", Integer.class, creatorId);
-        Set<String> savedRoles = Set.copyOf(jdbcTemplate.queryForList(
-                "SELECT role FROM app_users_role WHERE user_id = ?", String.class, creatorId));
-        assertEquals(expectedCenterCount, centerCount);
-        assertEquals(expectedRoles, savedRoles);
     }
 
     @Test
@@ -382,82 +333,6 @@ public class SportsCenterServiceIntegrationTest {
                 "SELECT name FROM courts WHERE id = ?", String.class, courtId));
         assertEquals(expectedImageKeys, Set.copyOf(jdbcTemplate.queryForList(
                 "SELECT name FROM photos WHERE court_id = ?", String.class, courtId)));
-        assertEquals(expectedVersion, jdbcTemplate.queryForObject(
-                "SELECT version FROM sports_center WHERE id = ?", Long.class, sportsCenterId));
-    }
-
-    @ParameterizedTest
-    @EnumSource(value = UserRole.class, names = {"CENTER_CREATOR", "CENTER_ADMIN"})
-    public void shouldCompensatePhotosWhenPatchAccessIsRevokedDuringUpload(UserRole revokedRole) throws IOException {
-        AppUserEntity caller = new AppUserEntity("patch-" + revokedRole, "encoded-password");
-        caller.addRole(UserRole.CENTER_CREATOR);
-        caller.addRole(revokedRole);
-        Long callerId = appUserRepository.save(caller).getId();
-        String imageKey1 = "patch-" + revokedRole + "-photo1.jpg";
-        String imageKey2 = "patch-" + revokedRole + "-photo2.png";
-        SportsCenterEntity sportsCenter = createSportsCenterWithPhotos(imageKey1, imageKey2);
-        sportsCenter.setOwnerId(revokedRole == UserRole.CENTER_CREATOR ? callerId : userId);
-        sportsCenter = sportsCenterRepository.save(sportsCenter);
-        UUID sportsCenterId = sportsCenter.getId(), courtId = sportsCenter.getCourts().getFirst().getId();
-        Long originalVersion = sportsCenter.getVersion();
-        if (revokedRole == UserRole.CENTER_ADMIN) {
-            jdbcTemplate.update("INSERT INTO sports_center_admin (sports_center_id, user_id) VALUES (?, ?)",
-                    sportsCenterId, callerId);
-        }
-        PatchSportsCenterFixture fixture = createPatchFixture(courtId);
-        String expectedMessage = "User is not an owner or an assigned administrator of the sports center";
-        String expectedCenterName = "Center", expectedCourtName = "Court";
-        Set<String> expectedImageKeys = Set.of(imageKey1, imageKey2);
-        Set<String> expectedRoles = revokedRole == UserRole.CENTER_CREATOR
-                ? Set.of("USER") : Set.of("USER", "CENTER_CREATOR");
-        Long expectedOwnerId = revokedRole == UserRole.CENTER_CREATOR ? null : userId;
-        List<Long> expectedAdminIds = List.of();
-        int expectedUploadCount = 2;
-        Integer expectedPendingCount = 0;
-        List<String> uploadedImageKeys = new ArrayList<>();
-        AtomicLong versionAfterRevocation = new AtomicLong();
-        doAnswer(invocation -> {
-            uploadedImageKeys.add(invocation.getArgument(1, String.class));
-            if (uploadedImageKeys.size() == expectedUploadCount) {
-                userRoleService.removeRole(callerId, revokedRole);
-                versionAfterRevocation.set(jdbcTemplate.queryForObject(
-                        "SELECT version FROM sports_center WHERE id = ?", Long.class, sportsCenterId));
-            }
-            return null;
-        }).when(storageService).upload(any(byte[].class), anyString(), anyString());
-
-        AccessDeniedException exception = assertThrows(AccessDeniedException.class,
-                () -> sportsCenterService.patch(sportsCenterId, fixture.request(), fixture.files(),
-                        originalVersion, callerId));
-
-        assertEquals(expectedMessage, exception.getMessage());
-        assertEquals(expectedUploadCount, uploadedImageKeys.size());
-        for (String imageKey : uploadedImageKeys) {
-            verify(storageService).delete(imageKey);
-            assertEquals(expectedPendingCount, jdbcTemplate.queryForObject(
-                    "SELECT COUNT(*) FROM pending_image_upload WHERE loading_image_key = ?", Integer.class, imageKey));
-            assertEquals(expectedPendingCount, jdbcTemplate.queryForObject(
-                    "SELECT COUNT(*) FROM photos WHERE name = ?", Integer.class, imageKey));
-        }
-        verify(storageService, never()).delete(imageKey1);
-        verify(storageService, never()).delete(imageKey2);
-        assertEquals(expectedCenterName, jdbcTemplate.queryForObject(
-                "SELECT name FROM sports_center WHERE id = ?", String.class, sportsCenterId));
-        assertEquals(expectedCourtName, jdbcTemplate.queryForObject(
-                "SELECT name FROM courts WHERE id = ?", String.class, courtId));
-        assertEquals(expectedImageKeys, Set.copyOf(jdbcTemplate.queryForList(
-                "SELECT name FROM photos WHERE court_id = ?", String.class, courtId)));
-        assertEquals(expectedPendingCount, jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM pending_image_deletion WHERE image_key IN (?, ?)",
-                Integer.class, imageKey1, imageKey2));
-        assertEquals(expectedRoles, Set.copyOf(jdbcTemplate.queryForList(
-                "SELECT role FROM app_users_role WHERE user_id = ?", String.class, callerId)));
-        assertEquals(expectedOwnerId, jdbcTemplate.queryForObject(
-                "SELECT owner_id FROM sports_center WHERE id = ?", Long.class, sportsCenterId));
-        assertEquals(expectedAdminIds, jdbcTemplate.queryForList(
-                "SELECT user_id FROM sports_center_admin WHERE sports_center_id = ?", Long.class, sportsCenterId));
-        assertTrue(versionAfterRevocation.get() > originalVersion);
-        Long expectedVersion = versionAfterRevocation.get();
         assertEquals(expectedVersion, jdbcTemplate.queryForObject(
                 "SELECT version FROM sports_center WHERE id = ?", Long.class, sportsCenterId));
     }

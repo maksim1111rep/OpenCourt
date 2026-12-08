@@ -1,6 +1,10 @@
 package com.example.opencourt.sportscenters.concurrency;
 
+import com.example.opencourt.sportscenters.controller.request.create.*;
+import com.example.opencourt.sportscenters.controller.request.update.PatchCourtsRequest;
+import com.example.opencourt.sportscenters.controller.request.update.PatchPhotoRequest;
 import com.example.opencourt.sportscenters.controller.request.update.PatchSportsCenterRequest;
+import com.example.opencourt.sportscenters.controller.request.update.UpdateCourtRequest;
 import com.example.opencourt.sportscenters.controller.request.update.UpdateDayScheduleRequest;
 import com.example.opencourt.sportscenters.mapper.SportsCenterMapper;
 import com.example.opencourt.sportscenters.model.*;
@@ -27,13 +31,17 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mockito;
 import org.mockito.stubbing.Answer;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.core.io.Resource;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -41,13 +49,17 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.util.LinkedMultiValueMap;
+import org.springframework.util.MultiValueMap;
+import org.springframework.web.multipart.MultipartFile;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
+import java.io.IOException;
 import java.time.DayOfWeek;
 import java.time.Duration;
 import java.time.LocalTime;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -62,11 +74,15 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 
 import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 
 @SpringBootTest
 @Testcontainers
@@ -126,7 +142,7 @@ public class SportsCenterConcurrencyIntegrationTest {
                 "encoded-password");
         user.addRole(UserRole.HEAD_ADMIN);
         userId = appUserRepository.save(user).getId();
-        creatorId = user("user15", UserRole.CENTER_CREATOR);
+        creatorId = user("creation-owner", UserRole.CENTER_CREATOR);
     }
 
     @AfterEach
@@ -832,6 +848,215 @@ public class SportsCenterConcurrencyIntegrationTest {
         assertEquals(expectedRoles, savedRoles);
     }
 
+    @Test
+    public void shouldCompensatePhotosWhenCreatorRoleIsRevokedDuringUpload() throws IOException {
+        CreateSportsCenterFixture fixture = createValidFixture();
+        AppUserEntity creator = new AppUserEntity("user15", "encoded-password");
+        creator.addRole(UserRole.CENTER_CREATOR);
+        Long creatorId = appUserRepository.save(creator).getId();
+        List<String> uploadedImageKeys = new ArrayList<>();
+        int expectedUploadCount = 2;
+        Integer expectedCenterCount = 0;
+        Integer expectedPendingUploadCount = 0;
+        Set<String> expectedRoles = Set.of("USER");
+        doAnswer(invocation -> {
+            uploadedImageKeys.add(invocation.getArgument(1, String.class));
+            if (uploadedImageKeys.size() == expectedUploadCount) {
+                userRoleService.removeRole(creatorId, UserRole.CENTER_CREATOR);
+            }
+            return null;
+        }).when(storageService).upload(any(byte[].class), anyString(), anyString());
+
+        assertThrows(AccessDeniedException.class,
+                () -> sportsCenterService.create(fixture.request(), fixture.files(), creatorId));
+
+        assertEquals(expectedUploadCount, uploadedImageKeys.size());
+        for (String imageKey : uploadedImageKeys) {
+            verify(storageService).delete(imageKey);
+            Integer pendingUploadCount = jdbcTemplate.queryForObject(
+                    "SELECT COUNT(*) FROM pending_image_upload WHERE loading_image_key = ?", Integer.class, imageKey);
+            assertEquals(expectedPendingUploadCount, pendingUploadCount);
+        }
+        Integer centerCount = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM sports_center WHERE owner_id = ?", Integer.class, creatorId);
+        Set<String> savedRoles = Set.copyOf(jdbcTemplate.queryForList(
+                "SELECT role FROM app_users_role WHERE user_id = ?", String.class, creatorId));
+        assertEquals(expectedCenterCount, centerCount);
+        assertEquals(expectedRoles, savedRoles);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = UserRole.class, names = {"CENTER_CREATOR", "CENTER_ADMIN"})
+    public void shouldCompensatePhotosWhenPatchAccessIsRevokedDuringUpload(UserRole revokedRole) throws IOException {
+        AppUserEntity caller = new AppUserEntity("patch-" + revokedRole, "encoded-password");
+        caller.addRole(UserRole.CENTER_CREATOR);
+        caller.addRole(revokedRole);
+        Long callerId = appUserRepository.save(caller).getId();
+        String imageKey1 = "patch-" + revokedRole + "-photo1.jpg";
+        String imageKey2 = "patch-" + revokedRole + "-photo2.png";
+        SportsCenterEntity sportsCenter = createSportsCenterWithPhotos(imageKey1, imageKey2);
+        sportsCenter.setOwnerId(revokedRole == UserRole.CENTER_CREATOR ? callerId : userId);
+        sportsCenter = sportsCenterRepository.save(sportsCenter);
+        UUID sportsCenterId = sportsCenter.getId(), courtId = sportsCenter.getCourts().getFirst().getId();
+        Long originalVersion = sportsCenter.getVersion();
+        if (revokedRole == UserRole.CENTER_ADMIN) {
+            jdbcTemplate.update("INSERT INTO sports_center_admin (sports_center_id, user_id) VALUES (?, ?)",
+                    sportsCenterId, callerId);
+        }
+        PatchSportsCenterFixture fixture = createPatchFixture(courtId);
+        String expectedMessage = "User is not an owner or an assigned administrator of the sports center";
+        String expectedCenterName = "Center", expectedCourtName = "Court";
+        Set<String> expectedImageKeys = Set.of(imageKey1, imageKey2);
+        Set<String> expectedRoles = revokedRole == UserRole.CENTER_CREATOR
+                ? Set.of("USER") : Set.of("USER", "CENTER_CREATOR");
+        Long expectedOwnerId = revokedRole == UserRole.CENTER_CREATOR ? null : userId;
+        List<Long> expectedAdminIds = List.of();
+        int expectedUploadCount = 2;
+        Integer expectedPendingCount = 0;
+        List<String> uploadedImageKeys = new ArrayList<>();
+        AtomicLong versionAfterRevocation = new AtomicLong();
+        doAnswer(invocation -> {
+            uploadedImageKeys.add(invocation.getArgument(1, String.class));
+            if (uploadedImageKeys.size() == expectedUploadCount) {
+                userRoleService.removeRole(callerId, revokedRole);
+                versionAfterRevocation.set(jdbcTemplate.queryForObject(
+                        "SELECT version FROM sports_center WHERE id = ?", Long.class, sportsCenterId));
+            }
+            return null;
+        }).when(storageService).upload(any(byte[].class), anyString(), anyString());
+
+        AccessDeniedException exception = assertThrows(AccessDeniedException.class,
+                () -> sportsCenterService.patch(sportsCenterId, fixture.request(), fixture.files(),
+                        originalVersion, callerId));
+
+        assertEquals(expectedMessage, exception.getMessage());
+        assertEquals(expectedUploadCount, uploadedImageKeys.size());
+        for (String imageKey : uploadedImageKeys) {
+            verify(storageService).delete(imageKey);
+            assertEquals(expectedPendingCount, jdbcTemplate.queryForObject(
+                    "SELECT COUNT(*) FROM pending_image_upload WHERE loading_image_key = ?", Integer.class, imageKey));
+            assertEquals(expectedPendingCount, jdbcTemplate.queryForObject(
+                    "SELECT COUNT(*) FROM photos WHERE name = ?", Integer.class, imageKey));
+        }
+        verify(storageService, never()).delete(imageKey1);
+        verify(storageService, never()).delete(imageKey2);
+        assertEquals(expectedCenterName, jdbcTemplate.queryForObject(
+                "SELECT name FROM sports_center WHERE id = ?", String.class, sportsCenterId));
+        assertEquals(expectedCourtName, jdbcTemplate.queryForObject(
+                "SELECT name FROM courts WHERE id = ?", String.class, courtId));
+        assertEquals(expectedImageKeys, Set.copyOf(jdbcTemplate.queryForList(
+                "SELECT name FROM photos WHERE court_id = ?", String.class, courtId)));
+        assertEquals(expectedPendingCount, jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM pending_image_deletion WHERE image_key IN (?, ?)",
+                Integer.class, imageKey1, imageKey2));
+        assertEquals(expectedRoles, Set.copyOf(jdbcTemplate.queryForList(
+                "SELECT role FROM app_users_role WHERE user_id = ?", String.class, callerId)));
+        assertEquals(expectedOwnerId, jdbcTemplate.queryForObject(
+                "SELECT owner_id FROM sports_center WHERE id = ?", Long.class, sportsCenterId));
+        assertEquals(expectedAdminIds, jdbcTemplate.queryForList(
+                "SELECT user_id FROM sports_center_admin WHERE sports_center_id = ?", Long.class, sportsCenterId));
+        assertTrue(versionAfterRevocation.get() > originalVersion);
+        Long expectedVersion = versionAfterRevocation.get();
+        assertEquals(expectedVersion, jdbcTemplate.queryForObject(
+                "SELECT version FROM sports_center WHERE id = ?", Long.class, sportsCenterId));
+    }
+
+    private PatchSportsCenterFixture createPatchFixture(UUID courtId) throws IOException {
+        UUID tempId1 = UUID.randomUUID(), tempId2 = UUID.randomUUID();
+        byte[] photoBytes1 = new ClassPathResource("images/image_bytes_validator_test.jpg").getContentAsByteArray();
+        byte[] photoBytes2 = new ClassPathResource("images/image_bytes_validator_test.png").getContentAsByteArray();
+        MockMultipartFile file1 = new MockMultipartFile(tempId1.toString(), "photo1.jpg", "image/jpeg", photoBytes1);
+        MockMultipartFile file2 = new MockMultipartFile(tempId2.toString(), "photo2.png", "image/png", photoBytes2);
+        MultiValueMap<String, MultipartFile> files = new LinkedMultiValueMap<>();
+        files.add(tempId1.toString(), file1);
+        files.add(tempId2.toString(), file2);
+        PatchPhotoRequest photo1 = new PatchPhotoRequest();
+        photo1.setTempId(tempId1);
+        photo1.setPosition((short) 1);
+        PatchPhotoRequest photo2 = new PatchPhotoRequest();
+        photo2.setTempId(tempId2);
+        photo2.setPosition((short) 2);
+        UpdateCourtRequest court = new UpdateCourtRequest();
+        court.setId(courtId);
+        court.setName("Updated Court");
+        court.setPhotos(List.of(photo1, photo2));
+        PatchCourtsRequest courts = new PatchCourtsRequest();
+        courts.setUpdate(List.of(court));
+        PatchSportsCenterRequest request = new PatchSportsCenterRequest();
+        request.setName("Updated Center");
+        request.setCourts(courts);
+        return new PatchSportsCenterFixture(request, files);
+    }
+
+    private CreateSportsCenterFixture createValidFixture() throws IOException {
+        LocalTime startTime1 = LocalTime.of(9, 0), endTime1 = LocalTime.of(12, 0);
+        LocalTime startTime2 = LocalTime.of(13, 0), endTime2 = LocalTime.of(18, 0);
+        CreateTimeRangeRequest timeRangeRequest1 = new CreateTimeRangeRequest(startTime1, endTime1);
+        CreateTimeRangeRequest timeRangeRequest2 = new CreateTimeRangeRequest(startTime2, endTime2);
+        List<CreateDayScheduleRequest> weekScheduleRequests = List.of(
+                new CreateDayScheduleRequest(DayOfWeek.MONDAY, DayType.WORK_DAY,
+                        List.of(timeRangeRequest1, timeRangeRequest2)),
+                new CreateDayScheduleRequest(DayOfWeek.TUESDAY, DayType.DAY_OFF, List.of()),
+                new CreateDayScheduleRequest(DayOfWeek.WEDNESDAY, DayType.DAY_OFF, List.of()),
+                new CreateDayScheduleRequest(DayOfWeek.THURSDAY, DayType.OPEN_24_HOURS, List.of()),
+                new CreateDayScheduleRequest(DayOfWeek.FRIDAY, DayType.OPEN_24_HOURS, List.of()),
+                new CreateDayScheduleRequest(DayOfWeek.SATURDAY, DayType.DAY_OFF, List.of()),
+                new CreateDayScheduleRequest(DayOfWeek.SUNDAY, DayType.OPEN_24_HOURS, List.of()));
+
+        UUID tempId1 = UUID.randomUUID(), tempId2 = UUID.randomUUID();
+        Short photoPosition1 = 1, photoPosition2 = 2;
+        CreatePhotoRequest photoRequest1 = new CreatePhotoRequest(tempId1, photoPosition1);
+        CreatePhotoRequest photoRequest2 = new CreatePhotoRequest(tempId2, photoPosition2);
+        Resource photoResource1 = new ClassPathResource("images/image_bytes_validator_test.jpg");
+        Resource photoResource2 = new ClassPathResource("images/image_bytes_validator_test.png");
+        byte[] photoBytes1 = photoResource1.getContentAsByteArray();
+        byte[] photoBytes2 = photoResource2.getContentAsByteArray();
+        String mimeType1 = "image/jpeg", mimeType2 = "image/png";
+        MockMultipartFile photoFile1 = new MockMultipartFile(tempId1.toString(), "photo1.jpg", mimeType1, photoBytes1);
+        MockMultipartFile photoFile2 = new MockMultipartFile(tempId2.toString(), "photo2.png", mimeType2, photoBytes2);
+        MultiValueMap<String, MultipartFile> files = new LinkedMultiValueMap<>();
+        files.add(tempId1.toString(), photoFile1);
+        files.add(tempId2.toString(), photoFile2);
+
+        String courtName1 = "Court 1", courtName2 = "Court 2";
+        Short courtPosition1 = 1, courtPosition2 = 2, courtHeight1 = 305, courtHeight2 = 295;
+        CourtType courtType1 = CourtType.INDOOR;
+        CourtConfiguration courtConfiguration1 = CourtConfiguration.TWO_HOOPS;
+        CourtMaterial courtMaterial1 = CourtMaterial.WOOD;
+        Boolean courtLighting1 = true;
+        CourtMarking courtMarking1 = CourtMarking.BASKETBALL_ONLY;
+        CreateCourtRequest courtRequest1 = new CreateCourtRequest(
+                courtName1, courtPosition1, courtType1, courtConfiguration1, courtMaterial1,
+                courtLighting1, courtHeight1, courtMarking1, List.of(photoRequest1, photoRequest2));
+        CreateCourtRequest courtRequest2 = new CreateCourtRequest(
+                courtName2, courtPosition2, null, null, null, null, courtHeight2, null, List.of());
+        List<CreateCourtRequest> courtRequests = List.of(courtRequest1, courtRequest2);
+
+        String sportsCenterName = "Center", sportsCenterCity = "Moscow";
+        String sportsCenterAddress = "Lenina 1", sportsCenterPhone = "+79001234589";
+        CreateSportsCenterRequest sportsCenterRequest = new CreateSportsCenterRequest(
+                sportsCenterName, sportsCenterCity, sportsCenterAddress, weekScheduleRequests,
+                sportsCenterPhone, courtRequests);
+
+        Map<DayOfWeek, ExpectedDaySchedule> expectedWeekSchedule = Map.of(
+                DayOfWeek.MONDAY, new ExpectedDaySchedule(
+                        DayScheduleWorkDay.class,
+                        List.of(
+                                new ExpectedTimeRange(startTime1, endTime1),
+                                new ExpectedTimeRange(startTime2, endTime2))),
+                DayOfWeek.TUESDAY, new ExpectedDaySchedule(DayScheduleDayOff.class, List.of()),
+                DayOfWeek.WEDNESDAY, new ExpectedDaySchedule(DayScheduleDayOff.class, List.of()),
+                DayOfWeek.THURSDAY, new ExpectedDaySchedule(DayScheduleOpen24Hours.class, List.of()),
+                DayOfWeek.FRIDAY, new ExpectedDaySchedule(DayScheduleOpen24Hours.class, List.of()),
+                DayOfWeek.SATURDAY, new ExpectedDaySchedule(DayScheduleDayOff.class, List.of()),
+                DayOfWeek.SUNDAY, new ExpectedDaySchedule(DayScheduleOpen24Hours.class, List.of()));
+        List<ExpectedCourt> expectedCourts = List.of(
+                new ExpectedCourt(courtName1, List.of("jpeg", "png")),
+                new ExpectedCourt(courtName2, List.of()));
+
+        return new CreateSportsCenterFixture(sportsCenterRequest, files, expectedWeekSchedule, expectedCourts);
+    }
+
     private int backendPid() {
         return jdbcTemplate.queryForObject("SELECT pg_backend_pid()", Integer.class);
     }
@@ -990,4 +1215,30 @@ public class SportsCenterConcurrencyIntegrationTest {
 
     private record CenterState(long version, boolean approved, Long ownerId, String name,
                                String city, String address, String phone) {}
+
+    private record ExpectedTimeRange(LocalTime startTime, LocalTime endTime) {
+    }
+
+    private record ExpectedDaySchedule(
+            Class<? extends DaySchedule> type,
+            List<ExpectedTimeRange> timeRanges
+    ) {
+    }
+
+    private record ExpectedCourt(String name, List<String> photoExtensions) {
+    }
+
+    private record CreateSportsCenterFixture(
+            CreateSportsCenterRequest request,
+            MultiValueMap<String, MultipartFile> files,
+            Map<DayOfWeek, ExpectedDaySchedule> expectedWeekSchedule,
+            List<ExpectedCourt> expectedCourts
+    ) {
+    }
+
+    private record PatchSportsCenterFixture(
+            PatchSportsCenterRequest request,
+            MultiValueMap<String, MultipartFile> files
+    ) {
+    }
 }
