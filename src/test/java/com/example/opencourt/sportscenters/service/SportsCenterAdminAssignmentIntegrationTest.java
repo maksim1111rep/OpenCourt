@@ -14,8 +14,12 @@ import com.example.opencourt.storage.StorageService;
 import com.example.opencourt.user.model.UserRole;
 import com.example.opencourt.user.persistence.AppUserEntity;
 import com.example.opencourt.user.repository.AppUserRepository;
+import com.example.opencourt.user.service.UserRoleService;
+import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mockito;
 import org.mockito.stubbing.Answer;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -25,6 +29,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
@@ -50,6 +56,7 @@ import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.doAnswer;
@@ -63,14 +70,17 @@ public class SportsCenterAdminAssignmentIntegrationTest {
     @ServiceConnection
     private static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:18");
 
-    @Autowired
+    @MockitoSpyBean
     private SportsCenterService sportsCenterService;
 
-    @Autowired
+    @MockitoSpyBean
     private AppUserRepository appUserRepository;
 
     @MockitoSpyBean
     private SportsCenterRepository sportsCenterRepository;
+
+    @Autowired
+    private UserRoleService userRoleService;
 
     @Autowired
     private SportsCenterApplier sportsCenterApplier;
@@ -78,12 +88,174 @@ public class SportsCenterAdminAssignmentIntegrationTest {
     @Autowired
     private JdbcTemplate jdbcTemplate;
 
+    @Autowired
+    private EntityManager entityManager;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
+
     @MockitoBean
     private StorageService storageService;
 
     @AfterEach
     public void clearTables() {
         jdbcTemplate.execute("TRUNCATE TABLE sports_center, app_users CASCADE");
+    }
+
+    @Test
+    public void shouldPersistAssignmentAndIncrementCenterVersion() {
+        Long ownerId = user("owner", UserRole.CENTER_CREATOR);
+        Long assignedUserId = user("user1", UserRole.CENTER_CREATOR);
+        Long existingAdminId = user("admin", UserRole.CENTER_ADMIN);
+        UUID centerId = sportsCenter("Center", ownerId, Set.of(existingAdminId));
+        UUID otherCenterId = sportsCenter("Other Center", ownerId, Set.of(existingAdminId));
+        long originalVersion = centerVersion(centerId), otherCenterVersion = centerVersion(otherCenterId);
+        Set<String> expectedRoles = Set.of("USER", "CENTER_CREATOR", "CENTER_ADMIN");
+        Set<Long> expectedAdmins = Set.of(existingAdminId, assignedUserId);
+        Set<Long> expectedOtherAdmins = Set.of(existingAdminId);
+
+        assertDoesNotThrow(() -> sportsCenterService.assignAdmin(centerId, assignedUserId, originalVersion, ownerId));
+
+        assertEquals(expectedRoles, roles(assignedUserId));
+        assertEquals(expectedAdmins, adminIds(centerId));
+        assertTrue(centerVersion(centerId) > originalVersion);
+        assertFalse(jdbcTemplate.queryForObject(
+                "SELECT approved FROM sports_center WHERE id = ?", Boolean.class, centerId));
+        assertEquals(expectedOtherAdmins, adminIds(otherCenterId));
+        assertEquals(otherCenterVersion, centerVersion(otherCenterId));
+    }
+
+    @Test
+    public void shouldPreserveDataWhenAssignmentIsRepeatedWithCurrentVersion() {
+        Long ownerId = user("owner", UserRole.CENTER_CREATOR);
+        Long assignedUserId = user("user1");
+        UUID centerId = sportsCenter("Center", ownerId, Set.of());
+        long originalVersion = centerVersion(centerId);
+        assertDoesNotThrow(() -> sportsCenterService.assignAdmin(centerId, assignedUserId, originalVersion, ownerId));
+        long expectedCenterVersion = centerVersion(centerId), expectedUserVersion = userVersion(assignedUserId);
+        Set<String> expectedRoles = Set.of("USER", "CENTER_ADMIN");
+        Set<Long> expectedAdmins = Set.of(assignedUserId);
+        int expectedAssignmentCount = 1;
+
+        assertDoesNotThrow(() -> sportsCenterService.assignAdmin(
+                centerId, assignedUserId, expectedCenterVersion, ownerId));
+
+        assertEquals(expectedRoles, roles(assignedUserId));
+        assertEquals(expectedAdmins, adminIds(centerId));
+        assertEquals(expectedAssignmentCount, jdbcTemplate.queryForObject("""
+                SELECT COUNT(*) FROM sports_center_admin WHERE sports_center_id = ? AND user_id = ?
+                """, Integer.class, centerId, assignedUserId));
+        assertEquals(expectedCenterVersion, centerVersion(centerId));
+        assertEquals(expectedUserVersion, userVersion(assignedUserId));
+    }
+
+    @Test
+    public void shouldRejectRepeatedAssignmentWhenVersionIsStale() {
+        Long ownerId = user("owner", UserRole.CENTER_CREATOR);
+        Long assignedUserId = user("user1");
+        UUID centerId = sportsCenter("Center", ownerId, Set.of());
+        long originalVersion = centerVersion(centerId);
+        assertDoesNotThrow(() -> sportsCenterService.assignAdmin(centerId, assignedUserId, originalVersion, ownerId));
+        long expectedCenterVersion = centerVersion(centerId), expectedUserVersion = userVersion(assignedUserId);
+        Set<String> expectedRoles = Set.of("USER", "CENTER_ADMIN");
+        Set<Long> expectedAdmins = Set.of(assignedUserId);
+
+        assertThrows(SportsCenterVersionConflictException.class,
+                () -> sportsCenterService.assignAdmin(centerId, assignedUserId, originalVersion, ownerId));
+
+        assertEquals(expectedRoles, roles(assignedUserId));
+        assertEquals(expectedAdmins, adminIds(centerId));
+        assertEquals(expectedCenterVersion, centerVersion(centerId));
+        assertEquals(expectedUserVersion, userVersion(assignedUserId));
+    }
+
+    @Test
+    public void shouldRollbackAssignmentWhenTransactionFails() {
+        Long ownerId = user("owner", UserRole.CENTER_CREATOR);
+        Long assignedUserId = user("user1", UserRole.CENTER_CREATOR);
+        Long existingAdminId = user("admin", UserRole.CENTER_ADMIN);
+        UUID centerId = sportsCenter("Center", ownerId, Set.of(existingAdminId));
+        long expectedCenterVersion = centerVersion(centerId), expectedUserVersion = userVersion(assignedUserId);
+        Set<String> expectedRoles = Set.of("USER", "CENTER_CREATOR");
+        Set<String> flushedRoles = Set.of("USER", "CENTER_CREATOR", "CENTER_ADMIN");
+        Set<Long> expectedAdmins = Set.of(existingAdminId), flushedAdmins = Set.of(existingAdminId, assignedUserId);
+        RuntimeException expectedException = new IllegalStateException("Assignment failed");
+        doAnswer(invocation -> {
+            invocation.callRealMethod();
+            entityManager.flush();
+            assertEquals(flushedRoles, roles(assignedUserId));
+            assertEquals(flushedAdmins, adminIds(centerId));
+            assertTrue(centerVersion(centerId) > expectedCenterVersion);
+            assertTrue(userVersion(assignedUserId) > expectedUserVersion);
+            throw expectedException;
+        }).when(sportsCenterService).assignAdmin(centerId, assignedUserId, expectedCenterVersion, ownerId);
+
+        RuntimeException actualException = assertThrows(RuntimeException.class,
+                () -> sportsCenterService.assignAdmin(centerId, assignedUserId, expectedCenterVersion, ownerId));
+
+        assertSame(expectedException, actualException);
+        assertEquals(expectedRoles, roles(assignedUserId));
+        assertEquals(expectedAdmins, adminIds(centerId));
+        assertEquals(expectedCenterVersion, centerVersion(centerId));
+        assertEquals(expectedUserVersion, userVersion(assignedUserId));
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    public void shouldWaitWhenAssignmentParticipantIsLocked(boolean lockRequestingUser) throws Exception {
+        Long ownerId = user("owner", UserRole.CENTER_CREATOR);
+        Long assignedUserId = user("user1");
+        Long lockedUserId = lockRequestingUser ? ownerId : assignedUserId;
+        UUID centerId = sportsCenter("Center", ownerId, Set.of());
+        long originalVersion = centerVersion(centerId);
+        Set<String> expectedRoles = Set.of("USER", "CENTER_ADMIN");
+        Set<Long> expectedAdmins = Set.of(assignedUserId);
+        CountDownLatch userLocked = new CountDownLatch(1), releaseUser = new CountDownLatch(1);
+        AtomicInteger blockingPid = new AtomicInteger(), assignmentPid = new AtomicInteger();
+        AtomicBoolean centerLookupStarted = new AtomicBoolean();
+        Answer<?> userRepositoryAnswer =
+                Mockito.mockingDetails(appUserRepository).getMockCreationSettings().getDefaultAnswer();
+        Answer<?> centerRepositoryAnswer =
+                Mockito.mockingDetails(sportsCenterRepository).getMockCreationSettings().getDefaultAnswer();
+        doAnswer(invocation -> {
+            assignmentPid.set(backendPid());
+            return userRepositoryAnswer.answer(invocation);
+        }).when(appUserRepository).findByIdForNoKeyUpdate(lockedUserId);
+        doAnswer(invocation -> {
+            centerLookupStarted.set(true);
+            return centerRepositoryAnswer.answer(invocation);
+        }).when(sportsCenterRepository).findByIdForUpdate(centerId);
+        TransactionTemplate transaction = new TransactionTemplate(transactionManager);
+
+        try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
+            Future<?> holder = executor.submit(() -> transaction.executeWithoutResult(status -> {
+                appUserRepository.findByIdForShare(lockedUserId).orElseThrow();
+                blockingPid.set(backendPid());
+                userLocked.countDown();
+                awaitRelease(releaseUser);
+            }));
+            try {
+                assertTrue(userLocked.await(5, TimeUnit.SECONDS), "User was not locked");
+                Future<?> assignment = executor.submit(
+                        () -> sportsCenterService.assignAdmin(centerId, assignedUserId, originalVersion, ownerId));
+                await()
+                        .atMost(Duration.ofSeconds(5))
+                        .until(() -> isBlockedBy(assignmentPid.get(), blockingPid.get()));
+                assertFalse(holder.isDone());
+                assertFalse(assignment.isDone());
+                assertFalse(centerLookupStarted.get());
+                releaseUser.countDown();
+
+                assertDoesNotThrow(() -> holder.get(5, TimeUnit.SECONDS));
+                assertDoesNotThrow(() -> assignment.get(5, TimeUnit.SECONDS));
+            } finally {
+                releaseUser.countDown();
+            }
+        }
+
+        assertEquals(expectedRoles, roles(assignedUserId));
+        assertEquals(expectedAdmins, adminIds(centerId));
+        assertTrue(centerVersion(centerId) > originalVersion);
     }
 
     @Test
@@ -148,12 +320,77 @@ public class SportsCenterAdminAssignmentIntegrationTest {
         assertEquals(expectedUserVersion, userVersion(assignedUserId));
     }
 
+    @Test
+    public void shouldRemoveAssignmentWhenRoleRevocationRunsAfterAssignment() throws Exception {
+        Long ownerId = user("owner", UserRole.CENTER_CREATOR);
+        Long assignedUserId = user("user1", UserRole.CENTER_CREATOR);
+        Long existingAdminId = user("admin", UserRole.CENTER_ADMIN);
+        UUID centerId = sportsCenter("Center", ownerId, Set.of(existingAdminId));
+        long originalVersion = centerVersion(centerId);
+        Set<String> expectedRoles = Set.of("USER", "CENTER_CREATOR");
+        Set<Long> expectedAdmins = Set.of(existingAdminId);
+        CountDownLatch assignmentLocked = new CountDownLatch(1), finishAssignment = new CountDownLatch(1);
+        AtomicInteger assignmentPid = new AtomicInteger(), revocationPid = new AtomicInteger();
+        AtomicBoolean firstUserLock = new AtomicBoolean(true);
+        Answer<?> userRepositoryAnswer =
+                Mockito.mockingDetails(appUserRepository).getMockCreationSettings().getDefaultAnswer();
+        Answer<?> centerRepositoryAnswer =
+                Mockito.mockingDetails(sportsCenterRepository).getMockCreationSettings().getDefaultAnswer();
+        doAnswer(invocation -> {
+            if (!firstUserLock.compareAndSet(true, false)) {
+                revocationPid.set(backendPid());
+            }
+            return userRepositoryAnswer.answer(invocation);
+        }).when(appUserRepository).findByIdForNoKeyUpdate(assignedUserId);
+        doAnswer(invocation -> {
+            Object result = centerRepositoryAnswer.answer(invocation);
+            assignmentPid.set(backendPid());
+            assignmentLocked.countDown();
+            awaitRelease(finishAssignment);
+            return result;
+        }).when(sportsCenterRepository).findByIdForUpdate(centerId);
+
+        try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
+            Future<?> assignment = executor.submit(
+                    () -> sportsCenterService.assignAdmin(centerId, assignedUserId, originalVersion, ownerId));
+            try {
+                assertTrue(assignmentLocked.await(5, TimeUnit.SECONDS), "Assignment did not lock the center");
+                Future<?> revocation = executor.submit(
+                        () -> userRoleService.removeRole(assignedUserId, UserRole.CENTER_ADMIN));
+                await()
+                        .atMost(Duration.ofSeconds(5))
+                        .until(() -> isBlockedBy(revocationPid.get(), assignmentPid.get()));
+                assertFalse(assignment.isDone());
+                assertFalse(revocation.isDone());
+                finishAssignment.countDown();
+
+                assertDoesNotThrow(() -> assignment.get(5, TimeUnit.SECONDS));
+                assertDoesNotThrow(() -> revocation.get(5, TimeUnit.SECONDS));
+            } finally {
+                finishAssignment.countDown();
+            }
+        }
+
+        assertEquals(expectedRoles, roles(assignedUserId));
+        assertEquals(expectedAdmins, adminIds(centerId));
+        assertTrue(centerVersion(centerId) > originalVersion);
+    }
+
     private Long user(String username, UserRole... roles) {
         AppUserEntity user = new AppUserEntity(username, "encoded-password");
         for (UserRole role : roles) {
             user.addRole(role);
         }
         return appUserRepository.save(user).getId();
+    }
+
+    private UUID sportsCenter(String name, Long ownerId, Set<Long> adminIds) {
+        SportsCenterEntity center = new SportsCenterEntity(name, "Moscow", "Lenina 1", "+79001234567");
+        center.setOwnerId(ownerId);
+        for (Long adminId : adminIds) {
+            center.addAdmin(adminId);
+        }
+        return sportsCenterRepository.save(center).getId();
     }
 
     private SportsCenter sportsCenterWithSchedule(Long ownerId) {
