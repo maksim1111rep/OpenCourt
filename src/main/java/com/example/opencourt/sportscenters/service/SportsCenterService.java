@@ -113,9 +113,10 @@ public class SportsCenterService {
         return returnedSportsCenter;
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public Optional<SportsCenter> get(UUID sportsCenterId) {
-        Optional<SportsCenterEntity> approvedCenter = sportsCenterRepository.findByIdAndApprovedTrue(sportsCenterId);
+        Optional<SportsCenterEntity> approvedCenter =
+                sportsCenterRepository.findByIdAndApprovedTrueForShare(sportsCenterId);
         if (approvedCenter.isEmpty()) {
             return Optional.empty();
         }

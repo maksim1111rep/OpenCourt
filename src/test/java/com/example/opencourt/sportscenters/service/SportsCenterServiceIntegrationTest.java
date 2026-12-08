@@ -234,7 +234,7 @@ public class SportsCenterServiceIntegrationTest {
         SportsCenterEntity sportsCenterEntity = createSportsCenterWithPhotos(imageKey1, imageKey2);
         UUID sportsCenterId = sportsCenterEntity.getId();
         sportsCenterEntity.approve();
-        sportsCenterRepository.save(sportsCenterEntity);
+        Long expectedVersion = sportsCenterRepository.save(sportsCenterEntity).getVersion();
 
         Optional<SportsCenter> optionalSportsCenter = assertDoesNotThrow(() -> sportsCenterService.get(sportsCenterId));
         assertTrue(optionalSportsCenter.isPresent());
@@ -248,6 +248,9 @@ public class SportsCenterServiceIntegrationTest {
         assertEquals(1, mondaySchedule.ranges().size());
         assertEquals(1, sportsCenter.courts().size());
         assertEquals(2, sportsCenter.courts().getFirst().photos().size());
+        assertEquals(expectedVersion, sportsCenter.version());
+        assertEquals(expectedVersion, jdbcTemplate.queryForObject(
+                "SELECT version FROM sports_center WHERE id = ?", Long.class, sportsCenterId));
     }
 
     @Test
@@ -255,6 +258,15 @@ public class SportsCenterServiceIntegrationTest {
         SportsCenterEntity pendingCenter = createSportsCenterWithPhotos("get-pending1.jpg", "get-pending2.png");
 
         Optional<SportsCenter> result = assertDoesNotThrow(() -> sportsCenterService.get(pendingCenter.getId()));
+
+        assertTrue(result.isEmpty());
+    }
+
+    @Test
+    public void shouldReturnEmptyWhenSportsCenterDoesNotExist() {
+        UUID sportsCenterId = UUID.randomUUID();
+
+        Optional<SportsCenter> result = assertDoesNotThrow(() -> sportsCenterService.get(sportsCenterId));
 
         assertTrue(result.isEmpty());
     }

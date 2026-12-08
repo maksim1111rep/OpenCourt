@@ -13,7 +13,11 @@ import java.util.UUID;
 
 public interface SportsCenterRepository extends CrudRepository<SportsCenterEntity, UUID> {
 
-    Optional<SportsCenterEntity> findByIdAndApprovedTrue(UUID id);
+    @Query(value = "SELECT * FROM sports_center WHERE id = :id FOR SHARE", nativeQuery = true)
+    Optional<SportsCenterEntity> findByIdForShare(@Param("id") UUID id);
+
+    @Query(value = "SELECT * FROM sports_center WHERE id = :id AND approved = true FOR SHARE", nativeQuery = true)
+    Optional<SportsCenterEntity> findByIdAndApprovedTrueForShare(@Param("id") UUID id);
 
     @Query(value = "SELECT * FROM sports_center WHERE id = :id FOR UPDATE", nativeQuery = true)
     Optional<SportsCenterEntity> findByIdForUpdate(@Param("id") UUID id);

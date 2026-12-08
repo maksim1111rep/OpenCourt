@@ -137,26 +137,27 @@ public class SportsCenterServiceTest {
         SportsCenterEntity sportsCenterEntity = new SportsCenterEntity();
         sportsCenterEntity.approve();
         SportsCenter expectedSportsCenter = mock(SportsCenter.class);
-        when(sportsCenterRepository.findByIdAndApprovedTrue(sportsCenterId)).thenReturn(Optional.of(sportsCenterEntity));
+        when(sportsCenterRepository.findByIdAndApprovedTrueForShare(sportsCenterId))
+                .thenReturn(Optional.of(sportsCenterEntity));
         when(sportsCenterMapper.toModel(same(sportsCenterEntity))).thenReturn(expectedSportsCenter);
 
         Optional<SportsCenter> result = sportsCenterService.get(sportsCenterId);
 
         assertTrue(result.isPresent());
         assertSame(expectedSportsCenter, result.get());
-        verify(sportsCenterRepository).findByIdAndApprovedTrue(sportsCenterId);
+        verify(sportsCenterRepository).findByIdAndApprovedTrueForShare(sportsCenterId);
         verify(sportsCenterMapper).toModel(same(sportsCenterEntity));
     }
 
     @Test
     public void shouldReturnEmptyWhenNoApprovedCenterIsFound() {
         UUID sportsCenterId = UUID.randomUUID();
-        when(sportsCenterRepository.findByIdAndApprovedTrue(sportsCenterId)).thenReturn(Optional.empty());
+        when(sportsCenterRepository.findByIdAndApprovedTrueForShare(sportsCenterId)).thenReturn(Optional.empty());
 
         Optional<SportsCenter> result = sportsCenterService.get(sportsCenterId);
 
         assertTrue(result.isEmpty());
-        verify(sportsCenterRepository).findByIdAndApprovedTrue(sportsCenterId);
+        verify(sportsCenterRepository).findByIdAndApprovedTrueForShare(sportsCenterId);
         verifyNoInteractions(sportsCenterMapper);
     }
 
