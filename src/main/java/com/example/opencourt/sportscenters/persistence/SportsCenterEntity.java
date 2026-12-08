@@ -101,6 +101,10 @@ public class SportsCenterEntity {
         return Set.copyOf(adminIds);
     }
 
+    public void addAdmin(Long userId) {
+        adminIds.add(userId);
+    }
+
     public void removeAdmin(Long userId) {
         adminIds.remove(userId);
     }

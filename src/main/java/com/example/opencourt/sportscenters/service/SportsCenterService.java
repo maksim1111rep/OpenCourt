@@ -6,8 +6,13 @@ import com.example.opencourt.sportscenters.mapper.SportsCenterMapper;
 import com.example.opencourt.sportscenters.model.SportsCenter;
 import com.example.opencourt.sportscenters.persistence.SportsCenterEntity;
 import com.example.opencourt.sportscenters.repository.SportsCenterRepository;
+import com.example.opencourt.sportscenters.service.assignment.SportsCenterAdminAssignmentValidator;
+import com.example.opencourt.sportscenters.service.assignment.access.SportsCenterAdminAssignmentAccessRule;
 import com.example.opencourt.sportscenters.service.creation.SportsCenterCreationTransaction;
 import com.example.opencourt.sportscenters.service.deletion.SportsCenterDeletionTransaction;
+import com.example.opencourt.sportscenters.service.exception.SportsCenterNotFoundException;
+import com.example.opencourt.sportscenters.service.exception.SportsCenterVersionConflictException;
+import com.example.opencourt.sportscenters.service.exception.SportsCenterVersionRequiredException;
 import com.example.opencourt.sportscenters.service.patch.access.SportsCenterPatchAccessPrecheck;
 import com.example.opencourt.sportscenters.service.patch.apply.SportsCenterApplier;
 import com.example.opencourt.sportscenters.service.patch.apply.SportsCenterApplyResult;
@@ -16,7 +21,12 @@ import com.example.opencourt.sportscenters.upload.PreparedPhotoMetadata;
 import com.example.opencourt.sportscenters.validation.PhotoUploadRequestValidator;
 import com.example.opencourt.sportscenters.validation.UniqueDayOfWeekValidator;
 import com.example.opencourt.sportscenters.validation.UniquePatchRequestIdentifiersValidator;
+import com.example.opencourt.user.model.UserRole;
+import com.example.opencourt.user.persistence.AppUserEntity;
+import com.example.opencourt.user.repository.AppUserRepository;
+import com.example.opencourt.user.service.exception.UserNotFoundException;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.MultiValueMap;
@@ -42,6 +52,9 @@ public class SportsCenterService {
     private final SportsCenterDeletionTransaction sportsCenterDeletionTransaction;
     private final SportsCenterCreationTransaction sportsCenterCreationTransaction;
     private final SportsCenterPatchAccessPrecheck sportsCenterPatchAccessPrecheck;
+    private final AppUserRepository appUserRepository;
+    private final List<SportsCenterAdminAssignmentAccessRule> assignmentAccessRules;
+    private final SportsCenterAdminAssignmentValidator assignmentValidator;
 
     @Autowired
     public SportsCenterService(SportsCenterMapper sportsCenterMapper, PhotoUploadRequestValidator uploadValidator,
@@ -51,7 +64,10 @@ public class SportsCenterService {
                                PhotoCoordinator photoCoordinator, SportsCenterRepository sportsCenterRepository,
                                SportsCenterDeletionTransaction sportsCenterDeletionTransaction,
                                SportsCenterCreationTransaction sportsCenterCreationTransaction,
-                               SportsCenterPatchAccessPrecheck sportsCenterPatchAccessPrecheck) {
+                               SportsCenterPatchAccessPrecheck sportsCenterPatchAccessPrecheck,
+                               AppUserRepository appUserRepository,
+                               List<SportsCenterAdminAssignmentAccessRule> assignmentAccessRules,
+                               SportsCenterAdminAssignmentValidator assignmentValidator) {
         this.sportsCenterMapper = sportsCenterMapper;
         this.uploadValidator = uploadValidator;
         this.uniqueDayOfWeekValidator = uniqueDayOfWeekValidator;
@@ -63,6 +79,9 @@ public class SportsCenterService {
         this.sportsCenterDeletionTransaction = sportsCenterDeletionTransaction;
         this.sportsCenterCreationTransaction = sportsCenterCreationTransaction;
         this.sportsCenterPatchAccessPrecheck = sportsCenterPatchAccessPrecheck;
+        this.appUserRepository = appUserRepository;
+        this.assignmentAccessRules = assignmentAccessRules;
+        this.assignmentValidator = assignmentValidator;
     }
 
     public SportsCenter create(CreateSportsCenterRequest request, MultiValueMap<String, MultipartFile> filesString,
@@ -139,6 +158,41 @@ public class SportsCenterService {
     public void delete(UUID sportsCenterId, Long expectedVersion, Long userId) {
         List<String> imageKeys = sportsCenterDeletionTransaction.delete(sportsCenterId, expectedVersion, userId);
         photoCoordinator.delete(imageKeys);
+    }
+
+    @Transactional
+    public void assignAdmin(UUID sportsCenterId, Long assignedUserId, Long expectedVersion, Long requestingUserId) {
+        Optional<AppUserEntity> optionalRequestingUser;
+        Optional<AppUserEntity> optionalAssignedUser;
+        if (requestingUserId.equals(assignedUserId)) {
+            optionalRequestingUser = appUserRepository.findByIdForUpdate(requestingUserId);
+            optionalAssignedUser = optionalRequestingUser;
+        } else if (requestingUserId < assignedUserId) {
+            optionalRequestingUser = appUserRepository.findByIdForUpdate(requestingUserId);
+            optionalAssignedUser = appUserRepository.findByIdForUpdate(assignedUserId);
+        } else {
+            optionalAssignedUser = appUserRepository.findByIdForUpdate(assignedUserId);
+            optionalRequestingUser = appUserRepository.findByIdForUpdate(requestingUserId);
+        }
+        AppUserEntity requestingUser = optionalRequestingUser
+                .orElseThrow(() -> new AccessDeniedException("User was not found"));
+
+        SportsCenterEntity sportsCenter = sportsCenterRepository.findByIdForUpdate(sportsCenterId)
+                .orElseThrow(() -> new SportsCenterNotFoundException(sportsCenterId));
+        if (assignmentAccessRules.stream().noneMatch(rule -> rule.allows(requestingUser, sportsCenter))) {
+            throw new AccessDeniedException("User does not have permission to assign a sports center administrator");
+        }
+        if (expectedVersion == null) {
+            throw new SportsCenterVersionRequiredException();
+        }
+        if (!expectedVersion.equals(sportsCenter.getVersion())) {
+            throw new SportsCenterVersionConflictException();
+        }
+
+        AppUserEntity assignedUser = optionalAssignedUser.orElseThrow(() -> new UserNotFoundException(assignedUserId));
+        assignmentValidator.validate(assignedUser, sportsCenter);
+        assignedUser.addRole(UserRole.CENTER_ADMIN);
+        sportsCenter.addAdmin(assignedUserId);
     }
 
     private PreparedPhotoMetadata preparePhotoMetadata(MultipartFile file) throws IOException {
