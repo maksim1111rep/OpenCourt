@@ -16,6 +16,9 @@ import com.example.opencourt.user.model.UserRole;
 import com.example.opencourt.user.persistence.AppUserEntity;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
@@ -44,6 +47,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -98,6 +102,51 @@ public class SecuritySessionIntegrationTest {
     public void clearTables() {
         jdbcTemplate.execute("TRUNCATE TABLE auth_refresh_tokens, auth_sessions, app_users_role, app_users, "
                 + "sports_center CASCADE");
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    public void shouldReturnAdminSportsCenterWhenSenderHasHeadAdminRoleOverHttp(boolean approved) throws Exception {
+        AuthenticatedUser headAdmin = registerUser("head-admin", UserRole.HEAD_ADMIN);
+        AuthenticatedUser owner = registerUser("owner", UserRole.CENTER_CREATOR);
+        UUID sportsCenterId = createSportsCenter(owner.authorization());
+        jdbcTemplate.update("UPDATE sports_center SET approved = ? WHERE id = ?", approved, sportsCenterId);
+        String expectedName = "Center", expectedCity = "Moscow", expectedAddress = "Lenina 1";
+
+        assertDoesNotThrow(() -> mockMvc.perform(get("/admin/sports-centers/{id}", sportsCenterId)
+                        .header(HttpHeaders.AUTHORIZATION, headAdmin.authorization())))
+                .andExpectAll(status().isOk(), content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON),
+                        jsonPath("$.id").value(sportsCenterId.toString()), jsonPath("$.approved").value(approved),
+                        jsonPath("$.ownerId").value(owner.id()), jsonPath("$.name").value(expectedName),
+                        jsonPath("$.city").value(expectedCity), jsonPath("$.address").value(expectedAddress));
+    }
+
+    @ParameterizedTest
+    @MethodSource("nonHeadAdminAdditionalRoles")
+    public void shouldRejectAdminSportsCenterWhenSenderHasNoHeadAdminRoleOverHttp(Set<UserRole> roles)
+            throws Exception {
+        AuthenticatedUser caller = registerUser("user1", roles.toArray((UserRole[]::new)));
+        AuthenticatedUser owner = roles.contains(UserRole.CENTER_CREATOR) ? caller :
+                registerUser("owner", UserRole.CENTER_CREATOR);
+        UUID sportsCenterId = createSportsCenter(owner.authorization());
+
+        assertDoesNotThrow(() -> mockMvc.perform(get("/admin/sports-centers/{id}", sportsCenterId)
+                        .header(HttpHeaders.AUTHORIZATION, caller.authorization())))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    public void shouldRejectAdminSportsCenterWhenAccessTokenIsMissingOverHttp() throws Exception {
+        AuthenticatedUser owner = registerUser("owner", UserRole.CENTER_CREATOR);
+        UUID sportsCenterId = createSportsCenter(owner.authorization());
+
+        assertDoesNotThrow(() -> mockMvc.perform(get("/admin/sports-centers/{id}", sportsCenterId)))
+                .andExpect(status().isUnauthorized());
+    }
+
+    private static Stream<Set<UserRole>> nonHeadAdminAdditionalRoles() {
+        return Stream.of(Set.of(), Set.of(UserRole.CENTER_CREATOR), Set.of(UserRole.CENTER_ADMIN),
+                Set.of(UserRole.CENTER_CREATOR, UserRole.CENTER_ADMIN));
     }
 
     @Test

@@ -2,6 +2,7 @@ package com.example.opencourt.user.controller;
 
 import com.example.opencourt.auth.service.JwtIdExtractor;
 import com.example.opencourt.sportscenters.controller.etag.VersionEntityTagCodec;
+import com.example.opencourt.sportscenters.controller.response.AdminSportsCenterResponse;
 import com.example.opencourt.sportscenters.controller.response.PendingSportsCenterResponse;
 import com.example.opencourt.sportscenters.service.AdminSportsCenterService;
 import com.example.opencourt.user.controller.request.AddUserRoleRequest;
@@ -54,6 +55,11 @@ public class AdminUserController {
             @RequestParam(defaultValue = "20") @Min(value = 1, message = "Page size must be at least 1")
             @Max(value = 100, message = "Page size must not exceed 100") int size) {
         return new ResponseEntity<>(adminSportsCenterService.getPendingCenters(page, size), HttpStatus.OK);
+    }
+
+    @GetMapping("/sports-centers/{id}")
+    public ResponseEntity<AdminSportsCenterResponse> getSportsCenter(@PathVariable UUID id) {
+        return new ResponseEntity<>(adminSportsCenterService.get(id), HttpStatus.OK);
     }
 
     @PostMapping("/sports-centers/{id}/approve")

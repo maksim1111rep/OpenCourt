@@ -4,7 +4,19 @@ import com.example.opencourt.auth.service.DatabaseJwtAuthoritiesConverter;
 import com.example.opencourt.auth.service.JwtIdExtractor;
 import com.example.opencourt.sportscenters.controller.etag.InvalidEntityTagException;
 import com.example.opencourt.sportscenters.controller.etag.VersionEntityTagCodec;
+import com.example.opencourt.sportscenters.controller.response.AdminSportsCenterResponse;
 import com.example.opencourt.sportscenters.controller.response.PendingSportsCenterResponse;
+import com.example.opencourt.sportscenters.model.Court;
+import com.example.opencourt.sportscenters.model.CourtConfiguration;
+import com.example.opencourt.sportscenters.model.CourtMarking;
+import com.example.opencourt.sportscenters.model.CourtMaterial;
+import com.example.opencourt.sportscenters.model.CourtType;
+import com.example.opencourt.sportscenters.model.DayScheduleDayOff;
+import com.example.opencourt.sportscenters.model.DayScheduleOpen24Hours;
+import com.example.opencourt.sportscenters.model.DayScheduleWorkDay;
+import com.example.opencourt.sportscenters.model.Photo;
+import com.example.opencourt.sportscenters.model.TimeRange;
+import com.example.opencourt.sportscenters.model.WeekSchedule;
 import com.example.opencourt.sportscenters.service.AdminSportsCenterService;
 import com.example.opencourt.sportscenters.service.exception.SportsCenterNotFoundException;
 import com.example.opencourt.sportscenters.service.exception.SportsCenterVersionConflictException;
@@ -35,7 +47,10 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtAut
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
+import java.time.DayOfWeek;
+import java.time.LocalTime;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
@@ -69,6 +84,38 @@ public class AdminUserControllerTest {
 
     @MockitoBean
     private JwtIdExtractor jwtIdExtractor;
+
+    @Test
+    public void shouldReturnSportsCenterWhenCenterExists() throws Exception {
+        UUID centerId = UUID.randomUUID();
+        AdminSportsCenterResponse response = sportsCenterResponse(centerId);
+        String expectedName = "Center";
+        when(adminSportsCenterService.get(centerId)).thenReturn(response);
+
+        assertDoesNotThrow(() -> mockMvc.perform(get("/admin/sports-centers/{id}", centerId)
+                        .principal(headAdminAuthentication())))
+                .andExpectAll(status().isOk(), content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON),
+                        jsonPath("$.id").value(centerId.toString()), jsonPath("$.name").value(expectedName));
+
+        verify(adminSportsCenterService).get(centerId);
+    }
+
+    @Test
+    public void shouldReturnNotFoundWhenSportsCenterDoesNotExist() throws Exception {
+        UUID centerId = UUID.randomUUID();
+        String expectedTitle = "Sports center not found";
+        String expectedDetail = "Could not find SportsCenter with id: " + centerId;
+        when(adminSportsCenterService.get(centerId)).thenThrow(new SportsCenterNotFoundException(centerId));
+
+        assertDoesNotThrow(() -> mockMvc.perform(get("/admin/sports-centers/{id}", centerId)
+                        .principal(headAdminAuthentication())))
+                .andExpectAll(status().isNotFound(),
+                        content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON),
+                        jsonPath("$.status").value(404), jsonPath("$.title").value(expectedTitle),
+                        jsonPath("$.detail").value(expectedDetail));
+
+        verify(adminSportsCenterService).get(centerId);
+    }
 
     @Test
     public void shouldReturnNoContentWhenCenterIsApproved() throws Exception {
@@ -398,6 +445,28 @@ public class AdminUserControllerTest {
                         content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON),
                         jsonPath("$.status").value(404), jsonPath("$.title").value(expectedTitle),
                         jsonPath("$.detail").value(expectedDetail));
+    }
+
+    private AdminSportsCenterResponse sportsCenterResponse(UUID centerId) {
+        TimeRange timeRange = new TimeRange(UUID.randomUUID(), LocalTime.of(9, 0), LocalTime.of(18, 0));
+        WeekSchedule weekSchedule = new WeekSchedule(Map.of(
+                DayOfWeek.MONDAY, new DayScheduleWorkDay(UUID.randomUUID(), List.of(timeRange)),
+                DayOfWeek.TUESDAY, new DayScheduleOpen24Hours(UUID.randomUUID()),
+                DayOfWeek.WEDNESDAY, new DayScheduleDayOff(UUID.randomUUID()),
+                DayOfWeek.THURSDAY, new DayScheduleDayOff(UUID.randomUUID()),
+                DayOfWeek.FRIDAY, new DayScheduleDayOff(UUID.randomUUID()),
+                DayOfWeek.SATURDAY, new DayScheduleDayOff(UUID.randomUUID()),
+                DayOfWeek.SUNDAY, new DayScheduleDayOff(UUID.randomUUID())));
+        List<Photo> photos = List.of(
+                new Photo(UUID.randomUUID(), "photo1.jpg", "image/jpeg", 1024L, (short) 1),
+                new Photo(UUID.randomUUID(), "photo2.png", "image/png", 2048L, (short) 2));
+        List<Court> courts = List.of(
+                new Court(UUID.randomUUID(), "Court 1", (short) 1, CourtType.INDOOR, CourtConfiguration.TWO_HOOPS,
+                        CourtMaterial.WOOD, true, (short) 305, CourtMarking.BASKETBALL_ONLY, photos),
+                new Court(UUID.randomUUID(), "Court 2", (short) 2, CourtType.OUTDOOR, CourtConfiguration.ONE_HOOP,
+                        CourtMaterial.RUBBER, false, (short) 295, CourtMarking.MULTI_SPORT, List.of()));
+        return new AdminSportsCenterResponse(centerId, 5L, false, 10L, "Center", "Moscow", "Lenina 1",
+                weekSchedule, "+79001234567", courts);
     }
 
     private JwtAuthenticationToken headAdminAuthentication() {
