@@ -1,13 +1,26 @@
 package com.example.opencourt.sportscenters.service;
 
+import com.example.opencourt.sportscenters.controller.response.AdminSportsCenterResponse;
 import com.example.opencourt.sportscenters.controller.response.PendingSportsCenterResponse;
+import com.example.opencourt.sportscenters.model.Court;
+import com.example.opencourt.sportscenters.model.CourtConfiguration;
+import com.example.opencourt.sportscenters.model.CourtMarking;
+import com.example.opencourt.sportscenters.model.CourtMaterial;
+import com.example.opencourt.sportscenters.model.CourtType;
 import com.example.opencourt.sportscenters.model.DaySchedule;
 import com.example.opencourt.sportscenters.model.DayScheduleDayOff;
+import com.example.opencourt.sportscenters.model.DayScheduleOpen24Hours;
+import com.example.opencourt.sportscenters.model.DayScheduleWorkDay;
 import com.example.opencourt.sportscenters.model.DayType;
+import com.example.opencourt.sportscenters.model.Photo;
 import com.example.opencourt.sportscenters.model.SportsCenter;
+import com.example.opencourt.sportscenters.model.TimeRange;
 import com.example.opencourt.sportscenters.model.WeekSchedule;
+import com.example.opencourt.sportscenters.persistence.CourtEntity;
 import com.example.opencourt.sportscenters.persistence.DayScheduleEntity;
+import com.example.opencourt.sportscenters.persistence.PhotoEntity;
 import com.example.opencourt.sportscenters.persistence.SportsCenterEntity;
+import com.example.opencourt.sportscenters.persistence.TimeRangeEntity;
 import com.example.opencourt.sportscenters.repository.SportsCenterRepository;
 import com.example.opencourt.storage.StorageService;
 import com.example.opencourt.user.model.UserRole;
@@ -15,6 +28,8 @@ import com.example.opencourt.user.persistence.AppUserEntity;
 import com.example.opencourt.user.repository.AppUserRepository;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
@@ -27,6 +42,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
 import java.time.DayOfWeek;
+import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -176,6 +192,20 @@ public class AdminSportsCenterServiceIntegrationTest {
         assertEquals(expectedTotalPages, result.getTotalPages());
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    public void shouldReturnFullResponseWhenSportsCenterExists(boolean approved) {
+        AdminSportsCenterResponse expectedResponse = sportsCenterWithCourtsAndPhotos(approved);
+        UUID sportsCenterId = expectedResponse.id();
+        Long expectedVersion = expectedResponse.version();
+
+        AdminSportsCenterResponse result = assertDoesNotThrow(() -> adminSportsCenterService.get(sportsCenterId));
+
+        assertEquals(expectedResponse, result);
+        assertEquals(expectedVersion, jdbcTemplate.queryForObject(
+                "SELECT version FROM sports_center WHERE id = ?", Long.class, sportsCenterId));
+    }
+
     @Test
     public void shouldPersistApprovalAndIncrementVersion() {
         Long userId = headAdmin();
@@ -198,6 +228,89 @@ public class AdminSportsCenterServiceIntegrationTest {
         assertDoesNotThrow(() -> adminSportsCenterService.approve(center.id(), center.version(), userId));
 
         assertEquals(expectedState, centerState(center.id()));
+    }
+
+    private AdminSportsCenterResponse sportsCenterWithCourtsAndPhotos(boolean approved) {
+        Long ownerId = appUserRepository.save(new AppUserEntity("owner", "encoded-password")).getId();
+        String name = "Center", city = "Moscow", address = "Lenina 1", phone = "+79001234567";
+        SportsCenterEntity sportsCenter = new SportsCenterEntity(name, city, address, phone);
+        sportsCenter.setOwnerId(ownerId);
+        if (approved) {
+            sportsCenter.approve();
+        }
+
+        LocalTime startTime = LocalTime.of(9, 0), endTime = LocalTime.of(18, 0);
+        DayScheduleEntity monday = new DayScheduleEntity(sportsCenter, DayOfWeek.MONDAY, DayType.WORK_DAY);
+        TimeRangeEntity timeRange = new TimeRangeEntity(monday, startTime, endTime);
+        monday.addTimeRange(timeRange);
+        sportsCenter.addDaySchedule(monday);
+        Map<DayOfWeek, DayScheduleEntity> dayEntities = new HashMap<>();
+        dayEntities.put(DayOfWeek.MONDAY, monday);
+        for (DayOfWeek day : DayOfWeek.values()) {
+            if (day == DayOfWeek.MONDAY) {
+                continue;
+            }
+            DayType dayType = day == DayOfWeek.TUESDAY ? DayType.OPEN_24_HOURS : DayType.DAY_OFF;
+            DayScheduleEntity daySchedule = new DayScheduleEntity(sportsCenter, day, dayType);
+            dayEntities.put(day, daySchedule);
+            sportsCenter.addDaySchedule(daySchedule);
+        }
+
+        String courtName1 = "Court 1";
+        Short courtPosition1 = 1, courtHeight1 = 305;
+        CourtType courtType1 = CourtType.INDOOR;
+        CourtConfiguration courtConfiguration1 = CourtConfiguration.TWO_HOOPS;
+        CourtMaterial courtMaterial1 = CourtMaterial.WOOD;
+        Boolean courtLighting1 = true;
+        CourtMarking courtMarking1 = CourtMarking.BASKETBALL_ONLY;
+        CourtEntity court1 = new CourtEntity(sportsCenter, courtName1, courtPosition1, courtType1, courtConfiguration1,
+                courtMaterial1, courtLighting1, courtHeight1, courtMarking1);
+        String photoName1 = "photo1.jpg", mimeType1 = "image/jpeg";
+        Long sizeBytes1 = 1_024L;
+        Short photoPosition = 1;
+        PhotoEntity photo1 = new PhotoEntity(court1, photoName1, mimeType1, sizeBytes1, photoPosition);
+        court1.addPhoto(photo1);
+        sportsCenter.addCourt(court1);
+
+        String courtName2 = "Court 2";
+        Short courtPosition2 = 2, courtHeight2 = 295;
+        CourtType courtType2 = CourtType.OUTDOOR;
+        CourtConfiguration courtConfiguration2 = CourtConfiguration.ONE_HOOP;
+        CourtMaterial courtMaterial2 = CourtMaterial.RUBBER;
+        Boolean courtLighting2 = false;
+        CourtMarking courtMarking2 = CourtMarking.MULTI_SPORT;
+        CourtEntity court2 = new CourtEntity(sportsCenter, courtName2, courtPosition2, courtType2, courtConfiguration2,
+                courtMaterial2, courtLighting2, courtHeight2, courtMarking2);
+        String photoName2 = "photo2.png", mimeType2 = "image/png";
+        Long sizeBytes2 = 2_048L;
+        PhotoEntity photo2 = new PhotoEntity(court2, photoName2, mimeType2, sizeBytes2, photoPosition);
+        court2.addPhoto(photo2);
+        sportsCenter.addCourt(court2);
+
+        sportsCenterRepository.save(sportsCenter);
+        UUID sportsCenterId = sportsCenter.getId();
+        Long expectedVersion = sportsCenter.getVersion();
+
+        TimeRange expectedTimeRange = new TimeRange(timeRange.getId(), startTime, endTime);
+        DaySchedule expectedMonday = new DayScheduleWorkDay(monday.getId(), List.of(expectedTimeRange));
+        WeekSchedule expectedWeekSchedule = new WeekSchedule(Map.of(
+                DayOfWeek.MONDAY, expectedMonday,
+                DayOfWeek.TUESDAY, new DayScheduleOpen24Hours(dayEntities.get(DayOfWeek.TUESDAY).getId()),
+                DayOfWeek.WEDNESDAY, new DayScheduleDayOff(dayEntities.get(DayOfWeek.WEDNESDAY).getId()),
+                DayOfWeek.THURSDAY, new DayScheduleDayOff(dayEntities.get(DayOfWeek.THURSDAY).getId()),
+                DayOfWeek.FRIDAY, new DayScheduleDayOff(dayEntities.get(DayOfWeek.FRIDAY).getId()),
+                DayOfWeek.SATURDAY, new DayScheduleDayOff(dayEntities.get(DayOfWeek.SATURDAY).getId()),
+                DayOfWeek.SUNDAY, new DayScheduleDayOff(dayEntities.get(DayOfWeek.SUNDAY).getId())));
+        Photo expectedPhoto1 = new Photo(photo1.getId(), photoName1, mimeType1, sizeBytes1, photoPosition);
+        Court expectedCourt1 = new Court(court1.getId(), courtName1, courtPosition1, courtType1, courtConfiguration1,
+                courtMaterial1, courtLighting1, courtHeight1, courtMarking1, List.of(expectedPhoto1));
+
+        Photo expectedPhoto2 = new Photo(photo2.getId(), photoName2, mimeType2, sizeBytes2, photoPosition);
+        Court expectedCourt2 = new Court(court2.getId(), courtName2, courtPosition2, courtType2, courtConfiguration2,
+                courtMaterial2, courtLighting2, courtHeight2, courtMarking2, List.of(expectedPhoto2));
+        List<Court> expectedCourts = List.of(expectedCourt1, expectedCourt2);
+        return new AdminSportsCenterResponse(sportsCenterId, expectedVersion,
+                approved, ownerId, name, city, address, expectedWeekSchedule, phone, expectedCourts);
     }
 
     private Long headAdmin() {
