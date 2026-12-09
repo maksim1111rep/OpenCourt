@@ -6,6 +6,7 @@ import com.example.opencourt.sportscenters.controller.request.update.PatchPhotoR
 import com.example.opencourt.sportscenters.controller.request.update.PatchSportsCenterRequest;
 import com.example.opencourt.sportscenters.controller.request.update.UpdateCourtRequest;
 import com.example.opencourt.sportscenters.controller.request.update.UpdateDayScheduleRequest;
+import com.example.opencourt.sportscenters.controller.response.AdminSportsCenterResponse;
 import com.example.opencourt.sportscenters.mapper.SportsCenterMapper;
 import com.example.opencourt.sportscenters.model.*;
 import com.example.opencourt.sportscenters.persistence.CourtEntity;
@@ -270,6 +271,139 @@ public class SportsCenterConcurrencyIntegrationTest {
                 releaseUpdate.countDown();
             }
         }
+    }
+
+    @Test
+    public void shouldBlockPatchWhileAdminGetMapsSportsCenter() throws Exception {
+        SportsCenterEntity sportsCenter = createSportsCenterWithPhotos("admin-reading1.jpg", "admin-reading2.png");
+        UUID sportsCenterId = sportsCenter.getId();
+        Long originalVersion = sportsCenter.getVersion();
+        String originalName = "Center", updatedName = "Updated Center";
+        LocalTime expectedStart = LocalTime.of(9, 0), expectedEnd = LocalTime.of(18, 0);
+        PatchSportsCenterRequest request = new PatchSportsCenterRequest();
+        request.setName(updatedName);
+        request.setWeekSchedule(List.of(new UpdateDayScheduleRequest(DayOfWeek.MONDAY, DayType.DAY_OFF, List.of())));
+        CountDownLatch mappingStarted = new CountDownLatch(1), releaseMapping = new CountDownLatch(1);
+        AtomicBoolean pauseMapping = new AtomicBoolean(true);
+        AtomicInteger readingPid = new AtomicInteger(), updatingPid = new AtomicInteger();
+        Answer<?> repositoryAnswer =
+                Mockito.mockingDetails(sportsCenterRepository).getMockCreationSettings().getDefaultAnswer();
+        doAnswer(invocation -> {
+            SportsCenterEntity entity = invocation.getArgument(0);
+            if (entity.getId().equals(sportsCenterId) && pauseMapping.compareAndSet(true, false)) {
+                readingPid.set(backendPid());
+                mappingStarted.countDown();
+                awaitRelease(releaseMapping);
+            }
+            return invocation.callRealMethod();
+        }).when(sportsCenterMapper).toModel(any(SportsCenterEntity.class));
+        doAnswer(invocation -> {
+            updatingPid.set(backendPid());
+            return repositoryAnswer.answer(invocation);
+        }).when(sportsCenterRepository).findByIdForUpdate(sportsCenterId);
+
+        AdminSportsCenterResponse result;
+        try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
+            Future<AdminSportsCenterResponse> reading = executor.submit(
+                    () -> adminSportsCenterService.get(sportsCenterId));
+            try {
+                assertTrue(mappingStarted.await(5, TimeUnit.SECONDS), "Sports center mapping did not start");
+                Future<SportsCenter> updating = executor.submit(() -> sportsCenterService.patch(
+                        sportsCenterId, request, new LinkedMultiValueMap<>(), originalVersion, userId));
+                await().atMost(Duration.ofSeconds(5)).until(() -> isBlockedBy(updatingPid.get(), readingPid.get()));
+                assertFalse(reading.isDone());
+                assertFalse(updating.isDone());
+                releaseMapping.countDown();
+
+                result = assertDoesNotThrow(() -> reading.get(5, TimeUnit.SECONDS));
+                assertDoesNotThrow(() -> updating.get(5, TimeUnit.SECONDS));
+            } finally {
+                releaseMapping.countDown();
+            }
+        }
+
+        assertEquals(originalName, result.name());
+        assertEquals(originalVersion, result.version());
+        DaySchedule monday = result.weekSchedule().schedule().get(DayOfWeek.MONDAY);
+        assertInstanceOf(DayScheduleWorkDay.class, monday);
+        assertEquals(1, monday.ranges().size());
+        assertEquals(expectedStart, monday.ranges().getFirst().startTime());
+        assertEquals(expectedEnd, monday.ranges().getFirst().endTime());
+
+        SportsCenterEntity updatedCenter = assertDoesNotThrow(
+                () -> sportsCenterRepository.findById(sportsCenterId)).orElseThrow();
+        assertEquals(updatedName, updatedCenter.getName());
+        assertTrue(updatedCenter.getVersion() > originalVersion);
+        String expectedDayType = DayType.DAY_OFF.name();
+        long expectedRangeCount = 0;
+        assertEquals(expectedDayType, jdbcTemplate.queryForObject("""
+                SELECT day_type FROM day_schedule
+                WHERE sports_center_id = ? AND day_of_week = ?
+                """, String.class, sportsCenterId, DayOfWeek.MONDAY.name()));
+        assertEquals(expectedRangeCount, jdbcTemplate.queryForObject("""
+                SELECT count(*) FROM time_ranges tr
+                JOIN day_schedule ds ON ds.id = tr.work_day_id
+                WHERE ds.sports_center_id = ? AND ds.day_of_week = ?
+                """, Long.class, sportsCenterId, DayOfWeek.MONDAY.name()));
+    }
+
+    @Test
+    public void shouldReturnUpdatedSportsCenterWhenAdminGetWaitsForPatchCommit() throws Exception {
+        SportsCenterEntity sportsCenter = createSportsCenterWithPhotos("admin-updated1.jpg", "admin-updated2.png");
+        UUID sportsCenterId = sportsCenter.getId();
+        Long originalVersion = sportsCenter.getVersion();
+        String expectedName = "Updated Center";
+        PatchSportsCenterRequest request = new PatchSportsCenterRequest();
+        request.setName(expectedName);
+        request.setWeekSchedule(List.of(new UpdateDayScheduleRequest(DayOfWeek.MONDAY, DayType.DAY_OFF, List.of())));
+        CountDownLatch updateApplied = new CountDownLatch(1), releaseUpdate = new CountDownLatch(1);
+        AtomicBoolean pauseMapping = new AtomicBoolean(true);
+        AtomicInteger updatingPid = new AtomicInteger(), readingPid = new AtomicInteger();
+        Answer<?> repositoryAnswer =
+                Mockito.mockingDetails(sportsCenterRepository).getMockCreationSettings().getDefaultAnswer();
+        doAnswer(invocation -> {
+            SportsCenterEntity entity = invocation.getArgument(0);
+            if (entity.getId().equals(sportsCenterId) && entity.getName().equals(expectedName)
+                    && pauseMapping.compareAndSet(true, false)) {
+                updatingPid.set(backendPid());
+                updateApplied.countDown();
+                awaitRelease(releaseUpdate);
+            }
+            return invocation.callRealMethod();
+        }).when(sportsCenterMapper).toModel(any(SportsCenterEntity.class));
+
+        AdminSportsCenterResponse result;
+        Long expectedVersion;
+        try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
+            Future<SportsCenter> updating = executor.submit(() -> sportsCenterService.patch(
+                    sportsCenterId, request, new LinkedMultiValueMap<>(), originalVersion, userId));
+            try {
+                assertTrue(updateApplied.await(5, TimeUnit.SECONDS), "Sports center update was not applied");
+                doAnswer(invocation -> {
+                    readingPid.set(backendPid());
+                    return repositoryAnswer.answer(invocation);
+                }).when(sportsCenterRepository).findByIdForShare(sportsCenterId);
+                Future<AdminSportsCenterResponse> reading = executor.submit(
+                        () -> adminSportsCenterService.get(sportsCenterId));
+                await().atMost(Duration.ofSeconds(5)).until(() -> isBlockedBy(readingPid.get(), updatingPid.get()));
+                assertFalse(updating.isDone());
+                assertFalse(reading.isDone());
+                releaseUpdate.countDown();
+
+                SportsCenter updatedCenter = assertDoesNotThrow(() -> updating.get(5, TimeUnit.SECONDS));
+                expectedVersion = updatedCenter.version();
+                result = assertDoesNotThrow(() -> reading.get(5, TimeUnit.SECONDS));
+            } finally {
+                releaseUpdate.countDown();
+            }
+        }
+
+        assertEquals(expectedName, result.name());
+        assertEquals(expectedVersion, result.version());
+        assertTrue(result.version() > originalVersion);
+        DaySchedule monday = result.weekSchedule().schedule().get(DayOfWeek.MONDAY);
+        assertInstanceOf(DayScheduleDayOff.class, monday);
+        assertTrue(monday.ranges().isEmpty());
     }
 
     @Test
