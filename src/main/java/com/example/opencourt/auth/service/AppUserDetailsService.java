@@ -18,9 +18,9 @@ public class AppUserDetailsService implements UserDetailsService {
     }
 
     @Override
-    @Transactional(readOnly = true)
+    @Transactional
     public UserDetails loadUserByUsername(String username) {
-        AppUserEntity appUserEntity = appUserRepository.findByUsername(username)
+        AppUserEntity appUserEntity = appUserRepository.findByUsernameForShare(username)
                 .orElseThrow(() -> new UsernameNotFoundException(username));
         return new AppUserDetails(appUserEntity);
     }

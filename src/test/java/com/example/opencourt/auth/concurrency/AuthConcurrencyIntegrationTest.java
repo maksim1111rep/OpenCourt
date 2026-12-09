@@ -11,6 +11,7 @@ import com.example.opencourt.auth.persistence.AuthRefreshTokenEntity;
 import com.example.opencourt.auth.persistence.AuthSessionEntity;
 import com.example.opencourt.auth.repository.AuthRefreshTokenRepository;
 import com.example.opencourt.auth.repository.AuthSessionRepository;
+import com.example.opencourt.auth.service.AppUserDetailsService;
 import com.example.opencourt.auth.service.AuthService;
 import com.example.opencourt.auth.service.JwtService;
 import com.example.opencourt.auth.service.RefreshTokenHasher;
@@ -18,6 +19,7 @@ import com.example.opencourt.storage.StorageService;
 import com.example.opencourt.user.model.UserRole;
 import com.example.opencourt.user.persistence.AppUserEntity;
 import com.example.opencourt.user.repository.AppUserRepository;
+import com.example.opencourt.user.service.UserRoleService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
@@ -29,6 +31,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -39,6 +43,7 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
@@ -68,6 +73,12 @@ public class AuthConcurrencyIntegrationTest {
 
     @Autowired
     private AuthService authService;
+
+    @Autowired
+    private AppUserDetailsService appUserDetailsService;
+
+    @Autowired
+    private UserRoleService userRoleService;
 
     @MockitoSpyBean
     private AuthenticationManager authenticationManager;
@@ -100,6 +111,103 @@ public class AuthConcurrencyIntegrationTest {
     public void clearTables() {
         jdbcTemplate.execute("TRUNCATE TABLE auth_refresh_tokens, auth_sessions, app_users_role, app_users, "
                 + "sports_center CASCADE");
+    }
+
+    @Test
+    public void shouldDelayRoleRevocationUntilUserDetailsAreLoaded() throws Exception {
+        String username = "user1";
+        AppUserEntity user = new AppUserEntity(username, "encoded-password");
+        user.addRole(UserRole.CENTER_ADMIN);
+        Long userId = appUserRepository.save(user).getId();
+        Set<SimpleGrantedAuthority> expectedAuthorities = Set.of(
+                new SimpleGrantedAuthority("ROLE_USER"), new SimpleGrantedAuthority("ROLE_CENTER_ADMIN"));
+        Set<String> expectedRoles = Set.of("USER");
+        CountDownLatch userLocked = new CountDownLatch(1), finishLoading = new CountDownLatch(1);
+        AtomicInteger loadingPid = new AtomicInteger(), revocationPid = new AtomicInteger();
+        Answer<?> repositoryAnswer =
+                Mockito.mockingDetails(appUserRepository).getMockCreationSettings().getDefaultAnswer();
+        doAnswer(invocation -> {
+            Object result = repositoryAnswer.answer(invocation);
+            loadingPid.set(jdbcTemplate.queryForObject("SELECT pg_backend_pid()", Integer.class));
+            userLocked.countDown();
+            assertTrue(finishLoading.await(10, TimeUnit.SECONDS), "User details loading was not released");
+            return result;
+        }).when(appUserRepository).findByUsernameForShare(username);
+        doAnswer(invocation -> {
+            revocationPid.set(jdbcTemplate.queryForObject("SELECT pg_backend_pid()", Integer.class));
+            return repositoryAnswer.answer(invocation);
+        }).when(appUserRepository).findByIdForNoKeyUpdate(userId);
+
+        try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
+            Future<UserDetails> loading = executor.submit(() -> appUserDetailsService.loadUserByUsername(username));
+            try {
+                assertTrue(userLocked.await(5, TimeUnit.SECONDS), "User details loading did not lock the user");
+                Future<?> revocation = executor.submit(() -> userRoleService.removeRole(userId, UserRole.CENTER_ADMIN));
+                await().atMost(Duration.ofSeconds(5))
+                        .until(() -> isRequestBlockedBy(revocationPid.get(), loadingPid.get()));
+                assertFalse(loading.isDone());
+                assertFalse(revocation.isDone());
+                finishLoading.countDown();
+
+                UserDetails userDetails = assertDoesNotThrow(() -> loading.get(5, TimeUnit.SECONDS));
+                assertEquals(expectedAuthorities, Set.copyOf(userDetails.getAuthorities()));
+                assertDoesNotThrow(() -> revocation.get(5, TimeUnit.SECONDS));
+            } finally {
+                finishLoading.countDown();
+            }
+        }
+
+        Set<String> actualRoles = Set.copyOf(jdbcTemplate.queryForList(
+                "SELECT role FROM app_users_role WHERE user_id = ?", String.class, userId));
+        assertEquals(expectedRoles, actualRoles);
+    }
+
+    @Test
+    public void shouldLoadUpdatedAuthoritiesWhenRoleRevocationLocksUserFirst() throws Exception {
+        String username = "user1";
+        AppUserEntity user = new AppUserEntity(username, "encoded-password");
+        user.addRole(UserRole.CENTER_ADMIN);
+        Long userId = appUserRepository.save(user).getId();
+        Set<SimpleGrantedAuthority> expectedAuthorities = Set.of(new SimpleGrantedAuthority("ROLE_USER"));
+        Set<String> expectedRoles = Set.of("USER");
+        CountDownLatch userLocked = new CountDownLatch(1), finishRevocation = new CountDownLatch(1);
+        AtomicInteger revocationPid = new AtomicInteger(), loadingPid = new AtomicInteger();
+        Answer<?> repositoryAnswer =
+                Mockito.mockingDetails(appUserRepository).getMockCreationSettings().getDefaultAnswer();
+        doAnswer(invocation -> {
+            Object result = repositoryAnswer.answer(invocation);
+            revocationPid.set(jdbcTemplate.queryForObject("SELECT pg_backend_pid()", Integer.class));
+            userLocked.countDown();
+            assertTrue(finishRevocation.await(10, TimeUnit.SECONDS), "Role revocation was not released");
+            return result;
+        }).when(appUserRepository).findByIdForNoKeyUpdate(userId);
+        doAnswer(invocation -> {
+            loadingPid.set(jdbcTemplate.queryForObject("SELECT pg_backend_pid()", Integer.class));
+            return repositoryAnswer.answer(invocation);
+        }).when(appUserRepository).findByUsernameForShare(username);
+
+        try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
+            Future<?> revocation = executor.submit(() -> userRoleService.removeRole(userId, UserRole.CENTER_ADMIN));
+            try {
+                assertTrue(userLocked.await(5, TimeUnit.SECONDS), "Role revocation did not lock the user");
+                Future<UserDetails> loading = executor.submit(() -> appUserDetailsService.loadUserByUsername(username));
+                await().atMost(Duration.ofSeconds(5))
+                        .until(() -> isRequestBlockedBy(loadingPid.get(), revocationPid.get()));
+                assertFalse(revocation.isDone());
+                assertFalse(loading.isDone());
+                finishRevocation.countDown();
+
+                assertDoesNotThrow(() -> revocation.get(5, TimeUnit.SECONDS));
+                UserDetails userDetails = assertDoesNotThrow(() -> loading.get(5, TimeUnit.SECONDS));
+                assertEquals(expectedAuthorities, Set.copyOf(userDetails.getAuthorities()));
+            } finally {
+                finishRevocation.countDown();
+            }
+        }
+
+        Set<String> actualRoles = Set.copyOf(jdbcTemplate.queryForList(
+                "SELECT role FROM app_users_role WHERE user_id = ?", String.class, userId));
+        assertEquals(expectedRoles, actualRoles);
     }
 
     @Test
@@ -464,6 +572,11 @@ public class AuthConcurrencyIntegrationTest {
     private AuthRefreshTokenEntity savedRefreshToken(String refreshToken) {
         String tokenHash = refreshTokenHasher.sha256(refreshToken);
         return authRefreshTokenRepository.findByTokenHash(tokenHash).orElseThrow();
+    }
+
+    private boolean isRequestBlockedBy(int waitingPid, int blockingPid) {
+        return Boolean.TRUE.equals(jdbcTemplate.queryForObject(
+                "SELECT ? = ANY(pg_blocking_pids(?))", Boolean.class, blockingPid, waitingPid));
     }
 
     private boolean isRequestBlockedBy(int blockingPid) {

@@ -43,7 +43,7 @@ public class AppUserDetailsServiceTest {
                 new SimpleGrantedAuthority("ROLE_USER"), new SimpleGrantedAuthority("ROLE_CENTER_ADMIN"));
         AppUserEntity user = new AppUserEntity(userId, username, passwordHash, roles);
         ReflectionTestUtils.setField(user, "version", userVersion);
-        when(appUserRepository.findByUsername(username)).thenReturn(Optional.of(user));
+        when(appUserRepository.findByUsernameForShare(username)).thenReturn(Optional.of(user));
 
         UserDetails userDetails = assertDoesNotThrow(() -> appUserDetailsService.loadUserByUsername(username));
 
@@ -53,16 +53,16 @@ public class AppUserDetailsServiceTest {
         assertEquals(username, userDetails.getUsername());
         assertEquals(passwordHash, userDetails.getPassword());
         assertEquals(expectedAuthorities, Set.copyOf(userDetails.getAuthorities()));
-        verify(appUserRepository).findByUsername(username);
+        verify(appUserRepository).findByUsernameForShare(username);
     }
 
     @Test
     public void shouldRejectLoadingUserDetailsWhenUsernameDoesNotExist() {
         String username = "unknown";
-        when(appUserRepository.findByUsername(username)).thenReturn(Optional.empty());
+        when(appUserRepository.findByUsernameForShare(username)).thenReturn(Optional.empty());
 
         assertThrows(UsernameNotFoundException.class, () -> appUserDetailsService.loadUserByUsername(username));
 
-        verify(appUserRepository).findByUsername(username);
+        verify(appUserRepository).findByUsernameForShare(username);
     }
 }
