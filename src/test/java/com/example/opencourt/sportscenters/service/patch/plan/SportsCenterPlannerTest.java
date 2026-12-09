@@ -57,7 +57,7 @@ public class SportsCenterPlannerTest {
         Map<UUID, PreparedPhotoMetadata> metadataByTempId = metadataByTempId();
         SportsCenter currentSportsCenter = sportsCenter(sportsCenterId, "Center");
         SportsCenter expectedSportsCenter = sportsCenter(sportsCenterId, "Updated Center");
-        when(sportsCenterRepository.findById(sportsCenterId)).thenReturn(Optional.of(sportsCenterEntity));
+        when(sportsCenterRepository.findByIdForShare(sportsCenterId)).thenReturn(Optional.of(sportsCenterEntity));
         when(sportsCenterEntity.getVersion()).thenReturn(expectedVersion);
         when(sportsCenterMapper.toModel(sportsCenterEntity)).thenReturn(currentSportsCenter);
         when(sportsCenterUpdater.update(currentSportsCenter, request, metadataByTempId))
@@ -67,7 +67,7 @@ public class SportsCenterPlannerTest {
                 () -> sportsCenterPlanner.plan(sportsCenterId, request, metadataByTempId, expectedVersion));
 
         assertEquals(expectedSportsCenter, actualSportsCenter);
-        verify(sportsCenterRepository).findById(sportsCenterId);
+        verify(sportsCenterRepository).findByIdForShare(sportsCenterId);
         verify(sportsCenterMapper).toModel(sportsCenterEntity);
         verify(sportsCenterUpdater).update(currentSportsCenter, request, metadataByTempId);
         verifyNoMoreInteractions(sportsCenterRepository, sportsCenterMapper, sportsCenterUpdater);
@@ -79,13 +79,13 @@ public class SportsCenterPlannerTest {
         Long expectedVersion = 5L;
         PatchSportsCenterRequest request = patchSportsCenterRequest();
         Map<UUID, PreparedPhotoMetadata> metadataByTempId = metadataByTempId();
-        when(sportsCenterRepository.findById(sportsCenterId)).thenReturn(Optional.empty());
+        when(sportsCenterRepository.findByIdForShare(sportsCenterId)).thenReturn(Optional.empty());
 
         SportsCenterNotFoundException exception = assertThrows(SportsCenterNotFoundException.class,
                 () -> sportsCenterPlanner.plan(sportsCenterId, request, metadataByTempId, expectedVersion));
 
         assertEquals("Could not find SportsCenter with id: " + sportsCenterId, exception.getMessage());
-        verify(sportsCenterRepository).findById(sportsCenterId);
+        verify(sportsCenterRepository).findByIdForShare(sportsCenterId);
         verifyNoMoreInteractions(sportsCenterRepository);
         verifyNoInteractions(sportsCenterMapper, sportsCenterUpdater);
     }
@@ -96,13 +96,13 @@ public class SportsCenterPlannerTest {
         SportsCenterEntity sportsCenterEntity = mock(SportsCenterEntity.class);
         PatchSportsCenterRequest request = patchSportsCenterRequest();
         Map<UUID, PreparedPhotoMetadata> metadataByTempId = metadataByTempId();
-        when(sportsCenterRepository.findById(sportsCenterId)).thenReturn(Optional.of(sportsCenterEntity));
+        when(sportsCenterRepository.findByIdForShare(sportsCenterId)).thenReturn(Optional.of(sportsCenterEntity));
 
         SportsCenterVersionRequiredException exception = assertThrows(SportsCenterVersionRequiredException.class,
                 () -> sportsCenterPlanner.plan(sportsCenterId, request, metadataByTempId, null));
 
         assertEquals("Sports center version is required", exception.getMessage());
-        verify(sportsCenterRepository).findById(sportsCenterId);
+        verify(sportsCenterRepository).findByIdForShare(sportsCenterId);
         verifyNoMoreInteractions(sportsCenterRepository);
         verifyNoInteractions(sportsCenterMapper, sportsCenterUpdater);
     }
@@ -115,14 +115,14 @@ public class SportsCenterPlannerTest {
         SportsCenterEntity sportsCenterEntity = mock(SportsCenterEntity.class);
         PatchSportsCenterRequest request = patchSportsCenterRequest();
         Map<UUID, PreparedPhotoMetadata> metadataByTempId = metadataByTempId();
-        when(sportsCenterRepository.findById(sportsCenterId)).thenReturn(Optional.of(sportsCenterEntity));
+        when(sportsCenterRepository.findByIdForShare(sportsCenterId)).thenReturn(Optional.of(sportsCenterEntity));
         when(sportsCenterEntity.getVersion()).thenReturn(actualVersion);
 
         SportsCenterVersionConflictException exception = assertThrows(SportsCenterVersionConflictException.class,
                 () -> sportsCenterPlanner.plan(sportsCenterId, request, metadataByTempId, expectedVersion));
 
         assertEquals("Sports center was changed while you were editing it", exception.getMessage());
-        verify(sportsCenterRepository).findById(sportsCenterId);
+        verify(sportsCenterRepository).findByIdForShare(sportsCenterId);
         verifyNoInteractions(sportsCenterMapper, sportsCenterUpdater);
     }
 
@@ -133,13 +133,13 @@ public class SportsCenterPlannerTest {
         PatchSportsCenterRequest request = patchSportsCenterRequest();
         Map<UUID, PreparedPhotoMetadata> metadataByTempId = metadataByTempId();
         RuntimeException expectedException = new RuntimeException("Could not find sports center");
-        when(sportsCenterRepository.findById(sportsCenterId)).thenThrow(expectedException);
+        when(sportsCenterRepository.findByIdForShare(sportsCenterId)).thenThrow(expectedException);
 
         RuntimeException actualException = assertThrows(RuntimeException.class,
                 () -> sportsCenterPlanner.plan(sportsCenterId, request, metadataByTempId, expectedVersion));
 
         assertSame(expectedException, actualException);
-        verify(sportsCenterRepository).findById(sportsCenterId);
+        verify(sportsCenterRepository).findByIdForShare(sportsCenterId);
         verifyNoInteractions(sportsCenterMapper, sportsCenterUpdater);
     }
 
@@ -151,7 +151,7 @@ public class SportsCenterPlannerTest {
         PatchSportsCenterRequest request = patchSportsCenterRequest();
         Map<UUID, PreparedPhotoMetadata> metadataByTempId = metadataByTempId();
         RuntimeException expectedException = new RuntimeException("Could not map sports center");
-        when(sportsCenterRepository.findById(sportsCenterId)).thenReturn(Optional.of(sportsCenterEntity));
+        when(sportsCenterRepository.findByIdForShare(sportsCenterId)).thenReturn(Optional.of(sportsCenterEntity));
         when(sportsCenterEntity.getVersion()).thenReturn(expectedVersion);
         when(sportsCenterMapper.toModel(sportsCenterEntity)).thenThrow(expectedException);
 
@@ -172,7 +172,7 @@ public class SportsCenterPlannerTest {
         Map<UUID, PreparedPhotoMetadata> metadataByTempId = metadataByTempId();
         SportsCenter currentSportsCenter = sportsCenter(sportsCenterId, "Center");
         RuntimeException expectedException = new RuntimeException("Could not update sports center");
-        when(sportsCenterRepository.findById(sportsCenterId)).thenReturn(Optional.of(sportsCenterEntity));
+        when(sportsCenterRepository.findByIdForShare(sportsCenterId)).thenReturn(Optional.of(sportsCenterEntity));
         when(sportsCenterEntity.getVersion()).thenReturn(expectedVersion);
         when(sportsCenterMapper.toModel(sportsCenterEntity)).thenReturn(currentSportsCenter);
         when(sportsCenterUpdater.update(currentSportsCenter, request, metadataByTempId))

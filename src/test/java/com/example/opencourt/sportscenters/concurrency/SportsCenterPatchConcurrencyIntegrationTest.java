@@ -1,5 +1,7 @@
 package com.example.opencourt.sportscenters.concurrency;
 
+import com.example.opencourt.sportscenters.controller.request.update.PatchSportsCenterRequest;
+import com.example.opencourt.sportscenters.mapper.SportsCenterMapper;
 import com.example.opencourt.sportscenters.model.Court;
 import com.example.opencourt.sportscenters.model.CourtConfiguration;
 import com.example.opencourt.sportscenters.model.CourtMarking;
@@ -22,6 +24,7 @@ import com.example.opencourt.sportscenters.service.exception.SportsCenterVersion
 import com.example.opencourt.sportscenters.service.patch.apply.SportsCenterApplier;
 import com.example.opencourt.sportscenters.service.patch.apply.SportsCenterApplyResult;
 import com.example.opencourt.sportscenters.service.patch.apply.SportsCenterEntitySynchronizer;
+import com.example.opencourt.sportscenters.service.patch.plan.SportsCenterPlanner;
 import com.example.opencourt.user.model.UserRole;
 import com.example.opencourt.user.persistence.AppUserEntity;
 import com.example.opencourt.user.repository.AppUserRepository;
@@ -88,6 +91,12 @@ class SportsCenterPatchConcurrencyIntegrationTest {
     @Autowired
     private SportsCenterApplier sportsCenterApplier;
 
+    @Autowired
+    private SportsCenterPlanner sportsCenterPlanner;
+
+    @MockitoSpyBean
+    private SportsCenterMapper sportsCenterMapper;
+
     @MockitoSpyBean
     private SportsCenterRepository sportsCenterRepository;
 
@@ -112,6 +121,118 @@ class SportsCenterPatchConcurrencyIntegrationTest {
                 "encoded-password");
         user.addRole(UserRole.HEAD_ADMIN);
         userId = appUserRepository.save(user).getId();
+    }
+
+    @Test
+    void shouldRejectStaleVersionWhenPlanningWaitsForPatchCommit() throws Exception {
+        PersistedSportsCenter fixture = persistSportsCenter();
+        String expectedName = "Updated Center";
+        SportsCenter patchPlan = plan(fixture, expectedName,
+                List.of(originalFirstCourt(fixture), originalSecondCourt(fixture)), true);
+        PatchSportsCenterRequest request = new PatchSportsCenterRequest();
+        request.setPhone("+79001234568");
+        CountDownLatch updateApplied = new CountDownLatch(1), releaseUpdate = new CountDownLatch(1);
+        AtomicInteger updatingPid = new AtomicInteger(), planningPid = new AtomicInteger();
+        Answer<?> repositoryAnswer =
+                Mockito.mockingDetails(sportsCenterRepository).getMockCreationSettings().getDefaultAnswer();
+        doAnswer(invocation -> {
+            Object result = invocation.callRealMethod();
+            entityManager.flush();
+            updatingPid.set(backendPid());
+            updateApplied.countDown();
+            assertTrue(releaseUpdate.await(10, TimeUnit.SECONDS), "Patch transaction was not released");
+            return result;
+        }).when(sportsCenterEntitySynchronizer).synchronize(any(SportsCenterEntity.class), any(SportsCenter.class));
+        doAnswer(invocation -> {
+            planningPid.set(backendPid());
+            return repositoryAnswer.answer(invocation);
+        }).when(sportsCenterRepository).findByIdForShare(fixture.id());
+
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        try {
+            Future<SportsCenterApplyResult> updating = executor.submit(
+                    () -> sportsCenterApplier.apply(fixture.id(), patchPlan, userId));
+            assertTrue(updateApplied.await(5, TimeUnit.SECONDS), "Sports center update was not applied");
+            Future<SportsCenter> planning = executor.submit(
+                    () -> sportsCenterPlanner.plan(fixture.id(), request, Map.of(), fixture.version()));
+            await().atMost(Duration.ofSeconds(5)).until(() -> isBlockedBy(planningPid.get(), updatingPid.get()));
+            assertFalse(updating.isDone());
+            assertFalse(planning.isDone());
+            releaseUpdate.countDown();
+
+            assertDoesNotThrow(() -> updating.get(5, TimeUnit.SECONDS));
+            ExecutionException failure = assertThrows(ExecutionException.class,
+                    () -> planning.get(5, TimeUnit.SECONDS));
+            assertInstanceOf(SportsCenterVersionConflictException.class, failure.getCause());
+            assertEquals(expectedName, centerName(fixture.id()));
+            assertTrue(currentVersion(fixture.id()) > fixture.version());
+            String mondayType = jdbcTemplate.queryForObject(
+                    "SELECT day_type FROM day_schedule WHERE sports_center_id = ? AND day_of_week = 'MONDAY'",
+                    String.class, fixture.id());
+            assertEquals("OPEN_24_HOURS", mondayType);
+        } finally {
+            releaseUpdate.countDown();
+            executor.shutdownNow();
+            assertTrue(executor.awaitTermination(10, TimeUnit.SECONDS));
+        }
+    }
+
+    @Test
+    void shouldBlockPatchAndReturnConsistentPlanWhenPlanningLocksCenterFirst() throws Exception {
+        PersistedSportsCenter fixture = persistSportsCenter();
+        String originalName = "Center", updatedName = "Updated Center", expectedPhone = "+79001234568";
+        SportsCenter patchPlan = plan(fixture, updatedName,
+                List.of(originalFirstCourt(fixture), originalSecondCourt(fixture)), true);
+        PatchSportsCenterRequest request = new PatchSportsCenterRequest();
+        request.setPhone(expectedPhone);
+        CountDownLatch mappingStarted = new CountDownLatch(1), releaseMapping = new CountDownLatch(1);
+        AtomicBoolean pauseMapping = new AtomicBoolean(true);
+        AtomicInteger planningPid = new AtomicInteger(), updatingPid = new AtomicInteger();
+        Answer<?> repositoryAnswer =
+                Mockito.mockingDetails(sportsCenterRepository).getMockCreationSettings().getDefaultAnswer();
+        doAnswer(invocation -> {
+            SportsCenterEntity entity = invocation.getArgument(0);
+            if (entity.getId().equals(fixture.id()) && pauseMapping.compareAndSet(true, false)) {
+                planningPid.set(backendPid());
+                mappingStarted.countDown();
+                assertTrue(releaseMapping.await(10, TimeUnit.SECONDS), "Planning transaction was not released");
+            }
+            return invocation.callRealMethod();
+        }).when(sportsCenterMapper).toModel(any(SportsCenterEntity.class));
+        doAnswer(invocation -> {
+            updatingPid.set(backendPid());
+            return repositoryAnswer.answer(invocation);
+        }).when(sportsCenterRepository).findByIdForUpdate(fixture.id());
+
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        try {
+            Future<SportsCenter> planning = executor.submit(
+                    () -> sportsCenterPlanner.plan(fixture.id(), request, Map.of(), fixture.version()));
+            assertTrue(mappingStarted.await(5, TimeUnit.SECONDS), "Sports center mapping did not start");
+            Future<SportsCenterApplyResult> updating = executor.submit(
+                    () -> sportsCenterApplier.apply(fixture.id(), patchPlan, userId));
+            await().atMost(Duration.ofSeconds(5)).until(() -> isBlockedBy(updatingPid.get(), planningPid.get()));
+            assertFalse(planning.isDone());
+            assertFalse(updating.isDone());
+            releaseMapping.countDown();
+
+            SportsCenter result = assertDoesNotThrow(() -> planning.get(5, TimeUnit.SECONDS));
+            assertEquals(fixture.version(), result.version());
+            assertEquals(originalName, result.name());
+            assertEquals(expectedPhone, result.phone());
+            assertInstanceOf(DayScheduleDayOff.class, result.weekSchedule().schedule().get(DayOfWeek.MONDAY));
+            assertDoesNotThrow(() -> updating.get(5, TimeUnit.SECONDS));
+            assertEquals(updatedName, centerName(fixture.id()));
+            assertTrue(currentVersion(fixture.id()) > fixture.version());
+            String mondayType = jdbcTemplate.queryForObject(
+                    "SELECT day_type FROM day_schedule WHERE sports_center_id = ? AND day_of_week = 'MONDAY'",
+                    String.class, fixture.id());
+            assertEquals("OPEN_24_HOURS", mondayType);
+        } finally {
+            releaseMapping.countDown();
+            executor.shutdownNow();
+            assertTrue(executor.awaitTermination(10, TimeUnit.SECONDS));
+        }
     }
 
     @Test
