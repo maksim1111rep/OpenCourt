@@ -21,6 +21,7 @@ import com.example.opencourt.sportscenters.persistence.SportsCenterEntity;
 import com.example.opencourt.sportscenters.repository.SportsCenterRepository;
 import com.example.opencourt.sportscenters.service.deletion.SportsCenterDeletionTransaction;
 import com.example.opencourt.sportscenters.service.exception.SportsCenterVersionConflictException;
+import com.example.opencourt.sportscenters.service.patch.access.SportsCenterPatchAccessPrecheck;
 import com.example.opencourt.sportscenters.service.patch.apply.SportsCenterApplier;
 import com.example.opencourt.sportscenters.service.patch.apply.SportsCenterApplyResult;
 import com.example.opencourt.sportscenters.service.patch.apply.SportsCenterEntitySynchronizer;
@@ -94,6 +95,9 @@ class SportsCenterPatchConcurrencyIntegrationTest {
     @Autowired
     private SportsCenterPlanner sportsCenterPlanner;
 
+    @Autowired
+    private SportsCenterPatchAccessPrecheck sportsCenterPatchAccessPrecheck;
+
     @MockitoSpyBean
     private SportsCenterMapper sportsCenterMapper;
 
@@ -121,6 +125,98 @@ class SportsCenterPatchConcurrencyIntegrationTest {
                 "encoded-password");
         user.addRole(UserRole.HEAD_ADMIN);
         userId = appUserRepository.save(user).getId();
+    }
+
+    @Test
+    void shouldCompletePrecheckBeforeRevocationWhenPrecheckLocksFirst() throws Exception {
+        Long adminId = user("admin", UserRole.CENTER_ADMIN);
+        SportsCenter center = sportsCenter(null, Set.of(adminId));
+        Set<String> expectedRoles = Set.of("USER");
+        Set<Long> expectedAdmins = Set.of();
+        CountDownLatch precheckLocked = new CountDownLatch(1), finishPrecheck = new CountDownLatch(1);
+        AtomicInteger precheckPid = new AtomicInteger(), revocationPid = new AtomicInteger();
+        Answer<?> centerRepositoryAnswer =
+                Mockito.mockingDetails(sportsCenterRepository).getMockCreationSettings().getDefaultAnswer();
+        Answer<?> userRepositoryAnswer =
+                Mockito.mockingDetails(appUserRepository).getMockCreationSettings().getDefaultAnswer();
+        doAnswer(invocation -> {
+            Object result = centerRepositoryAnswer.answer(invocation);
+            precheckPid.set(backendPid());
+            precheckLocked.countDown();
+            assertTrue(finishPrecheck.await(10, TimeUnit.SECONDS), "Precheck was not released");
+            return result;
+        }).when(sportsCenterRepository).findByIdForShare(center.id());
+        doAnswer(invocation -> {
+            revocationPid.set(backendPid());
+            return userRepositoryAnswer.answer(invocation);
+        }).when(appUserRepository).findByIdForNoKeyUpdate(adminId);
+
+        try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
+            Future<?> precheck = executor.submit(() -> sportsCenterPatchAccessPrecheck.check(center.id(), adminId));
+            try {
+                assertTrue(precheckLocked.await(5, TimeUnit.SECONDS), "Precheck did not acquire the locks");
+                Future<?> revocation = executor.submit(() -> userRoleService.removeRole(adminId, UserRole.CENTER_ADMIN));
+                await().atMost(Duration.ofSeconds(5))
+                        .until(() -> isBlockedBy(revocationPid.get(), precheckPid.get()));
+                assertFalse(precheck.isDone());
+                assertFalse(revocation.isDone());
+                finishPrecheck.countDown();
+
+                assertDoesNotThrow(() -> precheck.get(5, TimeUnit.SECONDS));
+                assertDoesNotThrow(() -> revocation.get(5, TimeUnit.SECONDS));
+            } finally {
+                finishPrecheck.countDown();
+            }
+        }
+
+        assertEquals(expectedRoles, roles(adminId));
+        assertEquals(expectedAdmins, adminIds(center.id()));
+    }
+
+    @Test
+    void shouldRejectPrecheckWhenRevocationLocksUserFirst() throws Exception {
+        Long adminId = user("admin", UserRole.CENTER_ADMIN);
+        SportsCenter center = sportsCenter(null, Set.of(adminId));
+        Set<String> expectedRoles = Set.of("USER");
+        Set<Long> expectedAdmins = Set.of();
+        CountDownLatch revocationLocked = new CountDownLatch(1), finishRevocation = new CountDownLatch(1);
+        AtomicInteger revocationPid = new AtomicInteger(), precheckPid = new AtomicInteger();
+        Answer<?> repositoryAnswer =
+                Mockito.mockingDetails(appUserRepository).getMockCreationSettings().getDefaultAnswer();
+        doAnswer(invocation -> {
+            Object result = repositoryAnswer.answer(invocation);
+            revocationPid.set(backendPid());
+            revocationLocked.countDown();
+            assertTrue(finishRevocation.await(10, TimeUnit.SECONDS), "Revocation was not released");
+            return result;
+        }).when(appUserRepository).findByIdForNoKeyUpdate(adminId);
+        doAnswer(invocation -> {
+            precheckPid.set(backendPid());
+            return repositoryAnswer.answer(invocation);
+        }).when(appUserRepository).findByIdForShare(adminId);
+
+        try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
+            Future<?> revocation = executor.submit(() -> userRoleService.removeRole(adminId, UserRole.CENTER_ADMIN));
+            try {
+                assertTrue(revocationLocked.await(5, TimeUnit.SECONDS), "Revocation did not acquire the lock");
+                Future<?> precheck = executor.submit(() -> sportsCenterPatchAccessPrecheck.check(center.id(), adminId));
+                await().atMost(Duration.ofSeconds(5))
+                        .until(() -> isBlockedBy(precheckPid.get(), revocationPid.get()));
+                assertFalse(revocation.isDone());
+                assertFalse(precheck.isDone());
+                finishRevocation.countDown();
+
+                assertDoesNotThrow(() -> revocation.get(5, TimeUnit.SECONDS));
+                ExecutionException failure = assertThrows(ExecutionException.class,
+                        () -> precheck.get(5, TimeUnit.SECONDS));
+                assertInstanceOf(AccessDeniedException.class, failure.getCause());
+            } finally {
+                finishRevocation.countDown();
+            }
+        }
+
+        assertEquals(expectedRoles, roles(adminId));
+        assertEquals(expectedAdmins, adminIds(center.id()));
     }
 
     @Test

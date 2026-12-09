@@ -27,11 +27,11 @@ public class SportsCenterPatchAccessPrecheck {
         this.accessRules = accessRules;
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public void check(UUID sportsCenterId, Long userId) {
-        AppUserEntity user = appUserRepository.findById(userId)
+        AppUserEntity user = appUserRepository.findByIdForShare(userId)
                 .orElseThrow(() -> new AccessDeniedException("User was not found"));
-        SportsCenterEntity sportsCenter = sportsCenterRepository.findById(sportsCenterId)
+        SportsCenterEntity sportsCenter = sportsCenterRepository.findByIdForShare(sportsCenterId)
                 .orElseThrow(() -> new SportsCenterNotFoundException(sportsCenterId));
         if (accessRules.stream().noneMatch(rule -> rule.allows(user, sportsCenter))) {
             throw new AccessDeniedException("User is not an owner or an assigned administrator of the sports center");

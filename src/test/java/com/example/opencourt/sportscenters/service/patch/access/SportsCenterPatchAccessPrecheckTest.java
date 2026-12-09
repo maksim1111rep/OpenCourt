@@ -61,15 +61,15 @@ public class SportsCenterPatchAccessPrecheckTest {
     public void shouldAllowPatchWhenAnyAccessRuleAllows(boolean firstAllows, boolean secondAllows) {
         UUID sportsCenterId = UUID.randomUUID();
         SportsCenterEntity sportsCenter = new SportsCenterEntity();
-        when(appUserRepository.findById(USER_ID)).thenReturn(Optional.of(user));
-        when(sportsCenterRepository.findById(sportsCenterId)).thenReturn(Optional.of(sportsCenter));
+        when(appUserRepository.findByIdForShare(USER_ID)).thenReturn(Optional.of(user));
+        when(sportsCenterRepository.findByIdForShare(sportsCenterId)).thenReturn(Optional.of(sportsCenter));
         lenient().when(firstRule.allows(user, sportsCenter)).thenReturn(firstAllows);
         lenient().when(secondRule.allows(user, sportsCenter)).thenReturn(secondAllows);
 
         assertDoesNotThrow(() -> precheck.check(sportsCenterId, USER_ID));
 
-        verify(appUserRepository).findById(USER_ID);
-        verify(sportsCenterRepository).findById(sportsCenterId);
+        verify(appUserRepository).findByIdForShare(USER_ID);
+        verify(sportsCenterRepository).findByIdForShare(sportsCenterId);
     }
 
     @Test
@@ -77,8 +77,8 @@ public class SportsCenterPatchAccessPrecheckTest {
         UUID sportsCenterId = UUID.randomUUID();
         String expectedMessage = "User is not an owner or an assigned administrator of the sports center";
         SportsCenterEntity sportsCenter = new SportsCenterEntity();
-        when(appUserRepository.findById(USER_ID)).thenReturn(Optional.of(user));
-        when(sportsCenterRepository.findById(sportsCenterId)).thenReturn(Optional.of(sportsCenter));
+        when(appUserRepository.findByIdForShare(USER_ID)).thenReturn(Optional.of(user));
+        when(sportsCenterRepository.findByIdForShare(sportsCenterId)).thenReturn(Optional.of(sportsCenter));
 
         AccessDeniedException exception = assertThrows(AccessDeniedException.class,
                 () -> precheck.check(sportsCenterId, USER_ID));
@@ -92,13 +92,13 @@ public class SportsCenterPatchAccessPrecheckTest {
     public void shouldRejectPatchWhenUserDoesNotExist() {
         UUID sportsCenterId = UUID.randomUUID();
         String expectedMessage = "User was not found";
-        when(appUserRepository.findById(USER_ID)).thenReturn(Optional.empty());
+        when(appUserRepository.findByIdForShare(USER_ID)).thenReturn(Optional.empty());
 
         AccessDeniedException exception = assertThrows(AccessDeniedException.class,
                 () -> precheck.check(sportsCenterId, USER_ID));
 
         assertEquals(expectedMessage, exception.getMessage());
-        verify(appUserRepository).findById(USER_ID);
+        verify(appUserRepository).findByIdForShare(USER_ID);
         verifyNoInteractions(sportsCenterRepository, firstRule, secondRule);
     }
 
@@ -106,15 +106,15 @@ public class SportsCenterPatchAccessPrecheckTest {
     public void shouldThrowNotFoundWhenSportsCenterDoesNotExist() {
         UUID sportsCenterId = UUID.randomUUID();
         String expectedMessage = "Could not find SportsCenter with id: " + sportsCenterId;
-        when(appUserRepository.findById(USER_ID)).thenReturn(Optional.of(user));
-        when(sportsCenterRepository.findById(sportsCenterId)).thenReturn(Optional.empty());
+        when(appUserRepository.findByIdForShare(USER_ID)).thenReturn(Optional.of(user));
+        when(sportsCenterRepository.findByIdForShare(sportsCenterId)).thenReturn(Optional.empty());
 
         SportsCenterNotFoundException exception = assertThrows(SportsCenterNotFoundException.class,
                 () -> precheck.check(sportsCenterId, USER_ID));
 
         assertEquals(expectedMessage, exception.getMessage());
-        verify(appUserRepository).findById(USER_ID);
-        verify(sportsCenterRepository).findById(sportsCenterId);
+        verify(appUserRepository).findByIdForShare(USER_ID);
+        verify(sportsCenterRepository).findByIdForShare(sportsCenterId);
         verifyNoInteractions(firstRule, secondRule);
     }
 }
