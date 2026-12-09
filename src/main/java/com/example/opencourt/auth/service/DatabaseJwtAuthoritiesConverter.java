@@ -33,14 +33,14 @@ public class DatabaseJwtAuthoritiesConverter implements Converter<Jwt, Collectio
     }
 
     @Override
-    @Transactional(readOnly = true)
+    @Transactional
     public Collection<GrantedAuthority> convert(Jwt jwt) {
         long sessionId = jwtIdExtractor.extractSessionId(jwt);
         long userId = jwtIdExtractor.extractUserId(jwt);
 
-        AppUserEntity appUserEntity = appUserRepository.findById(userId).orElseThrow(
+        AppUserEntity appUserEntity = appUserRepository.findByIdForShare(userId).orElseThrow(
                 () -> new InvalidBearerTokenException("Invalid access token subject - subject isn't found"));
-        AuthSessionEntity authSessionEntity = authSessionRepository.findById(sessionId).orElseThrow(
+        AuthSessionEntity authSessionEntity = authSessionRepository.findByIdForShare(sessionId).orElseThrow(
                 () -> new InvalidBearerTokenException("Access token session was not found"));
 
         if (authSessionEntity.getRevokedAt() != null) {

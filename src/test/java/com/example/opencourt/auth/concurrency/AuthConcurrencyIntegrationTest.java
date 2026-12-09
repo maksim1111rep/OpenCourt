@@ -13,6 +13,7 @@ import com.example.opencourt.auth.repository.AuthRefreshTokenRepository;
 import com.example.opencourt.auth.repository.AuthSessionRepository;
 import com.example.opencourt.auth.service.AppUserDetailsService;
 import com.example.opencourt.auth.service.AuthService;
+import com.example.opencourt.auth.service.DatabaseJwtAuthoritiesConverter;
 import com.example.opencourt.auth.service.JwtService;
 import com.example.opencourt.auth.service.RefreshTokenHasher;
 import com.example.opencourt.storage.StorageService;
@@ -31,9 +32,12 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.server.resource.InvalidBearerTokenException;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
@@ -43,6 +47,7 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
@@ -78,6 +83,9 @@ public class AuthConcurrencyIntegrationTest {
     private AppUserDetailsService appUserDetailsService;
 
     @Autowired
+    private DatabaseJwtAuthoritiesConverter databaseJwtAuthoritiesConverter;
+
+    @Autowired
     private UserRoleService userRoleService;
 
     @MockitoSpyBean
@@ -111,6 +119,203 @@ public class AuthConcurrencyIntegrationTest {
     public void clearTables() {
         jdbcTemplate.execute("TRUNCATE TABLE auth_refresh_tokens, auth_sessions, app_users_role, app_users, "
                 + "sports_center CASCADE");
+    }
+
+    @Test
+    public void shouldDelayRoleRevocationUntilJwtAuthoritiesAreConverted() throws Exception {
+        AuthSessionEntity session = saveSession(null);
+        Long userId = session.getUser().getId(), sessionId = session.getId();
+        userRoleService.addRole(userId, UserRole.CENTER_ADMIN);
+        Jwt jwt = jwt(session);
+        Set<GrantedAuthority> expectedAuthorities = Set.of(
+                new SimpleGrantedAuthority("ROLE_USER"), new SimpleGrantedAuthority("ROLE_CENTER_ADMIN"));
+        Set<String> expectedRoles = Set.of("USER");
+        CountDownLatch sessionLocked = new CountDownLatch(1), finishConversion = new CountDownLatch(1);
+        AtomicInteger conversionPid = new AtomicInteger(), revocationPid = new AtomicInteger();
+        Answer<?> sessionRepositoryAnswer =
+                Mockito.mockingDetails(authSessionRepository).getMockCreationSettings().getDefaultAnswer();
+        Answer<?> userRepositoryAnswer =
+                Mockito.mockingDetails(appUserRepository).getMockCreationSettings().getDefaultAnswer();
+        doAnswer(invocation -> {
+            Object result = sessionRepositoryAnswer.answer(invocation);
+            conversionPid.set(jdbcTemplate.queryForObject("SELECT pg_backend_pid()", Integer.class));
+            sessionLocked.countDown();
+            assertTrue(finishConversion.await(10, TimeUnit.SECONDS), "JWT conversion was not released");
+            return result;
+        }).when(authSessionRepository).findByIdForShare(sessionId);
+        doAnswer(invocation -> {
+            revocationPid.set(jdbcTemplate.queryForObject("SELECT pg_backend_pid()", Integer.class));
+            return userRepositoryAnswer.answer(invocation);
+        }).when(appUserRepository).findByIdForNoKeyUpdate(userId);
+
+        try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
+            Future<Collection<GrantedAuthority>> conversion =
+                    executor.submit(() -> databaseJwtAuthoritiesConverter.convert(jwt));
+            try {
+                assertTrue(sessionLocked.await(5, TimeUnit.SECONDS), "JWT conversion did not acquire the locks");
+                Future<?> revocation = executor.submit(() -> userRoleService.removeRole(userId, UserRole.CENTER_ADMIN));
+                await().atMost(Duration.ofSeconds(5))
+                        .until(() -> isRequestBlockedBy(revocationPid.get(), conversionPid.get()));
+                assertFalse(conversion.isDone());
+                assertFalse(revocation.isDone());
+                finishConversion.countDown();
+
+                Collection<GrantedAuthority> authorities = assertDoesNotThrow(() -> conversion.get(5, TimeUnit.SECONDS));
+                assertEquals(expectedAuthorities, Set.copyOf(authorities));
+                assertDoesNotThrow(() -> revocation.get(5, TimeUnit.SECONDS));
+            } finally {
+                finishConversion.countDown();
+            }
+        }
+
+        Set<String> actualRoles = Set.copyOf(jdbcTemplate.queryForList(
+                "SELECT role FROM app_users_role WHERE user_id = ?", String.class, userId));
+        assertEquals(expectedRoles, actualRoles);
+    }
+
+    @Test
+    public void shouldConvertUpdatedJwtAuthoritiesWhenRoleRevocationLocksUserFirst() throws Exception {
+        AuthSessionEntity session = saveSession(null);
+        Long userId = session.getUser().getId();
+        userRoleService.addRole(userId, UserRole.CENTER_ADMIN);
+        Jwt jwt = jwt(session);
+        Set<GrantedAuthority> expectedAuthorities = Set.of(new SimpleGrantedAuthority("ROLE_USER"));
+        Set<String> expectedRoles = Set.of("USER");
+        CountDownLatch userLocked = new CountDownLatch(1), finishRevocation = new CountDownLatch(1);
+        AtomicInteger revocationPid = new AtomicInteger(), conversionPid = new AtomicInteger();
+        Answer<?> repositoryAnswer =
+                Mockito.mockingDetails(appUserRepository).getMockCreationSettings().getDefaultAnswer();
+        doAnswer(invocation -> {
+            Object result = repositoryAnswer.answer(invocation);
+            revocationPid.set(jdbcTemplate.queryForObject("SELECT pg_backend_pid()", Integer.class));
+            userLocked.countDown();
+            assertTrue(finishRevocation.await(10, TimeUnit.SECONDS), "Role revocation was not released");
+            return result;
+        }).when(appUserRepository).findByIdForNoKeyUpdate(userId);
+        doAnswer(invocation -> {
+            conversionPid.set(jdbcTemplate.queryForObject("SELECT pg_backend_pid()", Integer.class));
+            return repositoryAnswer.answer(invocation);
+        }).when(appUserRepository).findByIdForShare(userId);
+
+        try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
+            Future<?> revocation = executor.submit(() -> userRoleService.removeRole(userId, UserRole.CENTER_ADMIN));
+            try {
+                assertTrue(userLocked.await(5, TimeUnit.SECONDS), "Role revocation did not lock the user");
+                Future<Collection<GrantedAuthority>> conversion =
+                        executor.submit(() -> databaseJwtAuthoritiesConverter.convert(jwt));
+                await().atMost(Duration.ofSeconds(5))
+                        .until(() -> isRequestBlockedBy(conversionPid.get(), revocationPid.get()));
+                assertFalse(revocation.isDone());
+                assertFalse(conversion.isDone());
+                finishRevocation.countDown();
+
+                assertDoesNotThrow(() -> revocation.get(5, TimeUnit.SECONDS));
+                Collection<GrantedAuthority> authorities = assertDoesNotThrow(() -> conversion.get(5, TimeUnit.SECONDS));
+                assertEquals(expectedAuthorities, Set.copyOf(authorities));
+            } finally {
+                finishRevocation.countDown();
+            }
+        }
+
+        Set<String> actualRoles = Set.copyOf(jdbcTemplate.queryForList(
+                "SELECT role FROM app_users_role WHERE user_id = ?", String.class, userId));
+        assertEquals(expectedRoles, actualRoles);
+    }
+
+    @Test
+    public void shouldDelayLogoutUntilJwtAuthoritiesAreConverted() throws Exception {
+        AuthSessionEntity session = saveSession(null);
+        Long sessionId = session.getId();
+        String refreshToken = "refresh-token";
+        saveRefreshToken(session, refreshToken, null);
+        Jwt jwt = jwt(session);
+        Set<GrantedAuthority> expectedAuthorities = Set.of(new SimpleGrantedAuthority("ROLE_USER"));
+        CountDownLatch sessionLocked = new CountDownLatch(1), finishConversion = new CountDownLatch(1);
+        AtomicInteger conversionPid = new AtomicInteger(), logoutPid = new AtomicInteger();
+        Answer<?> repositoryAnswer =
+                Mockito.mockingDetails(authSessionRepository).getMockCreationSettings().getDefaultAnswer();
+        doAnswer(invocation -> {
+            Object result = repositoryAnswer.answer(invocation);
+            conversionPid.set(jdbcTemplate.queryForObject("SELECT pg_backend_pid()", Integer.class));
+            sessionLocked.countDown();
+            assertTrue(finishConversion.await(10, TimeUnit.SECONDS), "JWT conversion was not released");
+            return result;
+        }).when(authSessionRepository).findByIdForShare(sessionId);
+        doAnswer(invocation -> {
+            logoutPid.set(jdbcTemplate.queryForObject("SELECT pg_backend_pid()", Integer.class));
+            return repositoryAnswer.answer(invocation);
+        }).when(authSessionRepository).findByIdForUpdate(sessionId);
+
+        try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
+            Future<Collection<GrantedAuthority>> conversion =
+                    executor.submit(() -> databaseJwtAuthoritiesConverter.convert(jwt));
+            try {
+                assertTrue(sessionLocked.await(5, TimeUnit.SECONDS), "JWT conversion did not lock the session");
+                Future<?> logout = executor.submit(() -> authService.logout(refreshToken));
+                await().atMost(Duration.ofSeconds(5))
+                        .until(() -> isRequestBlockedBy(logoutPid.get(), conversionPid.get()));
+                assertFalse(conversion.isDone());
+                assertFalse(logout.isDone());
+                finishConversion.countDown();
+
+                Collection<GrantedAuthority> authorities = assertDoesNotThrow(() -> conversion.get(5, TimeUnit.SECONDS));
+                assertEquals(expectedAuthorities, Set.copyOf(authorities));
+                assertDoesNotThrow(() -> logout.get(5, TimeUnit.SECONDS));
+            } finally {
+                finishConversion.countDown();
+            }
+        }
+
+        assertNotNull(authSessionRepository.findById(sessionId).orElseThrow().getRevokedAt());
+    }
+
+    @Test
+    public void shouldRejectJwtWhenLogoutLocksSessionFirst() throws Exception {
+        AuthSessionEntity session = saveSession(null);
+        Long sessionId = session.getId();
+        String refreshToken = "refresh-token", expectedMessage = "Access token session was revoked";
+        saveRefreshToken(session, refreshToken, null);
+        Jwt jwt = jwt(session);
+        CountDownLatch sessionLocked = new CountDownLatch(1), finishLogout = new CountDownLatch(1);
+        AtomicInteger logoutPid = new AtomicInteger(), conversionPid = new AtomicInteger();
+        Answer<?> repositoryAnswer =
+                Mockito.mockingDetails(authSessionRepository).getMockCreationSettings().getDefaultAnswer();
+        doAnswer(invocation -> {
+            Object result = repositoryAnswer.answer(invocation);
+            logoutPid.set(jdbcTemplate.queryForObject("SELECT pg_backend_pid()", Integer.class));
+            sessionLocked.countDown();
+            assertTrue(finishLogout.await(10, TimeUnit.SECONDS), "Logout was not released");
+            return result;
+        }).when(authSessionRepository).findByIdForUpdate(sessionId);
+        doAnswer(invocation -> {
+            conversionPid.set(jdbcTemplate.queryForObject("SELECT pg_backend_pid()", Integer.class));
+            return repositoryAnswer.answer(invocation);
+        }).when(authSessionRepository).findByIdForShare(sessionId);
+
+        try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
+            Future<?> logout = executor.submit(() -> authService.logout(refreshToken));
+            try {
+                assertTrue(sessionLocked.await(5, TimeUnit.SECONDS), "Logout did not lock the session");
+                Future<Collection<GrantedAuthority>> conversion =
+                        executor.submit(() -> databaseJwtAuthoritiesConverter.convert(jwt));
+                await().atMost(Duration.ofSeconds(5))
+                        .until(() -> isRequestBlockedBy(conversionPid.get(), logoutPid.get()));
+                assertFalse(logout.isDone());
+                assertFalse(conversion.isDone());
+                finishLogout.countDown();
+
+                assertDoesNotThrow(() -> logout.get(5, TimeUnit.SECONDS));
+                ExecutionException failure = assertThrows(ExecutionException.class,
+                        () -> conversion.get(5, TimeUnit.SECONDS));
+                InvalidBearerTokenException cause = assertInstanceOf(InvalidBearerTokenException.class,
+                        failure.getCause());
+                assertEquals(expectedMessage, cause.getMessage());
+            } finally {
+                finishLogout.countDown();
+            }
+        }
+
+        assertNotNull(authSessionRepository.findById(sessionId).orElseThrow().getRevokedAt());
     }
 
     @Test
@@ -554,6 +759,14 @@ public class AuthConcurrencyIntegrationTest {
                 executorService.shutdownNow();
             }
         }
+    }
+
+    private Jwt jwt(AuthSessionEntity session) {
+        return Jwt.withTokenValue("access-token")
+                .header("alg", "HS256")
+                .subject(session.getUser().getId().toString())
+                .claim("sessionId", session.getId())
+                .build();
     }
 
     private AuthSessionEntity saveSession(Instant revokedAt) {

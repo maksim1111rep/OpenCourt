@@ -55,14 +55,14 @@ public class DatabaseJwtAuthoritiesConverterTest {
         Jwt jwt = jwtWithSubjectAndSessionId(userId.toString(), sessionId);
         when(jwtIdExtractor.extractSessionId(jwt)).thenReturn(sessionId);
         when(jwtIdExtractor.extractUserId(jwt)).thenReturn(userId);
-        when(appUserRepository.findById(userId)).thenReturn(Optional.of(user));
-        when(authSessionRepository.findById(sessionId)).thenReturn(Optional.of(session));
+        when(appUserRepository.findByIdForShare(userId)).thenReturn(Optional.of(user));
+        when(authSessionRepository.findByIdForShare(sessionId)).thenReturn(Optional.of(session));
 
         Collection<GrantedAuthority> authorities = assertDoesNotThrow(() -> converter.convert(jwt));
 
         assertEquals(expectedAuthorities, Set.copyOf(authorities));
-        verify(appUserRepository).findById(userId);
-        verify(authSessionRepository).findById(sessionId);
+        verify(appUserRepository).findByIdForShare(userId);
+        verify(authSessionRepository).findByIdForShare(sessionId);
     }
 
     @Test
@@ -95,13 +95,13 @@ public class DatabaseJwtAuthoritiesConverterTest {
         String expectedMessage = "Invalid access token subject - subject isn't found";
         when(jwtIdExtractor.extractSessionId(jwt)).thenReturn(sessionId);
         when(jwtIdExtractor.extractUserId(jwt)).thenReturn(userId);
-        when(appUserRepository.findById(userId)).thenReturn(Optional.empty());
+        when(appUserRepository.findByIdForShare(userId)).thenReturn(Optional.empty());
 
         InvalidBearerTokenException exception =
                 assertThrows(InvalidBearerTokenException.class, () -> converter.convert(jwt));
 
         assertEquals(expectedMessage, exception.getMessage());
-        verify(appUserRepository).findById(userId);
+        verify(appUserRepository).findByIdForShare(userId);
     }
 
     @Test
@@ -113,8 +113,8 @@ public class DatabaseJwtAuthoritiesConverterTest {
         String expectedMessage = "Access token session was not found";
         when(jwtIdExtractor.extractSessionId(jwt)).thenReturn(sessionId);
         when(jwtIdExtractor.extractUserId(jwt)).thenReturn(userId);
-        when(appUserRepository.findById(userId)).thenReturn(Optional.of(user));
-        when(authSessionRepository.findById(sessionId)).thenReturn(Optional.empty());
+        when(appUserRepository.findByIdForShare(userId)).thenReturn(Optional.of(user));
+        when(authSessionRepository.findByIdForShare(sessionId)).thenReturn(Optional.empty());
 
         InvalidBearerTokenException exception =
                 assertThrows(InvalidBearerTokenException.class, () -> converter.convert(jwt));
@@ -132,8 +132,8 @@ public class DatabaseJwtAuthoritiesConverterTest {
         String expectedMessage = "Access token session was revoked";
         when(jwtIdExtractor.extractSessionId(jwt)).thenReturn(sessionId);
         when(jwtIdExtractor.extractUserId(jwt)).thenReturn(userId);
-        when(appUserRepository.findById(userId)).thenReturn(Optional.of(user));
-        when(authSessionRepository.findById(sessionId)).thenReturn(Optional.of(session));
+        when(appUserRepository.findByIdForShare(userId)).thenReturn(Optional.of(user));
+        when(authSessionRepository.findByIdForShare(sessionId)).thenReturn(Optional.of(session));
 
         InvalidBearerTokenException exception =
                 assertThrows(InvalidBearerTokenException.class, () -> converter.convert(jwt));
@@ -152,8 +152,8 @@ public class DatabaseJwtAuthoritiesConverterTest {
         String expectedMessage = "Access token session does not belong to the user";
         when(jwtIdExtractor.extractSessionId(jwt)).thenReturn(sessionId);
         when(jwtIdExtractor.extractUserId(jwt)).thenReturn(userId);
-        when(appUserRepository.findById(userId)).thenReturn(Optional.of(user));
-        when(authSessionRepository.findById(sessionId)).thenReturn(Optional.of(session));
+        when(appUserRepository.findByIdForShare(userId)).thenReturn(Optional.of(user));
+        when(authSessionRepository.findByIdForShare(sessionId)).thenReturn(Optional.of(session));
 
         InvalidBearerTokenException exception =
                 assertThrows(InvalidBearerTokenException.class, () -> converter.convert(jwt));
@@ -178,8 +178,10 @@ public class DatabaseJwtAuthoritiesConverterTest {
         Set<GrantedAuthority> expectedRemainingAuthorities = Set.of(userAuthority, adminAuthority);
         when(jwtIdExtractor.extractSessionId(jwt)).thenReturn(sessionId);
         when(jwtIdExtractor.extractUserId(jwt)).thenReturn(userId);
-        when(appUserRepository.findById(userId)).thenReturn(Optional.of(creator)).thenReturn(Optional.of(centerAdmin));
-        when(authSessionRepository.findById(sessionId)).thenReturn(Optional.of(session));
+        when(appUserRepository.findByIdForShare(userId))
+                .thenReturn(Optional.of(creator))
+                .thenReturn(Optional.of(centerAdmin));
+        when(authSessionRepository.findByIdForShare(sessionId)).thenReturn(Optional.of(session));
 
         Collection<GrantedAuthority> creatorAuthorities = assertDoesNotThrow(() -> converter.convert(jwt));
         Collection<GrantedAuthority> remainingAuthorities = assertDoesNotThrow(() -> converter.convert(jwt));
