@@ -1,7 +1,10 @@
 package com.example.opencourt.sportscenters.service;
 
+import com.example.opencourt.sportscenters.controller.response.AdminSportsCenterResponse;
 import com.example.opencourt.sportscenters.controller.response.PendingSportsCenterResponse;
 import com.example.opencourt.sportscenters.mapper.PendingSportsCenterMapper;
+import com.example.opencourt.sportscenters.mapper.SportsCenterMapper;
+import com.example.opencourt.sportscenters.model.SportsCenter;
 import com.example.opencourt.sportscenters.persistence.SportsCenterEntity;
 import com.example.opencourt.sportscenters.repository.SportsCenterRepository;
 import com.example.opencourt.sportscenters.service.exception.SportsCenterNotFoundException;
@@ -25,13 +28,15 @@ public class AdminSportsCenterService {
     private final SportsCenterRepository sportsCenterRepository;
     private final PendingSportsCenterMapper pendingSportsCenterMapper;
     private final AppUserRepository appUserRepository;
+    private final SportsCenterMapper sportsCenterMapper;
 
     public AdminSportsCenterService(SportsCenterRepository sportsCenterRepository,
                                    PendingSportsCenterMapper pendingSportsCenterMapper,
-                                   AppUserRepository appUserRepository) {
+                                   AppUserRepository appUserRepository, SportsCenterMapper sportsCenterMapper) {
         this.sportsCenterRepository = sportsCenterRepository;
         this.pendingSportsCenterMapper = pendingSportsCenterMapper;
         this.appUserRepository = appUserRepository;
+        this.sportsCenterMapper = sportsCenterMapper;
     }
 
     @Transactional(readOnly = true)
@@ -40,6 +45,14 @@ public class AdminSportsCenterService {
                 pageNumber, pageSize, Sort.by("name", "id").ascending());
         Page<SportsCenterEntity> page = sportsCenterRepository.findAllByApprovedFalse(pageable);
         return page.map(pendingSportsCenterMapper::toResponse);
+    }
+
+    @Transactional
+    public AdminSportsCenterResponse get(UUID sportsCenterId) {
+        SportsCenterEntity sportsCenterEntity = sportsCenterRepository.findByIdForShare(sportsCenterId)
+                .orElseThrow(() -> new SportsCenterNotFoundException(sportsCenterId));
+        SportsCenter sportsCenter = sportsCenterMapper.toModel(sportsCenterEntity);
+        return new AdminSportsCenterResponse(sportsCenter);
     }
 
     @Transactional

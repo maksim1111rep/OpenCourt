@@ -1,7 +1,13 @@
 package com.example.opencourt.sportscenters.service;
 
+import com.example.opencourt.sportscenters.controller.response.AdminSportsCenterResponse;
 import com.example.opencourt.sportscenters.controller.response.PendingSportsCenterResponse;
 import com.example.opencourt.sportscenters.mapper.PendingSportsCenterMapper;
+import com.example.opencourt.sportscenters.mapper.SportsCenterMapper;
+import com.example.opencourt.sportscenters.model.Court;
+import com.example.opencourt.sportscenters.model.DayScheduleDayOff;
+import com.example.opencourt.sportscenters.model.SportsCenter;
+import com.example.opencourt.sportscenters.model.WeekSchedule;
 import com.example.opencourt.sportscenters.persistence.SportsCenterEntity;
 import com.example.opencourt.sportscenters.repository.SportsCenterRepository;
 import com.example.opencourt.sportscenters.service.exception.SportsCenterNotFoundException;
@@ -14,6 +20,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InjectMocks;
 import org.mockito.InOrder;
 import org.mockito.Mock;
@@ -26,7 +33,9 @@ import org.springframework.data.domain.Sort;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import java.time.DayOfWeek;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -34,6 +43,7 @@ import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.verify;
@@ -52,6 +62,9 @@ public class AdminSportsCenterServiceTest {
 
     @Mock
     private AppUserRepository appUserRepository;
+
+    @Mock
+    private SportsCenterMapper sportsCenterMapper;
 
     @InjectMocks
     private AdminSportsCenterService adminSportsCenterService;
@@ -110,6 +123,70 @@ public class AdminSportsCenterServiceTest {
         assertEquals(expectedTotalPages, result.getTotalPages());
         verify(sportsCenterRepository).findAllByApprovedFalse(expectedPageable);
         verifyNoInteractions(pendingSportsCenterMapper);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    public void shouldReturnCenterResponseWhenCenterExists(boolean approved) {
+        UUID sportsCenterId = UUID.randomUUID();
+        Long version = 5L, ownerId = 10L;
+        String name = "Center", city = "Moscow", address = "Lenina 1", phone = "+79001234567";
+        WeekSchedule weekSchedule = new WeekSchedule(Map.of(
+                DayOfWeek.MONDAY, new DayScheduleDayOff(null),
+                DayOfWeek.TUESDAY, new DayScheduleDayOff(null),
+                DayOfWeek.WEDNESDAY, new DayScheduleDayOff(null),
+                DayOfWeek.THURSDAY, new DayScheduleDayOff(null),
+                DayOfWeek.FRIDAY, new DayScheduleDayOff(null),
+                DayOfWeek.SATURDAY, new DayScheduleDayOff(null),
+                DayOfWeek.SUNDAY, new DayScheduleDayOff(null)));
+        List<Court> courts = List.of(
+                new Court(UUID.randomUUID(), "Court 1", (short) 1, null, null, null, null, null, null, List.of()),
+                new Court(UUID.randomUUID(), "Court 2", (short) 2, null, null, null, null, null, null, List.of()));
+        SportsCenterEntity sportsCenterEntity = sportsCenter(version, approved);
+        ReflectionTestUtils.setField(sportsCenterEntity, "id", sportsCenterId);
+        sportsCenterEntity.setOwnerId(ownerId);
+        SportsCenter sportsCenter = new SportsCenter(sportsCenterId, version, approved, ownerId, name, city, address,
+                weekSchedule, phone, courts);
+        AdminSportsCenterResponse expectedResponse = new AdminSportsCenterResponse(sportsCenterId, version, approved,
+                ownerId, name, city, address, weekSchedule, phone, courts);
+        when(sportsCenterRepository.findByIdForShare(sportsCenterId)).thenReturn(Optional.of(sportsCenterEntity));
+        when(sportsCenterMapper.toModel(sportsCenterEntity)).thenReturn(sportsCenter);
+
+        AdminSportsCenterResponse result = assertDoesNotThrow(() -> adminSportsCenterService.get(sportsCenterId));
+
+        assertEquals(expectedResponse, result);
+        verify(sportsCenterRepository).findByIdForShare(sportsCenterId);
+        verify(sportsCenterMapper).toModel(sportsCenterEntity);
+    }
+
+    @Test
+    public void shouldRejectGetWhenCenterDoesNotExist() {
+        UUID sportsCenterId = UUID.randomUUID();
+        String expectedMessage = "Could not find SportsCenter with id: " + sportsCenterId;
+        when(sportsCenterRepository.findByIdForShare(sportsCenterId)).thenReturn(Optional.empty());
+
+        SportsCenterNotFoundException exception = assertThrows(SportsCenterNotFoundException.class,
+                () -> adminSportsCenterService.get(sportsCenterId));
+
+        assertEquals(expectedMessage, exception.getMessage());
+        verify(sportsCenterRepository).findByIdForShare(sportsCenterId);
+        verifyNoInteractions(sportsCenterMapper);
+    }
+
+    @Test
+    public void shouldPropagateExceptionWhenCenterMappingFails() {
+        UUID sportsCenterId = UUID.randomUUID();
+        SportsCenterEntity sportsCenterEntity = sportsCenter(5L, false);
+        IllegalArgumentException expectedException = new IllegalArgumentException("Mapping failed");
+        when(sportsCenterRepository.findByIdForShare(sportsCenterId)).thenReturn(Optional.of(sportsCenterEntity));
+        when(sportsCenterMapper.toModel(sportsCenterEntity)).thenThrow(expectedException);
+
+        IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
+                () -> adminSportsCenterService.get(sportsCenterId));
+
+        assertSame(expectedException, exception);
+        verify(sportsCenterRepository).findByIdForShare(sportsCenterId);
+        verify(sportsCenterMapper).toModel(sportsCenterEntity);
     }
 
     @Test
