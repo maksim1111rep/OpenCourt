@@ -6,6 +6,7 @@ import com.example.opencourt.sportscenters.repository.PendingImageDeletionReposi
 import com.example.opencourt.sportscenters.repository.PendingImageUploadRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -21,6 +22,7 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 import java.time.LocalTime;
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -155,7 +157,7 @@ public class FlywayMigrationIntegrationTest {
 
     @Test
     public void applicationShouldStartWithMigratedDatabase() {
-        String expectedVersion = "13";
+        String expectedVersion = "14";
         String lastSuccessMigration = jdbcTemplate.queryForObject(
                 """
                         WITH max_version_installed_rank AS (
@@ -232,6 +234,55 @@ public class FlywayMigrationIntegrationTest {
         String username = "u".repeat(33);
 
         assertThrows(DataIntegrityViolationException.class, () -> createAppUser(username));
+    }
+
+    @ParameterizedTest
+    @MethodSource("validUsernames")
+    @Transactional
+    public void shouldPreserveAppUsernameWhenCharactersAreValid(String username) {
+        Long userId = assertDoesNotThrow(() -> createAppUser(username));
+
+        String savedUsername = jdbcTemplate.queryForObject(
+                "SELECT username FROM app_users WHERE id = ?", String.class, userId);
+        assertEquals(username, savedUsername);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"     ", "user name", "user\tname", "user\nname", "игрок", "user\u007F"})
+    public void shouldRejectAppUsernameWhenCharactersAreInvalid(String username) {
+        String expectedConstraint = "username_characters_check";
+        Integer expectedUserCount = 0;
+
+        DataIntegrityViolationException exception = assertThrows(
+                DataIntegrityViolationException.class, () -> createAppUser(username));
+
+        assertTrue(exception.getMostSpecificCause().getMessage().contains(expectedConstraint));
+        Integer userCount = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM app_users WHERE username = ?", Integer.class, username);
+        assertEquals(expectedUserCount, userCount);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"     ", "user name", "user\tname", "user\nname", "игрок", "user\u007F"})
+    public void shouldPreserveAppUsernameWhenUpdatedCharactersAreInvalid(String username) {
+        String expectedUsername = "rename_user", expectedConstraint = "username_characters_check";
+        Long userId = createAppUser(expectedUsername);
+
+        try {
+            DataIntegrityViolationException exception = assertThrows(DataIntegrityViolationException.class,
+                    () -> jdbcTemplate.update("UPDATE app_users SET username = ? WHERE id = ?", username, userId));
+
+            assertTrue(exception.getMostSpecificCause().getMessage().contains(expectedConstraint));
+            String savedUsername = jdbcTemplate.queryForObject(
+                    "SELECT username FROM app_users WHERE id = ?", String.class, userId);
+            assertEquals(expectedUsername, savedUsername);
+        } finally {
+            deleteAppUser(userId);
+        }
+    }
+
+    private static Stream<String> validUsernames() {
+        return Stream.of("Aa1!~", "Aa1!~" + "u".repeat(27), "Dimon_1-fooo.bar", "User'1");
     }
 
     @Test
