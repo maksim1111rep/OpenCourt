@@ -1,4 +1,4 @@
-package com.example.opencourt.sportscenters.service;
+package com.example.opencourt.sportscenters.service.admins;
 
 import com.example.opencourt.sportscenters.persistence.SportsCenterEntity;
 import com.example.opencourt.sportscenters.repository.SportsCenterRepository;
