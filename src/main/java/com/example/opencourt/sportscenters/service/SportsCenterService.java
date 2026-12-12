@@ -2,10 +2,12 @@ package com.example.opencourt.sportscenters.service;
 
 import com.example.opencourt.sportscenters.controller.request.create.CreateSportsCenterRequest;
 import com.example.opencourt.sportscenters.controller.request.update.PatchSportsCenterRequest;
+import com.example.opencourt.sportscenters.controller.response.SportsCenterAdminsResponse;
 import com.example.opencourt.sportscenters.mapper.SportsCenterMapper;
 import com.example.opencourt.sportscenters.model.SportsCenter;
 import com.example.opencourt.sportscenters.persistence.SportsCenterEntity;
 import com.example.opencourt.sportscenters.repository.SportsCenterRepository;
+import com.example.opencourt.sportscenters.service.admins.access.SportsCenterAdminsReadAccessRule;
 import com.example.opencourt.sportscenters.service.assignment.SportsCenterAdminAssignmentValidator;
 import com.example.opencourt.sportscenters.service.assignment.access.SportsCenterAdminAssignmentAccessRule;
 import com.example.opencourt.sportscenters.service.creation.SportsCenterCreationTransaction;
@@ -22,10 +24,12 @@ import com.example.opencourt.sportscenters.validation.PhotoUploadRequestValidato
 import com.example.opencourt.sportscenters.validation.UniqueDayOfWeekValidator;
 import com.example.opencourt.sportscenters.validation.UniquePatchRequestIdentifiersValidator;
 import com.example.opencourt.user.model.UserRole;
+import com.example.opencourt.user.controller.response.AppUserResponse;
 import com.example.opencourt.user.persistence.AppUserEntity;
 import com.example.opencourt.user.repository.AppUserRepository;
 import com.example.opencourt.user.service.exception.UserNotFoundException;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -55,6 +59,8 @@ public class SportsCenterService {
     private final AppUserRepository appUserRepository;
     private final List<SportsCenterAdminAssignmentAccessRule> assignmentAccessRules;
     private final SportsCenterAdminAssignmentValidator assignmentValidator;
+    private final SportsCenterAdminsReader sportsCenterAdminsReader;
+    private final List<SportsCenterAdminsReadAccessRule> adminsReadAccessRules;
 
     @Autowired
     public SportsCenterService(SportsCenterMapper sportsCenterMapper, PhotoUploadRequestValidator uploadValidator,
@@ -67,7 +73,9 @@ public class SportsCenterService {
                                SportsCenterPatchAccessPrecheck sportsCenterPatchAccessPrecheck,
                                AppUserRepository appUserRepository,
                                List<SportsCenterAdminAssignmentAccessRule> assignmentAccessRules,
-                               SportsCenterAdminAssignmentValidator assignmentValidator) {
+                               SportsCenterAdminAssignmentValidator assignmentValidator,
+                               SportsCenterAdminsReader sportsCenterAdminsReader,
+                               List<SportsCenterAdminsReadAccessRule> adminsReadAccessRules) {
         this.sportsCenterMapper = sportsCenterMapper;
         this.uploadValidator = uploadValidator;
         this.uniqueDayOfWeekValidator = uniqueDayOfWeekValidator;
@@ -82,6 +90,8 @@ public class SportsCenterService {
         this.appUserRepository = appUserRepository;
         this.assignmentAccessRules = assignmentAccessRules;
         this.assignmentValidator = assignmentValidator;
+        this.sportsCenterAdminsReader = sportsCenterAdminsReader;
+        this.adminsReadAccessRules = adminsReadAccessRules;
     }
 
     public SportsCenter create(CreateSportsCenterRequest request, MultiValueMap<String, MultipartFile> filesString,
@@ -121,6 +131,22 @@ public class SportsCenterService {
             return Optional.empty();
         }
         return Optional.of(sportsCenterMapper.toModel(approvedCenter.get()));
+    }
+
+    @Transactional
+    public SportsCenterAdminsResponse getAdmins(UUID sportsCenterId, Integer pageNumber, Integer pageSize,
+                                               Long requestingUserId) {
+        AppUserEntity requestingUser = appUserRepository.findByIdForShare(requestingUserId)
+                .orElseThrow(() -> new AccessDeniedException("User was not found"));
+        SportsCenterEntity sportsCenter = sportsCenterRepository.findByIdForShare(sportsCenterId)
+                .orElseThrow(() -> new SportsCenterNotFoundException(sportsCenterId));
+        if (adminsReadAccessRules.stream().noneMatch(rule -> rule.allows(requestingUser, sportsCenter))) {
+            throw new AccessDeniedException("User does not have permission to view sports center administrators");
+        }
+
+        Long version = sportsCenter.getVersion();
+        Page<AppUserResponse> admins = sportsCenterAdminsReader.read(pageNumber, pageSize, sportsCenterId);
+        return new SportsCenterAdminsResponse(version, admins);
     }
 
     public SportsCenter patch(UUID sportsCenterId, PatchSportsCenterRequest request,

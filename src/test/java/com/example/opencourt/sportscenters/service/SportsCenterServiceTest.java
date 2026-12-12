@@ -4,10 +4,12 @@ import com.example.opencourt.sportscenters.controller.request.create.CreateCourt
 import com.example.opencourt.sportscenters.controller.request.create.CreatePhotoRequest;
 import com.example.opencourt.sportscenters.controller.request.create.CreateSportsCenterRequest;
 import com.example.opencourt.sportscenters.controller.request.update.PatchSportsCenterRequest;
+import com.example.opencourt.sportscenters.controller.response.SportsCenterAdminsResponse;
 import com.example.opencourt.sportscenters.mapper.SportsCenterMapper;
 import com.example.opencourt.sportscenters.model.SportsCenter;
 import com.example.opencourt.sportscenters.persistence.SportsCenterEntity;
 import com.example.opencourt.sportscenters.repository.SportsCenterRepository;
+import com.example.opencourt.sportscenters.service.admins.access.SportsCenterAdminsReadAccessRule;
 import com.example.opencourt.sportscenters.service.assignment.SportsCenterAdminAssignmentValidator;
 import com.example.opencourt.sportscenters.service.assignment.access.SportsCenterAdminAssignmentAccessRule;
 import com.example.opencourt.sportscenters.service.exception.CenterOwnerAdminAssignmentException;
@@ -24,6 +26,7 @@ import com.example.opencourt.sportscenters.upload.PreparedPhotoMetadata;
 import com.example.opencourt.sportscenters.validation.PhotoUploadRequestValidator;
 import com.example.opencourt.sportscenters.validation.UniqueDayOfWeekValidator;
 import com.example.opencourt.sportscenters.validation.UniquePatchRequestIdentifiersValidator;
+import com.example.opencourt.user.controller.response.AppUserResponse;
 import com.example.opencourt.user.model.UserRole;
 import com.example.opencourt.user.persistence.AppUserEntity;
 import com.example.opencourt.user.repository.AppUserRepository;
@@ -37,6 +40,9 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -105,6 +111,15 @@ public class SportsCenterServiceTest {
     @Mock
     private SportsCenterAdminAssignmentValidator assignmentValidator;
 
+    @Mock
+    private SportsCenterAdminsReader sportsCenterAdminsReader;
+
+    @Mock
+    private SportsCenterAdminsReadAccessRule firstAdminsReadAccessRule;
+
+    @Mock
+    private SportsCenterAdminsReadAccessRule secondAdminsReadAccessRule;
+
     private SportsCenterService sportsCenterService;
 
     @BeforeEach
@@ -113,7 +128,8 @@ public class SportsCenterServiceTest {
                 uniquePatchRequestIdentifiersValidator, sportsCenterPlanner, sportsCenterApplier, photoCoordinator,
                 sportsCenterRepository, sportsCenterDeletionTransaction, sportsCenterCreationTransaction,
                 sportsCenterPatchAccessPrecheck, appUserRepository,
-                List.of(firstAssignmentRule, secondAssignmentRule), assignmentValidator);
+                List.of(firstAssignmentRule, secondAssignmentRule), assignmentValidator,
+                sportsCenterAdminsReader, List.of(firstAdminsReadAccessRule, secondAdminsReadAccessRule));
     }
 
     private record AdminAssignmentFixture(
@@ -482,6 +498,136 @@ public class SportsCenterServiceTest {
 
         assertSame(expectedException, actualException);
         verifyNoInteractions(photoCoordinator);
+    }
+
+    @Test
+    public void shouldRejectAdminsReadingWhenRequestingUserDoesNotExist() {
+        AdminsReadFixture fixture = adminsReadFixture();
+        Long requestingUserId = 1L;
+        when(appUserRepository.findByIdForShare(requestingUserId)).thenReturn(Optional.empty());
+
+        assertThrows(AccessDeniedException.class,
+                () -> sportsCenterService.getAdmins(fixture.sportsCenterId(), 1, 2, requestingUserId));
+
+        verify(appUserRepository).findByIdForShare(requestingUserId);
+        verifyNoMoreInteractions(appUserRepository);
+        verifyNoInteractions(sportsCenterRepository, firstAdminsReadAccessRule, secondAdminsReadAccessRule,
+                sportsCenterAdminsReader);
+    }
+
+    @Test
+    public void shouldRejectAdminsReadingWhenSportsCenterDoesNotExist() {
+        AdminsReadFixture fixture = adminsReadFixture();
+        Long requestingUserId = 1L;
+        when(appUserRepository.findByIdForShare(requestingUserId)).thenReturn(Optional.of(fixture.requestingUser()));
+        when(sportsCenterRepository.findByIdForShare(fixture.sportsCenterId())).thenReturn(Optional.empty());
+
+        assertThrows(SportsCenterNotFoundException.class,
+                () -> sportsCenterService.getAdmins(fixture.sportsCenterId(), 1, 2, requestingUserId));
+
+        verify(appUserRepository).findByIdForShare(requestingUserId);
+        verify(sportsCenterRepository).findByIdForShare(fixture.sportsCenterId());
+        verifyNoMoreInteractions(appUserRepository, sportsCenterRepository);
+        verifyNoInteractions(firstAdminsReadAccessRule, secondAdminsReadAccessRule, sportsCenterAdminsReader);
+    }
+
+    @Test
+    public void shouldRejectAdminsReadingWhenNoAccessRuleAllows() {
+        AdminsReadFixture fixture = adminsReadFixture();
+        Long requestingUserId = 1L;
+        when(appUserRepository.findByIdForShare(requestingUserId)).thenReturn(Optional.of(fixture.requestingUser()));
+        when(sportsCenterRepository.findByIdForShare(fixture.sportsCenterId()))
+                .thenReturn(Optional.of(fixture.sportsCenter()));
+        when(firstAdminsReadAccessRule.allows(fixture.requestingUser(), fixture.sportsCenter())).thenReturn(false);
+        when(secondAdminsReadAccessRule.allows(fixture.requestingUser(), fixture.sportsCenter())).thenReturn(false);
+
+        assertThrows(AccessDeniedException.class,
+                () -> sportsCenterService.getAdmins(fixture.sportsCenterId(), 1, 2, requestingUserId));
+
+        verify(appUserRepository).findByIdForShare(requestingUserId);
+        verify(sportsCenterRepository).findByIdForShare(fixture.sportsCenterId());
+        verify(firstAdminsReadAccessRule).allows(fixture.requestingUser(), fixture.sportsCenter());
+        verify(secondAdminsReadAccessRule).allows(fixture.requestingUser(), fixture.sportsCenter());
+        verifyNoMoreInteractions(appUserRepository, sportsCenterRepository,
+                firstAdminsReadAccessRule, secondAdminsReadAccessRule);
+        verifyNoInteractions(sportsCenterAdminsReader);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"true, false", "false, true", "true, true"})
+    public void shouldReturnAdminsWhenAnyReadAccessRuleAllows(boolean firstAllows, boolean secondAllows) {
+        AdminsReadFixture fixture = adminsReadFixture();
+        Long requestingUserId = 1L;
+        int pageNumber = 1, pageSize = 2;
+        long expectedTotalElements = 5L;
+        Long expectedVersion = 3L;
+        Set<UserRole> adminRoles = Set.of(UserRole.USER, UserRole.CENTER_ADMIN);
+        List<AppUserResponse> expectedAdmins = List.of(
+                new AppUserResponse(2L, "Anya1", adminRoles), new AppUserResponse(3L, "Boris", adminRoles));
+        Page<AppUserResponse> page =
+                new PageImpl<>(expectedAdmins, PageRequest.of(pageNumber, pageSize), expectedTotalElements);
+        SportsCenterAdminsResponse expectedResponse = new SportsCenterAdminsResponse(expectedVersion, page);
+        when(appUserRepository.findByIdForShare(requestingUserId)).thenReturn(Optional.of(fixture.requestingUser()));
+        when(sportsCenterRepository.findByIdForShare(fixture.sportsCenterId()))
+                .thenReturn(Optional.of(fixture.sportsCenter()));
+        lenient().when(firstAdminsReadAccessRule.allows(fixture.requestingUser(), fixture.sportsCenter()))
+                .thenReturn(firstAllows);
+        lenient().when(secondAdminsReadAccessRule.allows(fixture.requestingUser(), fixture.sportsCenter()))
+                .thenReturn(secondAllows);
+        when(sportsCenterAdminsReader.read(pageNumber, pageSize, fixture.sportsCenterId())).thenReturn(page);
+
+        SportsCenterAdminsResponse actualResponse = assertDoesNotThrow(
+                () -> sportsCenterService.getAdmins(fixture.sportsCenterId(), pageNumber, pageSize, requestingUserId));
+
+        assertEquals(expectedResponse, actualResponse);
+        InOrder readingOrder = inOrder(appUserRepository, sportsCenterRepository, sportsCenterAdminsReader);
+        readingOrder.verify(appUserRepository).findByIdForShare(requestingUserId);
+        readingOrder.verify(sportsCenterRepository).findByIdForShare(fixture.sportsCenterId());
+        readingOrder.verify(sportsCenterAdminsReader).read(pageNumber, pageSize, fixture.sportsCenterId());
+        verifyNoMoreInteractions(appUserRepository, sportsCenterRepository, sportsCenterAdminsReader);
+    }
+
+    @Test
+    public void shouldPropagateExceptionWhenAdminsReaderFails() {
+        AdminsReadFixture fixture = adminsReadFixture();
+        Long requestingUserId = 1L;
+        RuntimeException expectedException = new IllegalStateException("Admins reading failed");
+        when(appUserRepository.findByIdForShare(requestingUserId)).thenReturn(Optional.of(fixture.requestingUser()));
+        when(sportsCenterRepository.findByIdForShare(fixture.sportsCenterId()))
+                .thenReturn(Optional.of(fixture.sportsCenter()));
+        when(firstAdminsReadAccessRule.allows(fixture.requestingUser(), fixture.sportsCenter())).thenReturn(false);
+        when(secondAdminsReadAccessRule.allows(fixture.requestingUser(), fixture.sportsCenter())).thenReturn(true);
+        when(sportsCenterAdminsReader.read(1, 2, fixture.sportsCenterId())).thenThrow(expectedException);
+
+        RuntimeException actualException = assertThrows(RuntimeException.class,
+                () -> sportsCenterService.getAdmins(fixture.sportsCenterId(), 1, 2, requestingUserId));
+
+        assertSame(expectedException, actualException);
+        verify(appUserRepository).findByIdForShare(requestingUserId);
+        verify(sportsCenterRepository).findByIdForShare(fixture.sportsCenterId());
+        verify(firstAdminsReadAccessRule).allows(fixture.requestingUser(), fixture.sportsCenter());
+        verify(secondAdminsReadAccessRule).allows(fixture.requestingUser(), fixture.sportsCenter());
+        verify(sportsCenterAdminsReader).read(1, 2, fixture.sportsCenterId());
+        verifyNoMoreInteractions(appUserRepository, sportsCenterRepository, sportsCenterAdminsReader,
+                firstAdminsReadAccessRule, secondAdminsReadAccessRule);
+    }
+
+    private AdminsReadFixture adminsReadFixture() {
+        UUID sportsCenterId = UUID.randomUUID();
+        AppUserEntity requestingUser = new AppUserEntity(1L, "owner", "encoded-password",
+                Set.of(UserRole.USER, UserRole.CENTER_CREATOR));
+        SportsCenterEntity sportsCenter = new SportsCenterEntity("Center", "Moscow", "Lenina 1", "+79001234567");
+        sportsCenter.setOwnerId(1L);
+        ReflectionTestUtils.setField(sportsCenter, "id", sportsCenterId);
+        ReflectionTestUtils.setField(sportsCenter, "version", 3L);
+        return new AdminsReadFixture(sportsCenterId, requestingUser, sportsCenter);
+    }
+
+    private record AdminsReadFixture(
+            UUID sportsCenterId,
+            AppUserEntity requestingUser,
+            SportsCenterEntity sportsCenter
+    ) {
     }
 
     @ParameterizedTest
