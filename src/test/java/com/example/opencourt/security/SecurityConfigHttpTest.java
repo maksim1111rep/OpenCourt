@@ -149,7 +149,7 @@ public class SecurityConfigHttpTest {
         Long senderId = 5L, assignedUserId = 10L;
         AppUserEntity sender = new AppUserEntity(senderId, "user5", "encoded-password", roles);
         String accessToken = accessTokenForActiveSession(sender);
-        when(appUserRepository.findById(senderId)).thenReturn(Optional.of(sender));
+        when(appUserRepository.findByIdForShare(senderId)).thenReturn(Optional.of(sender));
         when(versionEntityTagCodec.parseVersion(ENTITY_TAG)).thenReturn(EXPECTED_VERSION);
 
         assertDoesNotThrow(() -> mockMvc.perform(post("/sports-centers/{centerId}/assign-admin", centerId)
@@ -170,7 +170,7 @@ public class SecurityConfigHttpTest {
         AppUserEntity sender = new AppUserEntity(senderId, "user5", "encoded-password",
                 EnumSet.of(UserRole.USER, role));
         String accessToken = accessTokenForActiveSession(sender);
-        when(appUserRepository.findById(senderId)).thenReturn(Optional.of(sender));
+        when(appUserRepository.findByIdForShare(senderId)).thenReturn(Optional.of(sender));
 
         assertDoesNotThrow(() -> mockMvc.perform(post("/sports-centers/{centerId}/assign-admin", centerId)
                         .contentType(MediaType.APPLICATION_JSON).content("{\"userId\":10}")
@@ -200,7 +200,7 @@ public class SecurityConfigHttpTest {
         AppUserEntity sender = new AppUserEntity(senderId, "user5", "encoded-password",
                 Set.of(UserRole.USER, UserRole.CENTER_CREATOR));
         String accessToken = accessTokenForActiveSession(sender);
-        when(appUserRepository.findById(senderId)).thenReturn(Optional.of(sender));
+        when(appUserRepository.findByIdForShare(senderId)).thenReturn(Optional.of(sender));
         when(versionEntityTagCodec.parseVersion(ENTITY_TAG)).thenReturn(EXPECTED_VERSION);
         doThrow(new AccessDeniedException("User does not have permission to assign a sports center administrator"))
                 .when(sportsCenterService).assignAdmin(centerId, assignedUserId, EXPECTED_VERSION, senderId);
@@ -232,7 +232,7 @@ public class SecurityConfigHttpTest {
         Long senderId = 5L;
         AppUserEntity sender = new AppUserEntity(senderId, "admin", "encoded-password", roles);
         String accessToken = accessTokenForActiveSession(sender);
-        when(appUserRepository.findById(senderId)).thenReturn(Optional.of(sender));
+        when(appUserRepository.findByIdForShare(senderId)).thenReturn(Optional.of(sender));
         when(versionEntityTagCodec.parseVersion(ENTITY_TAG)).thenReturn(EXPECTED_VERSION);
 
         assertDoesNotThrow(() -> mockMvc.perform(post("/admin/sports-centers/{id}/approve", centerId)
@@ -251,7 +251,7 @@ public class SecurityConfigHttpTest {
         Long senderId = 5L;
         AppUserEntity sender = new AppUserEntity(senderId, "user5", "encoded-password", roles);
         String accessToken = accessTokenForActiveSession(sender);
-        when(appUserRepository.findById(senderId)).thenReturn(Optional.of(sender));
+        when(appUserRepository.findByIdForShare(senderId)).thenReturn(Optional.of(sender));
 
         assertDoesNotThrow(() -> mockMvc.perform(post("/admin/sports-centers/{id}/approve", centerId)
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)
@@ -279,7 +279,7 @@ public class SecurityConfigHttpTest {
         AppUserEntity sender = new AppUserEntity(senderId, "admin", "encoded-password",
                 Set.of(UserRole.USER, UserRole.HEAD_ADMIN));
         String accessToken = accessTokenForActiveSession(sender);
-        when(appUserRepository.findById(senderId)).thenReturn(Optional.of(sender));
+        when(appUserRepository.findByIdForShare(senderId)).thenReturn(Optional.of(sender));
         when(versionEntityTagCodec.parseVersion(ENTITY_TAG)).thenReturn(EXPECTED_VERSION);
         doThrow(new AccessDeniedException("User does not have permission to approve a sports center"))
                 .when(adminSportsCenterService).approve(centerId, EXPECTED_VERSION, senderId);
@@ -301,7 +301,7 @@ public class SecurityConfigHttpTest {
         AppUserEntity sender = new AppUserEntity(senderId, "admin", "encoded-password", roles);
         String accessToken = accessTokenForActiveSession(sender);
         Page<PendingSportsCenterResponse> pendingPage = Page.empty(PageRequest.of(pageNumber, pageSize));
-        when(appUserRepository.findById(senderId)).thenReturn(Optional.of(sender));
+        when(appUserRepository.findByIdForShare(senderId)).thenReturn(Optional.of(sender));
         when(adminSportsCenterService.getPendingCenters(pageNumber, pageSize)).thenReturn(pendingPage);
 
         assertDoesNotThrow(() -> mockMvc.perform(get("/admin/sports-centers/pending")
@@ -317,7 +317,7 @@ public class SecurityConfigHttpTest {
         Long senderId = 5L;
         AppUserEntity sender = new AppUserEntity(senderId, "user5", "encoded-password", roles);
         String accessToken = accessTokenForActiveSession(sender);
-        when(appUserRepository.findById(senderId)).thenReturn(Optional.of(sender));
+        when(appUserRepository.findByIdForShare(senderId)).thenReturn(Optional.of(sender));
 
         assertDoesNotThrow(() -> mockMvc.perform(get("/admin/sports-centers/pending")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)))
@@ -340,7 +340,7 @@ public class SecurityConfigHttpTest {
         Long senderId = 5L, recipientId = 6L;
         AppUserEntity sender = new AppUserEntity(senderId, "admin", "encoded-password", roles);
         String accessToken = accessTokenForActiveSession(sender);
-        when(appUserRepository.findById(senderId)).thenReturn(Optional.of(sender));
+        when(appUserRepository.findByIdForShare(senderId)).thenReturn(Optional.of(sender));
         AddUserRoleRequest request = new AddUserRoleRequest(UserRole.CENTER_CREATOR);
 
         assertDoesNotThrow(() -> mockMvc.perform(post("/admin/users/{userId}/add-role", recipientId)
@@ -357,7 +357,7 @@ public class SecurityConfigHttpTest {
         Long senderId = 5L, recipientId = 6L;
         AppUserEntity sender = new AppUserEntity(senderId, "user5", "encoded-password", roles);
         String accessToken = accessTokenForActiveSession(sender);
-        when(appUserRepository.findById(senderId)).thenReturn(Optional.of(sender));
+        when(appUserRepository.findByIdForShare(senderId)).thenReturn(Optional.of(sender));
 
         assertDoesNotThrow(() -> mockMvc.perform(post("/admin/users/{userId}/add-role", recipientId)
                         .contentType(MediaType.APPLICATION_JSON).content("{\"role\":\"CENTER_CREATOR\"}")
@@ -386,8 +386,8 @@ public class SecurityConfigHttpTest {
         Long senderId = 5L, recipientId = 6L;
         AppUserEntity sender = new AppUserEntity(senderId, "user5", "encoded-password",
                 EnumSet.of(UserRole.USER, role));
-        when(appUserRepository.findById(senderId)).thenReturn(Optional.of(sender));
-        when(authSessionRepository.findById(SESSION_ID))
+        when(appUserRepository.findByIdForShare(senderId)).thenReturn(Optional.of(sender));
+        when(authSessionRepository.findByIdForShare(SESSION_ID))
                 .thenReturn(Optional.of(new AuthSessionEntity(SESSION_ID, sender, null)));
         String accessToken = signedAccessToken(senderId.toString(), SESSION_ID.toString(),
                 Instant.now().minusSeconds(300));
@@ -406,7 +406,7 @@ public class SecurityConfigHttpTest {
         Long senderId = 5L, recipientId = 6L;
         AppUserEntity sender = new AppUserEntity(senderId, "admin", "encoded-password", roles);
         String accessToken = accessTokenForActiveSession(sender);
-        when(appUserRepository.findById(senderId)).thenReturn(Optional.of(sender));
+        when(appUserRepository.findByIdForShare(senderId)).thenReturn(Optional.of(sender));
 
         assertDoesNotThrow(() -> mockMvc.perform(delete("/admin/users/{userId}/roles/{role}",
                         recipientId, UserRole.CENTER_CREATOR)
@@ -422,7 +422,7 @@ public class SecurityConfigHttpTest {
         Long senderId = 5L, recipientId = 6L;
         AppUserEntity sender = new AppUserEntity(senderId, "user5", "encoded-password", roles);
         String accessToken = accessTokenForActiveSession(sender);
-        when(appUserRepository.findById(senderId)).thenReturn(Optional.of(sender));
+        when(appUserRepository.findByIdForShare(senderId)).thenReturn(Optional.of(sender));
 
         assertDoesNotThrow(() -> mockMvc.perform(delete("/admin/users/{userId}/roles/{role}",
                         recipientId, UserRole.CENTER_CREATOR)
@@ -452,8 +452,8 @@ public class SecurityConfigHttpTest {
         Instant now = Instant.now();
         Instant expiresAt = tokenState.equals("expired") ? now.minusSeconds(120) : now.plusSeconds(600);
         Instant revokedAt = tokenState.equals("revoked") ? now : null;
-        when(appUserRepository.findById(senderId)).thenReturn(Optional.of(sender));
-        when(authSessionRepository.findById(SESSION_ID))
+        when(appUserRepository.findByIdForShare(senderId)).thenReturn(Optional.of(sender));
+        when(authSessionRepository.findByIdForShare(SESSION_ID))
                 .thenReturn(Optional.of(new AuthSessionEntity(SESSION_ID, sender, revokedAt)));
         String accessToken = signedAccessToken(senderId.toString(), SESSION_ID.toString(), expiresAt);
 
@@ -682,9 +682,9 @@ public class SecurityConfigHttpTest {
     public void shouldRejectCreatingSportsCenterWhenTokenUserDoesNotExist() throws Exception {
         AppUser user = new AppUser(5L, "user5", Set.of(UserRole.USER, UserRole.CENTER_CREATOR));
         String accessToken = jwtService.generateAccessToken(user, SESSION_ID);
-        when(appUserRepository.findById(5L)).thenReturn(Optional.empty());
+        when(appUserRepository.findByIdForShare(5L)).thenReturn(Optional.empty());
         AppUserEntity sessionUser = new AppUserEntity(5L, "user5", "encoded-password", user.role());
-        when(authSessionRepository.findById(SESSION_ID))
+        when(authSessionRepository.findByIdForShare(SESSION_ID))
                 .thenReturn(Optional.of(new AuthSessionEntity(SESSION_ID, sessionUser, null)));
 
         assertDoesNotThrow(() -> mockMvc.perform(multipart("/sports-centers").part(createMetadataPart())
@@ -700,7 +700,7 @@ public class SecurityConfigHttpTest {
         Long userId = 5L;
         AppUserEntity user = new AppUserEntity(userId, "user5", "encoded-password",
                 Set.of(UserRole.USER, UserRole.CENTER_CREATOR));
-        when(appUserRepository.findById(userId)).thenReturn(Optional.of(user));
+        when(appUserRepository.findByIdForShare(userId)).thenReturn(Optional.of(user));
         Optional<AuthSessionEntity> session = switch (sessionState) {
             case "missing" -> Optional.empty();
             case "revoked" -> Optional.of(new AuthSessionEntity(SESSION_ID, user, Instant.now().minusSeconds(60)));
@@ -708,7 +708,7 @@ public class SecurityConfigHttpTest {
                     new AppUserEntity(6L, "user6", "encoded-password", Set.of(UserRole.USER)), null));
             default -> throw new IllegalArgumentException("Unknown session state: " + sessionState);
         };
-        when(authSessionRepository.findById(SESSION_ID)).thenReturn(session);
+        when(authSessionRepository.findByIdForShare(SESSION_ID)).thenReturn(session);
         String accessToken = jwtService.generateAccessToken(new AppUser(userId, "user5", user.getRoles()), SESSION_ID);
 
         assertDoesNotThrow(() -> mockMvc.perform(multipart("/sports-centers").part(createMetadataPart())
@@ -746,13 +746,13 @@ public class SecurityConfigHttpTest {
         AppUserEntity user = new AppUserEntity(userId, "user" + userId, "encoded-password", roles);
         String accessToken = accessTokenForActiveSession(user);
         MockPart metadataPart = createMetadataPart();
-        when(appUserRepository.findById(userId)).thenReturn(Optional.of(user));
+        when(appUserRepository.findByIdForShare(userId)).thenReturn(Optional.of(user));
 
         assertDoesNotThrow(() -> mockMvc.perform(multipart("/sports-centers").part(metadataPart)
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)))
                 .andExpect(status().isForbidden());
 
-        verify(appUserRepository).findById(userId);
+        verify(appUserRepository).findByIdForShare(userId);
         verifyNoInteractions(sportsCenterService);
     }
 
@@ -764,14 +764,14 @@ public class SecurityConfigHttpTest {
         String accessToken = accessTokenForActiveSession(user);
         SportsCenter createdCenter = mock(SportsCenter.class);
         MockPart metadataPart = createMetadataPart();
-        when(appUserRepository.findById(userId)).thenReturn(Optional.of(user));
+        when(appUserRepository.findByIdForShare(userId)).thenReturn(Optional.of(user));
         when(sportsCenterService.create(any(), any(), anyLong())).thenReturn(createdCenter);
 
         assertDoesNotThrow(() -> mockMvc.perform(multipart("/sports-centers").part(metadataPart)
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)))
                 .andExpect(status().isCreated());
 
-        verify(appUserRepository).findById(userId);
+        verify(appUserRepository).findByIdForShare(userId);
         verify(sportsCenterService).create(any(), any(), eq(userId));
     }
 
@@ -784,7 +784,9 @@ public class SecurityConfigHttpTest {
         AppUserEntity centerAdmin = new AppUserEntity(userId, "user5", "encoded-password", remainingRoles);
         String accessToken = accessTokenForActiveSession(creator);
         SportsCenter createdCenter = mock(SportsCenter.class);
-        when(appUserRepository.findById(userId)).thenReturn(Optional.of(creator)).thenReturn(Optional.of(centerAdmin));
+        when(appUserRepository.findByIdForShare(userId))
+                .thenReturn(Optional.of(creator))
+                .thenReturn(Optional.of(centerAdmin));
         when(sportsCenterService.create(any(), any(), anyLong())).thenReturn(createdCenter);
 
         assertDoesNotThrow(() -> mockMvc.perform(multipart("/sports-centers").part(createMetadataPart())
@@ -817,7 +819,7 @@ public class SecurityConfigHttpTest {
         Set<UserRole> roles = EnumSet.of(UserRole.USER, role);
         AppUserEntity user = new AppUserEntity(userId, "user5", "encoded-password", roles);
         String accessToken = accessTokenForActiveSession(user);
-        when(appUserRepository.findById(userId)).thenReturn(Optional.of(user));
+        when(appUserRepository.findByIdForShare(userId)).thenReturn(Optional.of(user));
 
         assertDoesNotThrow(() -> mockMvc.perform(sportsCenterRequest(method, sportsCenterId)
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)))
@@ -836,7 +838,7 @@ public class SecurityConfigHttpTest {
         AppUserEntity user = new AppUserEntity(userId, "user5", "encoded-password",
                 Set.of(UserRole.USER, role));
         String accessToken = accessTokenForActiveSession(user);
-        when(appUserRepository.findById(userId)).thenReturn(Optional.of(user));
+        when(appUserRepository.findByIdForShare(userId)).thenReturn(Optional.of(user));
         when(versionEntityTagCodec.parseVersion(ENTITY_TAG)).thenReturn(EXPECTED_VERSION);
         if (method.equals("PATCH")) {
             when(sportsCenterService.patch(eq(sportsCenterId), any(), any(), eq(EXPECTED_VERSION), eq(5L)))
@@ -861,7 +863,9 @@ public class SecurityConfigHttpTest {
         AppUserEntity creator = new AppUserEntity(userId, "user5", "encoded-password", creatorRoles);
         AppUserEntity centerAdmin = new AppUserEntity(userId, "user5", "encoded-password", remainingRoles);
         String accessToken = accessTokenForActiveSession(creator);
-        when(appUserRepository.findById(userId)).thenReturn(Optional.of(creator)).thenReturn(Optional.of(centerAdmin));
+        when(appUserRepository.findByIdForShare(userId))
+                .thenReturn(Optional.of(creator))
+                .thenReturn(Optional.of(centerAdmin));
         when(versionEntityTagCodec.parseVersion(ENTITY_TAG)).thenReturn(EXPECTED_VERSION);
         if (method.equals("PATCH")) {
             when(sportsCenterService.patch(eq(sportsCenterId), any(), any(), eq(EXPECTED_VERSION), eq(5L)))
@@ -909,7 +913,7 @@ public class SecurityConfigHttpTest {
         Long userId = 5L;
         AppUserEntity user = new AppUserEntity(userId, "user5", "encoded-password", EnumSet.of(UserRole.USER, role));
         String accessToken = accessTokenForActiveSession(user);
-        when(appUserRepository.findById(userId)).thenReturn(Optional.of(user));
+        when(appUserRepository.findByIdForShare(userId)).thenReturn(Optional.of(user));
 
         assertDoesNotThrow(() -> mockMvc.perform(request(HttpMethod.valueOf(method), path)
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)))
@@ -954,7 +958,7 @@ public class SecurityConfigHttpTest {
             Long userId = 5L;
             AppUserEntity user = new AppUserEntity(userId, "user5", "encoded-password", Set.of(UserRole.USER));
             String accessToken = accessTokenForActiveSession(user);
-            when(appUserRepository.findById(userId)).thenReturn(Optional.of(user));
+            when(appUserRepository.findByIdForShare(userId)).thenReturn(Optional.of(user));
             errorRequest.header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken);
         }
 
@@ -990,8 +994,8 @@ public class SecurityConfigHttpTest {
     private void mockActiveCreatorSession() {
         AppUserEntity user = new AppUserEntity(5L, "user5", "encoded-password",
                 Set.of(UserRole.USER, UserRole.CENTER_CREATOR));
-        when(appUserRepository.findById(5L)).thenReturn(Optional.of(user));
-        when(authSessionRepository.findById(SESSION_ID))
+        when(appUserRepository.findByIdForShare(5L)).thenReturn(Optional.of(user));
+        when(authSessionRepository.findByIdForShare(SESSION_ID))
                 .thenReturn(Optional.of(new AuthSessionEntity(SESSION_ID, user, null)));
     }
 
@@ -1012,7 +1016,7 @@ public class SecurityConfigHttpTest {
 
     private String accessTokenForActiveSession(AppUserEntity user) {
         AuthSessionEntity session = new AuthSessionEntity(SESSION_ID, user, null);
-        when(authSessionRepository.findById(SESSION_ID)).thenReturn(Optional.of(session));
+        when(authSessionRepository.findByIdForShare(SESSION_ID)).thenReturn(Optional.of(session));
         AppUser appUser = new AppUser(user.getId(), user.getUsername(), user.getRoles());
         return jwtService.generateAccessToken(appUser, SESSION_ID);
     }
