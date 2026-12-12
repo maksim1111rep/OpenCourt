@@ -17,6 +17,7 @@ import com.example.opencourt.sportscenters.controller.etag.VersionEntityTagCodec
 import com.example.opencourt.sportscenters.controller.request.create.CreateDayScheduleRequest;
 import com.example.opencourt.sportscenters.controller.request.create.CreateSportsCenterRequest;
 import com.example.opencourt.sportscenters.controller.response.PendingSportsCenterResponse;
+import com.example.opencourt.sportscenters.controller.response.SportsCenterAdminsResponse;
 import com.example.opencourt.sportscenters.model.DayType;
 import com.example.opencourt.sportscenters.model.SportsCenter;
 import com.example.opencourt.sportscenters.service.AdminSportsCenterService;
@@ -141,6 +142,53 @@ public class SecurityConfigHttpTest {
 
     @MockitoBean
     private UserDetailsService userDetailsService;
+
+    @ParameterizedTest
+    @MethodSource("assignmentRoleSets")
+    public void shouldAllowGettingAdminsWhenSenderHasRequiredRole(Set<UserRole> roles) throws Exception {
+        UUID centerId = UUID.randomUUID();
+        Long senderId = 5L, version = 3L;
+        int pageNumber = 0, pageSize = 20;
+        AppUserEntity sender = new AppUserEntity(senderId, "user5", "encoded-password", roles);
+        String accessToken = accessTokenForActiveSession(sender);
+        SportsCenterAdminsResponse response =
+                new SportsCenterAdminsResponse(version, Page.empty(PageRequest.of(pageNumber, pageSize)));
+        when(appUserRepository.findByIdForShare(senderId)).thenReturn(Optional.of(sender));
+        when(sportsCenterService.getAdmins(centerId, pageNumber, pageSize, senderId)).thenReturn(response);
+
+        assertDoesNotThrow(() -> mockMvc.perform(get("/sports-centers/{id}/admins", centerId)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)))
+                .andExpect(status().isOk());
+
+        verify(sportsCenterService).getAdmins(centerId, pageNumber, pageSize, senderId);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = UserRole.class, names = {"USER", "CENTER_ADMIN"})
+    public void shouldRejectGettingAdminsWhenSenderHasNoRequiredRole(UserRole role) throws Exception {
+        UUID centerId = UUID.randomUUID();
+        Long senderId = 5L;
+        AppUserEntity sender = new AppUserEntity(senderId, "user5", "encoded-password",
+                EnumSet.of(UserRole.USER, role));
+        String accessToken = accessTokenForActiveSession(sender);
+        when(appUserRepository.findByIdForShare(senderId)).thenReturn(Optional.of(sender));
+
+        assertDoesNotThrow(() -> mockMvc.perform(get("/sports-centers/{id}/admins", centerId)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)))
+                .andExpect(status().isForbidden());
+
+        verifyNoInteractions(sportsCenterService, versionEntityTagCodec);
+    }
+
+    @Test
+    public void shouldRejectGettingAdminsWhenAccessTokenIsMissing() throws Exception {
+        UUID centerId = UUID.randomUUID();
+
+        assertDoesNotThrow(() -> mockMvc.perform(get("/sports-centers/{id}/admins", centerId)))
+                .andExpect(status().isUnauthorized());
+
+        verifyNoInteractions(appUserRepository, authSessionRepository, sportsCenterService, versionEntityTagCodec);
+    }
 
     @ParameterizedTest
     @MethodSource("assignmentRoleSets")

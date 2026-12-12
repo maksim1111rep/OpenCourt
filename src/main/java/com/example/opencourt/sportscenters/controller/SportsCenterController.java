@@ -3,12 +3,15 @@ package com.example.opencourt.sportscenters.controller;
 import com.example.opencourt.auth.service.JwtIdExtractor;
 import com.example.opencourt.sportscenters.controller.etag.VersionEntityTagCodec;
 import com.example.opencourt.sportscenters.controller.request.AssignSportsCenterAdminRequest;
+import com.example.opencourt.sportscenters.controller.response.SportsCenterAdminsResponse;
 import com.example.opencourt.sportscenters.controller.response.SportsCenterResponse;
 import com.example.opencourt.sportscenters.controller.request.create.CreateSportsCenterRequest;
 import com.example.opencourt.sportscenters.controller.request.update.PatchSportsCenterRequest;
 import com.example.opencourt.sportscenters.service.SportsCenterService;
 import com.example.opencourt.sportscenters.model.SportsCenter;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.*;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
@@ -88,4 +91,15 @@ public class SportsCenterController {
         sportsCenterService.delete(id, expectedVersion, userId);
     }
 
+    @GetMapping("/{id}/admins")
+    public ResponseEntity<SportsCenterAdminsResponse> getSportsCenterAdmins(
+            @PathVariable UUID id,
+            @RequestParam(defaultValue = "0") @Min(value = 0, message = "Page number must be at least 0") int page,
+            @RequestParam(defaultValue = "20") @Min(value = 1, message = "Page size must be at least 1")
+            @Max(value = 100, message = "Page size must not exceed 100") int size,
+            JwtAuthenticationToken authentication) {
+        Long userId = jwtIdExtractor.extractUserId(authentication.getToken());
+        SportsCenterAdminsResponse response = sportsCenterService.getAdmins(id, page, size, userId);
+        return new ResponseEntity<>(response, HttpStatus.OK);
+    }
 }

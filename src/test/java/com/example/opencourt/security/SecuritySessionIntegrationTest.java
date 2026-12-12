@@ -150,6 +150,31 @@ public class SecuritySessionIntegrationTest {
     }
 
     @Test
+    public void shouldRejectGettingAdminsWhenCreatorDoesNotOwnCenterOverHttp() throws Exception {
+        AuthenticatedUser owner = registerUser("owner", UserRole.CENTER_CREATOR);
+        AuthenticatedUser creator = registerUser("creator", UserRole.CENTER_CREATOR);
+        AuthenticatedUser assignedAdmin = registerUser("user1");
+        UUID sportsCenterId = createSportsCenter(owner.authorization());
+        int expectedAdminCount = 1;
+        Long expectedAdminId = assignedAdmin.id();
+
+        assertDoesNotThrow(() -> mockMvc.perform(assignmentRequest(sportsCenterId, assignedAdmin.id(),
+                        currentSportsCenterVersion(sportsCenterId))
+                        .header(HttpHeaders.AUTHORIZATION, owner.authorization())))
+                .andExpect(status().isNoContent());
+
+        assertDoesNotThrow(() -> mockMvc.perform(get("/sports-centers/{id}/admins", sportsCenterId)
+                        .header(HttpHeaders.AUTHORIZATION, owner.authorization())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.admins.content.length()").value(expectedAdminCount))
+                .andExpect(jsonPath("$.admins.content[0].id").value(expectedAdminId));
+
+        assertDoesNotThrow(() -> mockMvc.perform(get("/sports-centers/{id}/admins", sportsCenterId)
+                        .header(HttpHeaders.AUTHORIZATION, creator.authorization())))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
     public void shouldPreserveDataWhenNonOwnerCreatorAttemptsAssignmentOverHttp() throws Exception {
         AuthenticatedUser owner = registerUser("owner", UserRole.CENTER_CREATOR);
         AuthenticatedUser creator = registerUser("creator", UserRole.CENTER_CREATOR);

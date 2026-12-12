@@ -63,6 +63,8 @@ public class SecurityConfig {
                         .hasRole("HEAD_ADMIN")
                         .requestMatchers(HttpMethod.GET, "/sports-centers/{id}").permitAll()
                         .requestMatchers(HttpMethod.HEAD, "/sports-centers/{id}").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/sports-centers/{id}/admins")
+                        .hasAnyRole("HEAD_ADMIN", "CENTER_CREATOR")
                         .requestMatchers(HttpMethod.POST, "/sports-centers").hasAnyRole("HEAD_ADMIN", "CENTER_CREATOR")
                         .requestMatchers(HttpMethod.POST, "/sports-centers/{centerId}/assign-admin")
                         .hasAnyRole("HEAD_ADMIN", "CENTER_CREATOR")

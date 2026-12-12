@@ -4,6 +4,7 @@ import com.example.opencourt.auth.service.DatabaseJwtAuthoritiesConverter;
 import com.example.opencourt.auth.service.JwtIdExtractor;
 import com.example.opencourt.sportscenters.controller.etag.InvalidEntityTagException;
 import com.example.opencourt.sportscenters.controller.etag.VersionEntityTagCodec;
+import com.example.opencourt.sportscenters.controller.response.SportsCenterAdminsResponse;
 import com.example.opencourt.sportscenters.controller.request.create.*;
 import com.example.opencourt.sportscenters.controller.request.update.PatchSportsCenterRequest;
 import com.example.opencourt.sportscenters.model.CourtConfiguration;
@@ -17,10 +18,13 @@ import com.example.opencourt.sportscenters.service.exception.CenterOwnerAdminAss
 import com.example.opencourt.sportscenters.service.exception.SportsCenterNotFoundException;
 import com.example.opencourt.sportscenters.service.exception.SportsCenterVersionConflictException;
 import com.example.opencourt.sportscenters.service.exception.SportsCenterVersionRequiredException;
+import com.example.opencourt.user.controller.response.AppUserResponse;
+import com.example.opencourt.user.model.UserRole;
 import com.example.opencourt.user.service.exception.UserNotFoundException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -28,6 +32,9 @@ import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.ComponentScan;
 import org.springframework.context.annotation.FilterType;
 import org.springframework.context.annotation.Import;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
@@ -554,6 +561,86 @@ public class SportsCenterControllerTest {
 
         verify(versionEntityTagCodec).parseVersion(entityTag);
         verify(sportsCenterService).delete(sportsCenterId, expectedVersion, 5L);
+    }
+
+    @Test
+    public void shouldReturnAdminsResponseWhenValidRequest() throws Exception {
+        UUID sportsCenterId = UUID.randomUUID();
+        int page = 1, size = 3, expectedAdminCount = 2;
+        long totalElements = 5L;
+        Long version = 1L, requestingUserId = 5L, anyaId = 1L, borisId = 2L;
+        String anyaName = "Anya1", borisName = "Boris";
+        List<AppUserResponse> admins = List.of(
+                new AppUserResponse(anyaId, anyaName, Set.of(UserRole.USER, UserRole.CENTER_ADMIN)),
+                new AppUserResponse(borisId, borisName,
+                        Set.of(UserRole.USER, UserRole.CENTER_ADMIN, UserRole.CENTER_CREATOR)));
+        Page<AppUserResponse> adminsPage = new PageImpl<>(admins, PageRequest.of(page, size), totalElements);
+        SportsCenterAdminsResponse response = new SportsCenterAdminsResponse(version, adminsPage);
+        JwtAuthenticationToken authentication = headAdminAuthentication();
+        when(sportsCenterService.getAdmins(sportsCenterId, page, size, requestingUserId)).thenReturn(response);
+
+        assertDoesNotThrow(() -> mockMvc.perform(get("/sports-centers/{id}/admins", sportsCenterId)
+                        .param("page", Integer.toString(page)).param("size", Integer.toString(size))
+                        .principal(authentication)))
+                .andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.version").value(version))
+                .andExpect(jsonPath("$.admins.content.length()").value(expectedAdminCount));
+
+        verify(jwtIdExtractor).extractUserId(authentication.getToken());
+        verify(sportsCenterService).getAdmins(sportsCenterId, page, size, requestingUserId);
+        verifyNoInteractions(versionEntityTagCodec);
+    }
+
+    @Test
+    public void shouldUseDefaultPageParametersWhenGettingAdmins() throws Exception {
+        UUID sportsCenterId = UUID.randomUUID();
+        int expectedPage = 0, expectedSize = 20;
+        Long version = 1L, requestingUserId = 5L;
+        Page<AppUserResponse> adminsPage = Page.empty(PageRequest.of(expectedPage, expectedSize));
+        SportsCenterAdminsResponse response = new SportsCenterAdminsResponse(version, adminsPage);
+        JwtAuthenticationToken authentication = headAdminAuthentication();
+        when(sportsCenterService.getAdmins(sportsCenterId, expectedPage, expectedSize, requestingUserId))
+                .thenReturn(response);
+
+        assertDoesNotThrow(() -> mockMvc.perform(get("/sports-centers/{id}/admins", sportsCenterId)
+                        .principal(authentication)))
+                .andExpect(status().isOk());
+
+        verify(jwtIdExtractor).extractUserId(authentication.getToken());
+        verify(sportsCenterService).getAdmins(sportsCenterId, expectedPage, expectedSize, requestingUserId);
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {1, 100})
+    public void shouldAcceptBoundaryPageSizesWhenGettingAdmins(int size) throws Exception {
+        UUID sportsCenterId = UUID.randomUUID();
+        int page = 0;
+        Long version = 1L, requestingUserId = 5L;
+        SportsCenterAdminsResponse response =
+                new SportsCenterAdminsResponse(version, Page.empty(PageRequest.of(page, size)));
+        JwtAuthenticationToken authentication = headAdminAuthentication();
+        when(sportsCenterService.getAdmins(sportsCenterId, page, size, requestingUserId)).thenReturn(response);
+
+        assertDoesNotThrow(() -> mockMvc.perform(get("/sports-centers/{id}/admins", sportsCenterId)
+                        .param("page", Integer.toString(page)).param("size", Integer.toString(size))
+                        .principal(authentication)))
+                .andExpect(status().isOk());
+
+        verify(sportsCenterService).getAdmins(sportsCenterId, page, size, requestingUserId);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"-1, 20", "0, 0", "0, 101", "abc, 20", "0, abc"})
+    public void shouldReturnBadRequestWhenAdminsPageParametersAreInvalid(String page, String size) throws Exception {
+        UUID sportsCenterId = UUID.randomUUID();
+        JwtAuthenticationToken authentication = headAdminAuthentication();
+
+        assertDoesNotThrow(() -> mockMvc.perform(get("/sports-centers/{id}/admins", sportsCenterId)
+                        .param("page", page).param("size", size).principal(authentication)))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(jwtIdExtractor, sportsCenterService, versionEntityTagCodec);
     }
 
     private JwtAuthenticationToken headAdminAuthentication() {
