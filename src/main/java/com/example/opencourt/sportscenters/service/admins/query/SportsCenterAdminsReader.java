@@ -1,4 +1,4 @@
-package com.example.opencourt.sportscenters.service.admins;
+package com.example.opencourt.sportscenters.service.admins.query;
 
 import com.example.opencourt.user.controller.response.AppUserResponse;
 import com.example.opencourt.user.mapper.AppUserResponseAssembler;
