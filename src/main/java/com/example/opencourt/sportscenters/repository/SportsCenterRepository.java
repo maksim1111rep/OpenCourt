@@ -22,6 +22,9 @@ public interface SportsCenterRepository extends CrudRepository<SportsCenterEntit
     @Query(value = "SELECT * FROM sports_center WHERE id = :id FOR UPDATE", nativeQuery = true)
     Optional<SportsCenterEntity> findByIdForUpdate(@Param("id") UUID id);
 
+    @Query(value = "SELECT * FROM sports_center WHERE id = :id FOR NO KEY UPDATE", nativeQuery = true)
+    Optional<SportsCenterEntity> findByIdForNoKeyUpdate(@Param("id") UUID id);
+
     @Query(value = """
             SELECT sc.*
             FROM sports_center AS sc

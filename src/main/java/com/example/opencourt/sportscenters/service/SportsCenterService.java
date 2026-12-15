@@ -9,6 +9,7 @@ import com.example.opencourt.sportscenters.persistence.SportsCenterEntity;
 import com.example.opencourt.sportscenters.repository.SportsCenterRepository;
 import com.example.opencourt.sportscenters.service.admins.query.SportsCenterAdminsReader;
 import com.example.opencourt.sportscenters.service.admins.query.access.SportsCenterAdminsReadAccessRule;
+import com.example.opencourt.sportscenters.service.admins.removal.access.SportsCenterAdminsRemovalAccessRule;
 import com.example.opencourt.sportscenters.service.assignment.SportsCenterAdminAssignmentValidator;
 import com.example.opencourt.sportscenters.service.assignment.access.SportsCenterAdminAssignmentAccessRule;
 import com.example.opencourt.sportscenters.service.creation.SportsCenterCreationTransaction;
@@ -65,6 +66,7 @@ public class SportsCenterService {
     private final SportsCenterAdminsReader sportsCenterAdminsReader;
     private final List<SportsCenterAdminsReadAccessRule> adminsReadAccessRules;
     private final AppUserLocker appUserLocker;
+    private final List<SportsCenterAdminsRemovalAccessRule> adminsRemovalAccessRules;
 
     @Autowired
     public SportsCenterService(SportsCenterMapper sportsCenterMapper, PhotoUploadRequestValidator uploadValidator,
@@ -80,7 +82,8 @@ public class SportsCenterService {
                                SportsCenterAdminAssignmentValidator assignmentValidator,
                                SportsCenterAdminsReader sportsCenterAdminsReader,
                                List<SportsCenterAdminsReadAccessRule> adminsReadAccessRules,
-                               AppUserLocker appUserLocker) {
+                               AppUserLocker appUserLocker,
+                               List<SportsCenterAdminsRemovalAccessRule> adminsRemovalAccessRules) {
         this.sportsCenterMapper = sportsCenterMapper;
         this.uploadValidator = uploadValidator;
         this.uniqueDayOfWeekValidator = uniqueDayOfWeekValidator;
@@ -98,6 +101,7 @@ public class SportsCenterService {
         this.sportsCenterAdminsReader = sportsCenterAdminsReader;
         this.adminsReadAccessRules = adminsReadAccessRules;
         this.appUserLocker = appUserLocker;
+        this.adminsRemovalAccessRules = adminsRemovalAccessRules;
     }
 
     public SportsCenter create(CreateSportsCenterRequest request, MultiValueMap<String, MultipartFile> filesString,
@@ -217,6 +221,31 @@ public class SportsCenterService {
         assignmentValidator.validate(assignedUser, sportsCenter);
         assignedUser.addRole(UserRole.CENTER_ADMIN);
         sportsCenter.addAdmin(assignedUserId);
+    }
+
+    @Transactional
+    public void removeAdmin(UUID sportsCenterId, Long targetUserId, Long expectedVersion, Long requestingUserId) {
+        LockedPair lockedPair = appUserLocker.lockPairForNoKeyUpdate(requestingUserId, targetUserId);
+        Optional<AppUserEntity> optionalRequestingUser = lockedPair.requestingUser();
+        Optional<AppUserEntity> optionalTargetUser = lockedPair.targetUser();
+        AppUserEntity requestingUser = optionalRequestingUser
+                .orElseThrow(() -> new AccessDeniedException("User was not found"));
+
+        SportsCenterEntity sportsCenter = sportsCenterRepository.findByIdForNoKeyUpdate(sportsCenterId)
+                .orElseThrow(() -> new SportsCenterNotFoundException(sportsCenterId));
+
+        if (adminsRemovalAccessRules.stream().noneMatch(rule -> rule.allows(requestingUser, sportsCenter))) {
+            throw new AccessDeniedException("User does not have permission to remove a sports center administrator");
+        }
+        if (expectedVersion == null) {
+            throw new SportsCenterVersionRequiredException();
+        }
+        if (!expectedVersion.equals(sportsCenter.getVersion())) {
+            throw new SportsCenterVersionConflictException();
+        }
+
+        AppUserEntity targetUser = optionalTargetUser.orElseThrow(() -> new UserNotFoundException(targetUserId));
+        sportsCenter.removeAdmin(targetUserId);
     }
 
     private PreparedPhotoMetadata preparePhotoMetadata(MultipartFile file) throws IOException {

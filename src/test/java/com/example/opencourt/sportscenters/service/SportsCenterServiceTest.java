@@ -11,6 +11,7 @@ import com.example.opencourt.sportscenters.persistence.SportsCenterEntity;
 import com.example.opencourt.sportscenters.repository.SportsCenterRepository;
 import com.example.opencourt.sportscenters.service.admins.query.SportsCenterAdminsReader;
 import com.example.opencourt.sportscenters.service.admins.query.access.SportsCenterAdminsReadAccessRule;
+import com.example.opencourt.sportscenters.service.admins.removal.access.SportsCenterAdminsRemovalAccessRule;
 import com.example.opencourt.sportscenters.service.assignment.SportsCenterAdminAssignmentValidator;
 import com.example.opencourt.sportscenters.service.assignment.access.SportsCenterAdminAssignmentAccessRule;
 import com.example.opencourt.sportscenters.service.exception.CenterOwnerAdminAssignmentException;
@@ -126,6 +127,12 @@ public class SportsCenterServiceTest {
     @Mock
     private AppUserLocker appUserLocker;
 
+    @Mock
+    private SportsCenterAdminsRemovalAccessRule firstAdminsRemovalAccessRule;
+
+    @Mock
+    private SportsCenterAdminsRemovalAccessRule secondAdminsRemovalAccessRule;
+
     private SportsCenterService sportsCenterService;
 
     @BeforeEach
@@ -136,7 +143,7 @@ public class SportsCenterServiceTest {
                 sportsCenterPatchAccessPrecheck, appUserRepository,
                 List.of(firstAssignmentRule, secondAssignmentRule), assignmentValidator,
                 sportsCenterAdminsReader, List.of(firstAdminsReadAccessRule, secondAdminsReadAccessRule),
-                appUserLocker);
+                appUserLocker, List.of(firstAdminsRemovalAccessRule, secondAdminsRemovalAccessRule));
     }
 
     private record AdminAssignmentFixture(
@@ -145,6 +152,15 @@ public class SportsCenterServiceTest {
             AppUserEntity assignedUser,
             SportsCenterEntity sportsCenter
     ) {
+    }
+
+    private record AdminRemovalFixture(
+            UUID sportsCenterId,
+            AppUserEntity requestingUser,
+            AppUserEntity targetUser,
+            SportsCenterEntity sportsCenter
+    ) {
+
     }
 
     private record CreateSportsCenterFixture(
@@ -847,6 +863,181 @@ public class SportsCenterServiceTest {
         assertEquals(expectedRoles, fixture.assignedUser().getRoles());
         assertEquals(expectedAdminIds, fixture.sportsCenter().getAdminIds());
         verifyAssignmentLookups(fixture);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"true, false", "false, true", "true, true"})
+    void shouldRemoveAdminWhenAnyAccessRuleAllows(boolean firstAllows, boolean secondAllows) {
+        Long requestingUserId = 10L, targetUserId = 20L;
+        AdminRemovalFixture fixture = adminRemovalFixture(requestingUserId, targetUserId);
+        Set<Long> expectedAdmins = Set.of(40L, 50L);
+        stubRemovalLookups(fixture);
+
+        lenient().when(firstAdminsRemovalAccessRule.allows(fixture.requestingUser, fixture.sportsCenter))
+                .thenReturn(firstAllows);
+        lenient().when(secondAdminsRemovalAccessRule.allows(fixture.requestingUser, fixture.sportsCenter))
+                .thenReturn(secondAllows);
+        assertDoesNotThrow(
+                () -> sportsCenterService.removeAdmin(fixture.sportsCenterId, targetUserId, 3L, requestingUserId));
+
+        assertEquals(expectedAdmins, fixture.sportsCenter().getAdminIds());
+        verifyRemovalLookups(fixture);
+    }
+
+    @Test
+    void shouldRejectAdminRemovalWhenRequestingUserDoesNotExist() {
+        Long requestingUserId = 10L, targetUserId = 20L;
+        AdminRemovalFixture fixture = adminRemovalFixture(requestingUserId, targetUserId);
+        Set<Long> expectedAdmins = Set.of(targetUserId, 40L, 50L);
+        when(appUserLocker.lockPairForNoKeyUpdate(requestingUserId, targetUserId))
+                .thenReturn(new LockedPair(Optional.empty(), Optional.of(fixture.targetUser())));
+
+        assertThrows(AccessDeniedException.class,
+                () -> sportsCenterService.removeAdmin(fixture.sportsCenterId(), targetUserId, 3L, requestingUserId));
+
+        assertEquals(expectedAdmins, fixture.sportsCenter().getAdminIds());
+        verify(appUserLocker).lockPairForNoKeyUpdate(requestingUserId, targetUserId);
+        verifyNoInteractions(sportsCenterRepository, firstAdminsRemovalAccessRule, secondAdminsRemovalAccessRule);
+    }
+
+    @Test
+    void shouldRejectAdminRemovalWhenSportsCenterDoesNotExist() {
+        Long requestingUserId = 10L, targetUserId = 20L;
+        AdminRemovalFixture fixture = adminRemovalFixture(requestingUserId, targetUserId);
+        Set<Long> expectedAdmins = Set.of(targetUserId, 40L, 50L);
+
+        when(appUserLocker.lockPairForNoKeyUpdate(requestingUserId, targetUserId))
+                .thenReturn(new LockedPair(Optional.of(fixture.requestingUser()), Optional.of(fixture.targetUser())));
+        when(sportsCenterRepository.findByIdForNoKeyUpdate(fixture.sportsCenterId())).thenReturn(Optional.empty());
+
+        assertThrows(SportsCenterNotFoundException.class,
+                () -> sportsCenterService.removeAdmin(fixture.sportsCenterId(), targetUserId, 3L, requestingUserId));
+
+        assertEquals(expectedAdmins, fixture.sportsCenter().getAdminIds());
+        verifyRemovalLookups(fixture);
+        verifyNoInteractions(firstAdminsRemovalAccessRule, secondAdminsRemovalAccessRule);
+    }
+
+    @Test
+    void shouldRejectAdminRemovalWhenVersionIsMissing() {
+        Long requestingUserId = 10L, targetUserId = 20L;
+        AdminRemovalFixture fixture = adminRemovalFixture(requestingUserId, targetUserId);
+        Set<Long> expectedAdmins = Set.of(targetUserId, 40L, 50L);
+        stubRemovalLookups(fixture);
+        when(firstAdminsRemovalAccessRule.allows(fixture.requestingUser(), fixture.sportsCenter()))
+                .thenReturn(true);
+
+        assertThrows(SportsCenterVersionRequiredException.class,
+                () -> sportsCenterService.removeAdmin(fixture.sportsCenterId(), targetUserId, null, requestingUserId));
+
+        assertEquals(expectedAdmins, fixture.sportsCenter().getAdminIds());
+        verifyRemovalLookups(fixture);
+        verify(firstAdminsRemovalAccessRule).allows(fixture.requestingUser(), fixture.sportsCenter());
+    }
+
+    @Test
+    void shouldRejectAdminRemovalWhenVersionIsStale() {
+        Long requestingUserId = 10L, targetUserId = 20L;
+        AdminRemovalFixture fixture = adminRemovalFixture(requestingUserId, targetUserId);
+        Set<Long> expectedAdmins = Set.of(targetUserId, 40L, 50L);
+        stubRemovalLookups(fixture);
+        when(firstAdminsRemovalAccessRule.allows(fixture.requestingUser(), fixture.sportsCenter()))
+                .thenReturn(true);
+
+        assertThrows(SportsCenterVersionConflictException.class,
+                () -> sportsCenterService.removeAdmin(fixture.sportsCenterId(), targetUserId, 2L, requestingUserId));
+
+        assertEquals(expectedAdmins, fixture.sportsCenter().getAdminIds());
+        verifyRemovalLookups(fixture);
+        verify(firstAdminsRemovalAccessRule).allows(fixture.requestingUser(), fixture.sportsCenter());
+        verifyNoInteractions(secondAdminsRemovalAccessRule);
+    }
+
+    @Test
+    void shouldRejectAdminRemovalWhenNoAccessRuleAllows() {
+        Long requestingUserId = 10L, targetUserId = 20L;
+        AdminRemovalFixture fixture = adminRemovalFixture(requestingUserId, targetUserId);
+        Set<Long> expectedAdmins = Set.of(targetUserId, 40L, 50L);
+        stubRemovalLookups(fixture);
+
+        assertThrows(AccessDeniedException.class,
+                () -> sportsCenterService.removeAdmin(fixture.sportsCenterId(), targetUserId, 3L, requestingUserId));
+
+        assertEquals(expectedAdmins, fixture.sportsCenter().getAdminIds());
+        verifyRemovalLookups(fixture);
+        verify(firstAdminsRemovalAccessRule).allows(fixture.requestingUser(), fixture.sportsCenter());
+        verify(secondAdminsRemovalAccessRule).allows(fixture.requestingUser(), fixture.sportsCenter());
+    }
+
+
+    @Test
+    void shouldRejectAdminRemovalWhenTargetUserDoesNotExist() {
+        Long requestingUserId = 10L, targetUserId = 20L;
+        AdminRemovalFixture fixture = adminRemovalFixture(requestingUserId, targetUserId);
+        Set<Long> expectedAdmins = Set.of(targetUserId, 40L, 50L);
+        when(appUserLocker.lockPairForNoKeyUpdate(requestingUserId, targetUserId))
+                .thenReturn(new LockedPair(Optional.of(fixture.requestingUser()), Optional.empty()));
+        when(sportsCenterRepository.findByIdForNoKeyUpdate(fixture.sportsCenterId()))
+                .thenReturn(Optional.of(fixture.sportsCenter()));
+        when(firstAdminsRemovalAccessRule.allows(fixture.requestingUser(), fixture.sportsCenter()))
+                .thenReturn(true);
+
+        assertThrows(UserNotFoundException.class,
+                () -> sportsCenterService.removeAdmin(fixture.sportsCenterId(), targetUserId, 3L, requestingUserId));
+
+        assertEquals(expectedAdmins, fixture.sportsCenter().getAdminIds());
+        verifyRemovalLookups(fixture);
+        verify(firstAdminsRemovalAccessRule).allows(fixture.requestingUser(), fixture.sportsCenter());
+        verifyNoInteractions(secondAdminsRemovalAccessRule);
+    }
+
+    @Test
+    void shouldRemoveAdminWhenHeadAdminRemovesThemselves() {
+        Long userId = 10L;
+        AdminRemovalFixture fixture = adminRemovalFixture(userId, userId);
+        Set<Long> expectedAdmins = Set.of(40L, 50L);
+        Set<UserRole> expectedRoles = Set.of(UserRole.USER, UserRole.HEAD_ADMIN, UserRole.CENTER_ADMIN);
+        fixture.requestingUser().addRole(UserRole.CENTER_ADMIN);
+        stubRemovalLookups(fixture);
+        when(firstAdminsRemovalAccessRule.allows(fixture.requestingUser(), fixture.sportsCenter()))
+                .thenReturn(true);
+
+        assertDoesNotThrow(
+                () -> sportsCenterService.removeAdmin(fixture.sportsCenterId(), userId, 3L, userId));
+
+        assertEquals(expectedAdmins, fixture.sportsCenter().getAdminIds());
+        assertEquals(expectedRoles, fixture.requestingUser().getRoles());
+        verifyRemovalLookups(fixture);
+        verify(firstAdminsRemovalAccessRule).allows(fixture.requestingUser(), fixture.sportsCenter());
+        verifyNoInteractions(secondAdminsRemovalAccessRule);
+    }
+
+    private void stubRemovalLookups(AdminRemovalFixture fixture) {
+        when(appUserLocker.lockPairForNoKeyUpdate(fixture.requestingUser().getId(), fixture.targetUser.getId()))
+                .thenReturn(new LockedPair(Optional.of(fixture.requestingUser), Optional.of(fixture.targetUser)));
+        when(sportsCenterRepository.findByIdForNoKeyUpdate(fixture.sportsCenterId()))
+                .thenReturn(Optional.of(fixture.sportsCenter()));
+    }
+
+    private void verifyRemovalLookups(AdminRemovalFixture fixture) {
+        verify(appUserLocker).lockPairForNoKeyUpdate(fixture.requestingUser().getId(), fixture.targetUser.getId());
+        verify(sportsCenterRepository).findByIdForNoKeyUpdate(fixture.sportsCenterId());
+    }
+
+    private AdminRemovalFixture adminRemovalFixture(Long requestingUserId, Long targetUserId) {
+        UUID sportsCenterId = UUID.randomUUID();
+        AppUserEntity requestingUser = new AppUserEntity(requestingUserId, "admin", "encoded-password",
+                Set.of(UserRole.USER, UserRole.HEAD_ADMIN));
+        AppUserEntity targetUser = requestingUserId.equals(targetUserId) ? requestingUser : new AppUserEntity(
+                targetUserId, "user1", "encoded-password", Set.of(UserRole.USER, UserRole.CENTER_ADMIN));
+        SportsCenterEntity sportsCenter = new SportsCenterEntity("Court", "Moscow", "Lenina 1", "+79991234567");
+        ReflectionTestUtils.setField(sportsCenter, "id", sportsCenterId);
+        ReflectionTestUtils.setField(sportsCenter, "version", 3L);
+        sportsCenter.setOwnerId(30L);
+        sportsCenter.addAdmin(targetUserId);
+        sportsCenter.addAdmin(40L);
+        sportsCenter.addAdmin(50L);
+        return new AdminRemovalFixture(sportsCenterId, requestingUser, targetUser, sportsCenter);
     }
 
     private void stubAssignmentLookups(AdminAssignmentFixture fixture) {
