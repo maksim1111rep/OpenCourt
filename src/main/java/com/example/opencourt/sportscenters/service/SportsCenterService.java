@@ -24,6 +24,8 @@ import com.example.opencourt.sportscenters.upload.PreparedPhotoMetadata;
 import com.example.opencourt.sportscenters.validation.PhotoUploadRequestValidator;
 import com.example.opencourt.sportscenters.validation.UniqueDayOfWeekValidator;
 import com.example.opencourt.sportscenters.validation.UniquePatchRequestIdentifiersValidator;
+import com.example.opencourt.user.locking.AppUserLocker;
+import com.example.opencourt.user.model.LockedPair;
 import com.example.opencourt.user.model.UserRole;
 import com.example.opencourt.user.controller.response.AppUserResponse;
 import com.example.opencourt.user.persistence.AppUserEntity;
@@ -62,6 +64,7 @@ public class SportsCenterService {
     private final SportsCenterAdminAssignmentValidator assignmentValidator;
     private final SportsCenterAdminsReader sportsCenterAdminsReader;
     private final List<SportsCenterAdminsReadAccessRule> adminsReadAccessRules;
+    private final AppUserLocker appUserLocker;
 
     @Autowired
     public SportsCenterService(SportsCenterMapper sportsCenterMapper, PhotoUploadRequestValidator uploadValidator,
@@ -76,7 +79,8 @@ public class SportsCenterService {
                                List<SportsCenterAdminAssignmentAccessRule> assignmentAccessRules,
                                SportsCenterAdminAssignmentValidator assignmentValidator,
                                SportsCenterAdminsReader sportsCenterAdminsReader,
-                               List<SportsCenterAdminsReadAccessRule> adminsReadAccessRules) {
+                               List<SportsCenterAdminsReadAccessRule> adminsReadAccessRules,
+                               AppUserLocker appUserLocker) {
         this.sportsCenterMapper = sportsCenterMapper;
         this.uploadValidator = uploadValidator;
         this.uniqueDayOfWeekValidator = uniqueDayOfWeekValidator;
@@ -93,6 +97,7 @@ public class SportsCenterService {
         this.assignmentValidator = assignmentValidator;
         this.sportsCenterAdminsReader = sportsCenterAdminsReader;
         this.adminsReadAccessRules = adminsReadAccessRules;
+        this.appUserLocker = appUserLocker;
     }
 
     public SportsCenter create(CreateSportsCenterRequest request, MultiValueMap<String, MultipartFile> filesString,
@@ -190,23 +195,14 @@ public class SportsCenterService {
 
     @Transactional
     public void assignAdmin(UUID sportsCenterId, Long assignedUserId, Long expectedVersion, Long requestingUserId) {
-        Optional<AppUserEntity> optionalRequestingUser;
-        Optional<AppUserEntity> optionalAssignedUser;
-        if (requestingUserId.equals(assignedUserId)) {
-            optionalRequestingUser = appUserRepository.findByIdForNoKeyUpdate(requestingUserId);
-            optionalAssignedUser = optionalRequestingUser;
-        } else if (requestingUserId < assignedUserId) {
-            optionalRequestingUser = appUserRepository.findByIdForNoKeyUpdate(requestingUserId);
-            optionalAssignedUser = appUserRepository.findByIdForNoKeyUpdate(assignedUserId);
-        } else {
-            optionalAssignedUser = appUserRepository.findByIdForNoKeyUpdate(assignedUserId);
-            optionalRequestingUser = appUserRepository.findByIdForNoKeyUpdate(requestingUserId);
-        }
+        LockedPair lockedPair = appUserLocker.lockPairForNoKeyUpdate(requestingUserId, assignedUserId);
+        Optional<AppUserEntity> optionalRequestingUser = lockedPair.requestingUser();
+        Optional<AppUserEntity> optionalAssignedUser = lockedPair.targetUser();
         AppUserEntity requestingUser = optionalRequestingUser
                 .orElseThrow(() -> new AccessDeniedException("User was not found"));
-
         SportsCenterEntity sportsCenter = sportsCenterRepository.findByIdForUpdate(sportsCenterId)
                 .orElseThrow(() -> new SportsCenterNotFoundException(sportsCenterId));
+
         if (assignmentAccessRules.stream().noneMatch(rule -> rule.allows(requestingUser, sportsCenter))) {
             throw new AccessDeniedException("User does not have permission to assign a sports center administrator");
         }

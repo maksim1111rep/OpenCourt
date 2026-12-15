@@ -28,6 +28,8 @@ import com.example.opencourt.sportscenters.validation.PhotoUploadRequestValidato
 import com.example.opencourt.sportscenters.validation.UniqueDayOfWeekValidator;
 import com.example.opencourt.sportscenters.validation.UniquePatchRequestIdentifiersValidator;
 import com.example.opencourt.user.controller.response.AppUserResponse;
+import com.example.opencourt.user.locking.AppUserLocker;
+import com.example.opencourt.user.model.LockedPair;
 import com.example.opencourt.user.model.UserRole;
 import com.example.opencourt.user.persistence.AppUserEntity;
 import com.example.opencourt.user.repository.AppUserRepository;
@@ -121,6 +123,9 @@ public class SportsCenterServiceTest {
     @Mock
     private SportsCenterAdminsReadAccessRule secondAdminsReadAccessRule;
 
+    @Mock
+    private AppUserLocker appUserLocker;
+
     private SportsCenterService sportsCenterService;
 
     @BeforeEach
@@ -130,7 +135,8 @@ public class SportsCenterServiceTest {
                 sportsCenterRepository, sportsCenterDeletionTransaction, sportsCenterCreationTransaction,
                 sportsCenterPatchAccessPrecheck, appUserRepository,
                 List.of(firstAssignmentRule, secondAssignmentRule), assignmentValidator,
-                sportsCenterAdminsReader, List.of(firstAdminsReadAccessRule, secondAdminsReadAccessRule));
+                sportsCenterAdminsReader, List.of(firstAdminsReadAccessRule, secondAdminsReadAccessRule),
+                appUserLocker);
     }
 
     private record AdminAssignmentFixture(
@@ -634,118 +640,131 @@ public class SportsCenterServiceTest {
     @ParameterizedTest
     @CsvSource({"true, false", "false, true", "true, true"})
     public void shouldAssignAdminWhenAnyAssignmentAccessRuleAllows(boolean firstAllows, boolean secondAllows) {
-        AdminAssignmentFixture fixture = adminAssignmentFixture(10L, 20L);
+        Long requestingUserId = 10L, assignedUserId = 20L;
+        AdminAssignmentFixture fixture = adminAssignmentFixture(requestingUserId, assignedUserId);
         Set<UserRole> expectedRoles = Set.of(UserRole.USER, UserRole.CENTER_ADMIN);
-        Set<Long> expectedAdminIds = Set.of(20L, 40L, 50L);
+        Set<Long> expectedAdminIds = Set.of(assignedUserId, 40L, 50L);
         stubAssignmentLookups(fixture);
         lenient().when(firstAssignmentRule.allows(fixture.requestingUser(), fixture.sportsCenter()))
                 .thenReturn(firstAllows);
         lenient().when(secondAssignmentRule.allows(fixture.requestingUser(), fixture.sportsCenter()))
                 .thenReturn(secondAllows);
 
-        assertDoesNotThrow(() -> sportsCenterService.assignAdmin(fixture.sportsCenterId(), 20L, 3L, 10L));
+        assertDoesNotThrow(
+                () -> sportsCenterService.assignAdmin(fixture.sportsCenterId(), assignedUserId, 3L, requestingUserId));
 
         assertEquals(expectedRoles, fixture.assignedUser().getRoles());
         assertEquals(expectedAdminIds, fixture.sportsCenter().getAdminIds());
         verify(assignmentValidator).validate(fixture.assignedUser(), fixture.sportsCenter());
-        verify(appUserRepository).findByIdForNoKeyUpdate(10L);
-        verify(appUserRepository).findByIdForNoKeyUpdate(20L);
-        verify(sportsCenterRepository).findByIdForUpdate(fixture.sportsCenterId());
+        verifyAssignmentLookups(fixture);
     }
 
     @Test
     public void shouldAssignAdminWhenAssignedUserAlreadyHasAdminRole() {
-        AdminAssignmentFixture fixture = adminAssignmentFixture(10L, 20L);
+        Long requestingUserId = 10L, assignedUserId = 20L;
+        AdminAssignmentFixture fixture = adminAssignmentFixture(requestingUserId, assignedUserId);
         fixture.assignedUser().addRole(UserRole.CENTER_ADMIN);
         Set<UserRole> expectedRoles = Set.of(UserRole.USER, UserRole.CENTER_ADMIN);
-        Set<Long> expectedAdminIds = Set.of(20L, 40L, 50L);
+        Set<Long> expectedAdminIds = Set.of(assignedUserId, 40L, 50L);
         stubAssignmentLookups(fixture);
         when(firstAssignmentRule.allows(fixture.requestingUser(), fixture.sportsCenter())).thenReturn(true);
 
-        assertDoesNotThrow(() -> sportsCenterService.assignAdmin(fixture.sportsCenterId(), 20L, 3L, 10L));
+        assertDoesNotThrow(
+                () -> sportsCenterService.assignAdmin(fixture.sportsCenterId(), assignedUserId, 3L, requestingUserId));
 
         assertEquals(expectedRoles, fixture.assignedUser().getRoles());
         assertEquals(expectedAdminIds, fixture.sportsCenter().getAdminIds());
         verify(assignmentValidator).validate(fixture.assignedUser(), fixture.sportsCenter());
+        verifyAssignmentLookups(fixture);
     }
 
     @Test
     public void shouldKeepRolesAndAssignmentsWhenAdminAssignmentIsRepeated() {
-        AdminAssignmentFixture fixture = adminAssignmentFixture(10L, 20L);
+        Long requestingUserId = 10L, assignedUserId = 20L;
+        AdminAssignmentFixture fixture = adminAssignmentFixture(requestingUserId, assignedUserId);
         fixture.assignedUser().addRole(UserRole.CENTER_ADMIN);
-        fixture.sportsCenter().addAdmin(20L);
+        fixture.sportsCenter().addAdmin(assignedUserId);
         Set<UserRole> expectedRoles = Set.of(UserRole.USER, UserRole.CENTER_ADMIN);
-        Set<Long> expectedAdminIds = Set.of(20L, 40L, 50L);
+        Set<Long> expectedAdminIds = Set.of(assignedUserId, 40L, 50L);
         stubAssignmentLookups(fixture);
         when(firstAssignmentRule.allows(fixture.requestingUser(), fixture.sportsCenter())).thenReturn(true);
 
-        assertDoesNotThrow(() -> sportsCenterService.assignAdmin(fixture.sportsCenterId(), 20L, 3L, 10L));
+        assertDoesNotThrow(
+                () -> sportsCenterService.assignAdmin(fixture.sportsCenterId(), assignedUserId, 3L, requestingUserId));
 
         assertEquals(expectedRoles, fixture.assignedUser().getRoles());
         assertEquals(expectedAdminIds, fixture.sportsCenter().getAdminIds());
         verify(assignmentValidator).validate(fixture.assignedUser(), fixture.sportsCenter());
+        verifyAssignmentLookups(fixture);
     }
 
     @Test
-    public void shouldLoadUserOnceWhenHeadAdminAssignsThemselves() {
-        AdminAssignmentFixture fixture = adminAssignmentFixture(10L, 10L);
+    public void shouldAssignUserWhenHeadAdminAssignsThemselves() {
+        Long userId = 10L;
+        AdminAssignmentFixture fixture = adminAssignmentFixture(userId, userId);
         Set<UserRole> expectedRoles = Set.of(UserRole.USER, UserRole.HEAD_ADMIN, UserRole.CENTER_ADMIN);
-        Set<Long> expectedAdminIds = Set.of(10L, 40L, 50L);
-        when(appUserRepository.findByIdForNoKeyUpdate(10L)).thenReturn(Optional.of(fixture.requestingUser()));
-        when(sportsCenterRepository.findByIdForUpdate(fixture.sportsCenterId()))
-                .thenReturn(Optional.of(fixture.sportsCenter()));
+        Set<Long> expectedAdminIds = Set.of(userId, 40L, 50L);
+        stubAssignmentLookups(fixture);
         when(firstAssignmentRule.allows(fixture.requestingUser(), fixture.sportsCenter())).thenReturn(true);
 
-        assertDoesNotThrow(() -> sportsCenterService.assignAdmin(fixture.sportsCenterId(), 10L, 3L, 10L));
+        assertDoesNotThrow(() -> sportsCenterService.assignAdmin(fixture.sportsCenterId(), userId, 3L, userId));
 
         assertEquals(expectedRoles, fixture.requestingUser().getRoles());
         assertEquals(expectedAdminIds, fixture.sportsCenter().getAdminIds());
         verify(assignmentValidator).validate(fixture.requestingUser(), fixture.sportsCenter());
-        verify(appUserRepository).findByIdForNoKeyUpdate(10L);
+        verifyAssignmentLookups(fixture);
         verifyNoMoreInteractions(appUserRepository);
     }
 
     @Test
     public void shouldRejectAdminAssignmentWhenRequestingUserDoesNotExist() {
-        AdminAssignmentFixture fixture = adminAssignmentFixture(10L, 20L);
+        Long requestingUserId = 10L, assignedUserId = 20L;
+        AdminAssignmentFixture fixture = adminAssignmentFixture(requestingUserId, assignedUserId);
         Set<UserRole> expectedRoles = Set.of(UserRole.USER);
-        when(appUserRepository.findByIdForNoKeyUpdate(10L)).thenReturn(Optional.empty());
-        when(appUserRepository.findByIdForNoKeyUpdate(20L)).thenReturn(Optional.of(fixture.assignedUser()));
+        when(appUserLocker.lockPairForNoKeyUpdate(requestingUserId, assignedUserId))
+                .thenReturn(new LockedPair(Optional.empty(), Optional.of(fixture.assignedUser)));
 
         assertThrows(AccessDeniedException.class,
-                () -> sportsCenterService.assignAdmin(fixture.sportsCenterId(), 20L, 3L, 10L));
+                () -> sportsCenterService.assignAdmin(fixture.sportsCenterId(), assignedUserId, 3L, requestingUserId));
 
         assertEquals(expectedRoles, fixture.assignedUser().getRoles());
+        verify(appUserLocker).lockPairForNoKeyUpdate(requestingUserId, assignedUserId);
         verifyNoInteractions(sportsCenterRepository, firstAssignmentRule, secondAssignmentRule, assignmentValidator);
     }
 
     @Test
     public void shouldRejectAdminAssignmentWhenSportsCenterDoesNotExist() {
-        AdminAssignmentFixture fixture = adminAssignmentFixture(10L, 20L);
+        Long requestingUserId = 10L, assignedUserId = 20L;
+        AdminAssignmentFixture fixture = adminAssignmentFixture(requestingUserId, assignedUserId);
         Set<UserRole> expectedRoles = Set.of(UserRole.USER);
-        when(appUserRepository.findByIdForNoKeyUpdate(10L)).thenReturn(Optional.of(fixture.requestingUser()));
-        when(appUserRepository.findByIdForNoKeyUpdate(20L)).thenReturn(Optional.of(fixture.assignedUser()));
+
+        when(appUserLocker.lockPairForNoKeyUpdate(requestingUserId, assignedUserId))
+                .thenReturn(new LockedPair(Optional.of(fixture.requestingUser), Optional.of(fixture.assignedUser)));
         when(sportsCenterRepository.findByIdForUpdate(fixture.sportsCenterId())).thenReturn(Optional.empty());
 
         assertThrows(SportsCenterNotFoundException.class,
-                () -> sportsCenterService.assignAdmin(fixture.sportsCenterId(), 20L, 3L, 10L));
+                () -> sportsCenterService.assignAdmin(fixture.sportsCenterId(), assignedUserId, 3L, requestingUserId));
 
         assertEquals(expectedRoles, fixture.assignedUser().getRoles());
+        verify(appUserLocker).lockPairForNoKeyUpdate(requestingUserId, assignedUserId);
+        verify(sportsCenterRepository).findByIdForUpdate(fixture.sportsCenterId());
         verifyNoInteractions(firstAssignmentRule, secondAssignmentRule, assignmentValidator);
     }
 
     @Test
     public void shouldRejectAdminAssignmentWhenNoAccessRuleAllows() {
-        AdminAssignmentFixture fixture = adminAssignmentFixture(10L, 20L);
+        Long requestingUserId = 10L, assignedUserId = 20L;
+        AdminAssignmentFixture fixture = adminAssignmentFixture(requestingUserId, assignedUserId);
         Set<UserRole> expectedRoles = Set.of(UserRole.USER);
         Set<Long> expectedAdminIds = Set.of(40L, 50L);
         stubAssignmentLookups(fixture);
 
         assertThrows(AccessDeniedException.class,
-                () -> sportsCenterService.assignAdmin(fixture.sportsCenterId(), 20L, 3L, 10L));
+                () -> sportsCenterService.assignAdmin(fixture.sportsCenterId(), assignedUserId, 3L, requestingUserId));
 
         assertEquals(expectedRoles, fixture.assignedUser().getRoles());
         assertEquals(expectedAdminIds, fixture.sportsCenter().getAdminIds());
+        verifyAssignmentLookups(fixture);
         verify(firstAssignmentRule).allows(fixture.requestingUser(), fixture.sportsCenter());
         verify(secondAssignmentRule).allows(fixture.requestingUser(), fixture.sportsCenter());
         verifyNoInteractions(assignmentValidator);
@@ -753,60 +772,66 @@ public class SportsCenterServiceTest {
 
     @Test
     public void shouldRejectAdminAssignmentWhenVersionIsMissing() {
-        AdminAssignmentFixture fixture = adminAssignmentFixture(10L, 20L);
+        Long requestingUserId = 10L, assignedUserId = 20L;
+        AdminAssignmentFixture fixture = adminAssignmentFixture(requestingUserId, assignedUserId);
         Set<UserRole> expectedRoles = Set.of(UserRole.USER);
         Set<Long> expectedAdminIds = Set.of(40L, 50L);
         stubAssignmentLookups(fixture);
         when(firstAssignmentRule.allows(fixture.requestingUser(), fixture.sportsCenter())).thenReturn(true);
 
         assertThrows(SportsCenterVersionRequiredException.class,
-                () -> sportsCenterService.assignAdmin(fixture.sportsCenterId(), 20L, null, 10L));
+                () -> sportsCenterService.assignAdmin(fixture.sportsCenterId(), assignedUserId, null, requestingUserId));
 
         assertEquals(expectedRoles, fixture.assignedUser().getRoles());
         assertEquals(expectedAdminIds, fixture.sportsCenter().getAdminIds());
+        verifyAssignmentLookups(fixture);
         verifyNoInteractions(assignmentValidator);
     }
 
     @Test
     public void shouldRejectAdminAssignmentWhenVersionIsStale() {
-        AdminAssignmentFixture fixture = adminAssignmentFixture(10L, 20L);
+        Long requestingUserId = 10L, assignedUserId = 20L;
+        AdminAssignmentFixture fixture = adminAssignmentFixture(requestingUserId, assignedUserId);
         Set<UserRole> expectedRoles = Set.of(UserRole.USER);
         Set<Long> expectedAdminIds = Set.of(40L, 50L);
         stubAssignmentLookups(fixture);
         when(firstAssignmentRule.allows(fixture.requestingUser(), fixture.sportsCenter())).thenReturn(true);
 
         assertThrows(SportsCenterVersionConflictException.class,
-                () -> sportsCenterService.assignAdmin(fixture.sportsCenterId(), 20L, 2L, 10L));
+                () -> sportsCenterService.assignAdmin(fixture.sportsCenterId(), assignedUserId, 2L, requestingUserId));
 
         assertEquals(expectedRoles, fixture.assignedUser().getRoles());
         assertEquals(expectedAdminIds, fixture.sportsCenter().getAdminIds());
+        verifyAssignmentLookups(fixture);
         verifyNoInteractions(assignmentValidator);
     }
 
     @Test
     public void shouldRejectAdminAssignmentWhenAssignedUserDoesNotExist() {
-        AdminAssignmentFixture fixture = adminAssignmentFixture(10L, 20L);
+        Long requestingUserId = 10L, assignedUserId = 20L;
+        AdminAssignmentFixture fixture = adminAssignmentFixture(requestingUserId, assignedUserId);
         Set<UserRole> expectedRequestingRoles = Set.of(UserRole.USER, UserRole.HEAD_ADMIN);
         Set<Long> expectedAdminIds = Set.of(40L, 50L);
-        when(appUserRepository.findByIdForNoKeyUpdate(10L)).thenReturn(Optional.of(fixture.requestingUser()));
-        when(appUserRepository.findByIdForNoKeyUpdate(20L)).thenReturn(Optional.empty());
+        when(appUserLocker.lockPairForNoKeyUpdate(requestingUserId, assignedUserId))
+                .thenReturn(new LockedPair(Optional.of(fixture.requestingUser), Optional.empty()));
         when(sportsCenterRepository.findByIdForUpdate(fixture.sportsCenterId()))
                 .thenReturn(Optional.of(fixture.sportsCenter()));
         when(firstAssignmentRule.allows(fixture.requestingUser(), fixture.sportsCenter())).thenReturn(true);
 
         assertThrows(UserNotFoundException.class,
-                () -> sportsCenterService.assignAdmin(fixture.sportsCenterId(), 20L, 3L, 10L));
+                () -> sportsCenterService.assignAdmin(fixture.sportsCenterId(), assignedUserId, 3L, requestingUserId));
 
         assertEquals(expectedRequestingRoles, fixture.requestingUser().getRoles());
         assertEquals(expectedAdminIds, fixture.sportsCenter().getAdminIds());
+        verifyAssignmentLookups(fixture);
         verifyNoInteractions(assignmentValidator);
-        verify(appUserRepository).findByIdForNoKeyUpdate(20L);
     }
 
     @Test
     public void shouldRejectAdminAssignmentWhenValidatorRejectsOwner() {
-        AdminAssignmentFixture fixture = adminAssignmentFixture(10L, 20L);
-        fixture.sportsCenter().setOwnerId(20L);
+        Long requestingUserId = 10L, assignedUserId = 20L;
+        AdminAssignmentFixture fixture = adminAssignmentFixture(requestingUserId, assignedUserId);
+        fixture.sportsCenter().setOwnerId(assignedUserId);
         fixture.assignedUser().addRole(UserRole.CENTER_CREATOR);
         Set<UserRole> expectedRoles = Set.of(UserRole.USER, UserRole.CENTER_CREATOR);
         Set<Long> expectedAdminIds = Set.of(40L, 50L);
@@ -816,36 +841,24 @@ public class SportsCenterServiceTest {
         doThrow(expectedException).when(assignmentValidator).validate(fixture.assignedUser(), fixture.sportsCenter());
 
         CenterOwnerAdminAssignmentException actualException = assertThrows(CenterOwnerAdminAssignmentException.class,
-                () -> sportsCenterService.assignAdmin(fixture.sportsCenterId(), 20L, 3L, 10L));
+                () -> sportsCenterService.assignAdmin(fixture.sportsCenterId(), assignedUserId, 3L, requestingUserId));
 
         assertSame(expectedException, actualException);
         assertEquals(expectedRoles, fixture.assignedUser().getRoles());
         assertEquals(expectedAdminIds, fixture.sportsCenter().getAdminIds());
-    }
-
-    @ParameterizedTest
-    @CsvSource({"10, 20", "20, 10"})
-    public void shouldLockUsersByAscendingIdBeforeCenterWhenAssigningAdmin(Long requestingUserId, Long assignedUserId) {
-        AdminAssignmentFixture fixture = adminAssignmentFixture(requestingUserId, assignedUserId);
-        stubAssignmentLookups(fixture);
-        when(firstAssignmentRule.allows(fixture.requestingUser(), fixture.sportsCenter())).thenReturn(true);
-
-        assertDoesNotThrow(() -> sportsCenterService.assignAdmin(
-                fixture.sportsCenterId(), assignedUserId, 3L, requestingUserId));
-
-        InOrder lockOrder = inOrder(appUserRepository, sportsCenterRepository);
-        lockOrder.verify(appUserRepository).findByIdForNoKeyUpdate(10L);
-        lockOrder.verify(appUserRepository).findByIdForNoKeyUpdate(20L);
-        lockOrder.verify(sportsCenterRepository).findByIdForUpdate(fixture.sportsCenterId());
+        verifyAssignmentLookups(fixture);
     }
 
     private void stubAssignmentLookups(AdminAssignmentFixture fixture) {
-        when(appUserRepository.findByIdForNoKeyUpdate(fixture.requestingUser().getId()))
-                .thenReturn(Optional.of(fixture.requestingUser()));
-        when(appUserRepository.findByIdForNoKeyUpdate(fixture.assignedUser().getId()))
-                .thenReturn(Optional.of(fixture.assignedUser()));
+        when(appUserLocker.lockPairForNoKeyUpdate(fixture.requestingUser().getId(), fixture.assignedUser().getId()))
+                .thenReturn(new LockedPair(Optional.of(fixture.requestingUser), Optional.of(fixture.assignedUser)));
         when(sportsCenterRepository.findByIdForUpdate(fixture.sportsCenterId()))
                 .thenReturn(Optional.of(fixture.sportsCenter()));
+    }
+
+    private void verifyAssignmentLookups(AdminAssignmentFixture fixture) {
+        verify(appUserLocker).lockPairForNoKeyUpdate(fixture.requestingUser().getId(), fixture.assignedUser().getId());
+        verify(sportsCenterRepository).findByIdForUpdate(fixture.sportsCenterId());
     }
 
     private AdminAssignmentFixture adminAssignmentFixture(Long requestingUserId, Long assignedUserId) {
