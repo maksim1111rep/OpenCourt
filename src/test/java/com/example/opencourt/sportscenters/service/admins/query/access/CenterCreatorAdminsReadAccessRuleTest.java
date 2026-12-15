@@ -1,7 +1,6 @@
-package com.example.opencourt.sportscenters.service.admins.access;
+package com.example.opencourt.sportscenters.service.admins.query.access;
 
 import com.example.opencourt.sportscenters.persistence.SportsCenterEntity;
-import com.example.opencourt.sportscenters.service.admins.query.access.CenterCreatorAdminsReadAccessRule;
 import com.example.opencourt.user.model.UserRole;
 import com.example.opencourt.user.persistence.AppUserEntity;
 import org.junit.jupiter.api.Test;

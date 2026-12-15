@@ -1,4 +1,4 @@
-package com.example.opencourt.sportscenters.service.admins;
+package com.example.opencourt.sportscenters.service.admins.query;
 
 import com.example.opencourt.sportscenters.controller.response.SportsCenterAdminsResponse;
 import com.example.opencourt.sportscenters.persistence.SportsCenterEntity;

@@ -1,8 +1,7 @@
-package com.example.opencourt.sportscenters.service.admins;
+package com.example.opencourt.sportscenters.service.admins.query;
 
 import com.example.opencourt.sportscenters.persistence.SportsCenterEntity;
 import com.example.opencourt.sportscenters.repository.SportsCenterRepository;
-import com.example.opencourt.sportscenters.service.admins.query.SportsCenterAdminsReader;
 import com.example.opencourt.storage.StorageService;
 import com.example.opencourt.user.controller.response.AppUserResponse;
 import com.example.opencourt.user.model.UserRole;
