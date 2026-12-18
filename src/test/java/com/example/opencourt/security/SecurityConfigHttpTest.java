@@ -263,6 +263,65 @@ public class SecurityConfigHttpTest {
         verify(sportsCenterService).assignAdmin(centerId, assignedUserId, EXPECTED_VERSION, senderId);
     }
 
+    @ParameterizedTest
+    @MethodSource("removalRoleSets")
+    public void shouldAllowRemovingAdminWhenSenderHasRequiredRole(Set<UserRole> roles) throws Exception {
+        UUID centerId = UUID.randomUUID();
+        Long senderId = 5L, targetId = 10L;
+        AppUserEntity sender = new AppUserEntity(senderId, "user5", "encoded-password", roles);
+        String accessToken = accessTokenForActiveSession(sender);
+        when(appUserRepository.findByIdForShare(senderId)).thenReturn(Optional.of(sender));
+        when(versionEntityTagCodec.parseVersion(ENTITY_TAG)).thenReturn(EXPECTED_VERSION);
+
+        assertDoesNotThrow(() -> mockMvc.perform(delete("/sports-centers/{id}/admins/{userId}", centerId, targetId)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)
+                        .header(HttpHeaders.IF_MATCH, ENTITY_TAG)))
+                .andExpectAll(status().isNoContent(), content().string(""));
+
+        verify(versionEntityTagCodec).parseVersion(ENTITY_TAG);
+        verify(sportsCenterService).removeAdmin(centerId, targetId, EXPECTED_VERSION, senderId);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = UserRole.class, names = {"USER", "CENTER_ADMIN"})
+    public void shouldRejectRemovingAdminWhenSenderHasNoRequiredRole(UserRole role) throws Exception {
+        UUID centerId = UUID.randomUUID();
+        Long senderId = 5L, targetId = 10L;
+        AppUserEntity sender = new AppUserEntity(senderId, "user5", "encoded-password",
+                EnumSet.of(UserRole.USER, role));
+        String accessToken = accessTokenForActiveSession(sender);
+        when(appUserRepository.findByIdForShare(senderId)).thenReturn(Optional.of(sender));
+
+        assertDoesNotThrow(() -> mockMvc.perform(delete("/sports-centers/{id}/admins/{userId}", centerId, targetId)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)
+                        .header(HttpHeaders.IF_MATCH, ENTITY_TAG)))
+                .andExpect(status().isForbidden());
+
+        verifyNoInteractions(versionEntityTagCodec, sportsCenterService);
+    }
+
+    @Test
+    public void shouldRejectRemovingAdminWhenAccessTokenIsMissing() throws Exception {
+        UUID centerId = UUID.randomUUID();
+        Long targetId = 10L;
+
+        assertDoesNotThrow(() -> mockMvc.perform(delete("/sports-centers/{id}/admins/{userId}", centerId, targetId)
+                        .header(HttpHeaders.IF_MATCH, ENTITY_TAG)))
+                .andExpect(status().isUnauthorized());
+
+        verifyNoInteractions(versionEntityTagCodec, sportsCenterService);
+    }
+
+    private static Stream<Set<UserRole>> removalRoleSets() {
+        return Stream.of(
+                Set.of(UserRole.USER, UserRole.HEAD_ADMIN),
+                Set.of(UserRole.USER, UserRole.CENTER_CREATOR),
+                Set.of(UserRole.USER, UserRole.HEAD_ADMIN, UserRole.CENTER_CREATOR),
+                Set.of(UserRole.USER, UserRole.HEAD_ADMIN, UserRole.CENTER_ADMIN),
+                Set.of(UserRole.USER, UserRole.CENTER_CREATOR, UserRole.CENTER_ADMIN),
+                Set.of(UserRole.USER, UserRole.HEAD_ADMIN, UserRole.CENTER_CREATOR, UserRole.CENTER_ADMIN));
+    }
+
     private static Stream<Set<UserRole>> assignmentRoleSets() {
         return Stream.of(
                 Set.of(UserRole.USER, UserRole.HEAD_ADMIN),

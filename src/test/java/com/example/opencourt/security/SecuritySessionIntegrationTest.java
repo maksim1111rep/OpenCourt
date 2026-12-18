@@ -175,6 +175,63 @@ public class SecuritySessionIntegrationTest {
     }
 
     @Test
+    public void shouldRejectRemovalWhenCreatorDoesNotOwnCenterOverHttp() throws Exception {
+        AuthenticatedUser owner = registerUser("owner", UserRole.CENTER_CREATOR);
+        AuthenticatedUser creator = registerUser("creator", UserRole.CENTER_CREATOR);
+        AuthenticatedUser admin = registerUser("admin", UserRole.CENTER_ADMIN);
+        UUID centerId = createSportsCenter(owner.authorization());
+        jdbcTemplate.update("INSERT INTO sports_center_admin (sports_center_id, user_id) VALUES (?, ?)",
+                centerId, admin.id());
+        Long expectedVersion = currentSportsCenterVersion(centerId);
+        List<Long> expectedAdmins = List.of(admin.id());
+
+        assertDoesNotThrow(() -> mockMvc.perform(removalRequest(centerId, admin.id(), expectedVersion)
+                        .header(HttpHeaders.AUTHORIZATION, creator.authorization())))
+                .andExpect(status().isForbidden());
+
+        assertEquals(expectedAdmins, jdbcTemplate.queryForList(
+                "SELECT user_id FROM sports_center_admin WHERE sports_center_id = ?", Long.class, centerId));
+        assertEquals(expectedVersion, currentSportsCenterVersion(centerId));
+    }
+
+    @Test
+    public void shouldRejectAdminPatchWithSameTokenAfterAssignmentIsRemovedOverHttp() throws Exception {
+        AuthenticatedUser owner = registerUser("owner", UserRole.CENTER_CREATOR);
+        AuthenticatedUser admin = registerUser("admin");
+        UUID centerId = createSportsCenter(owner.authorization());
+        String expectedName = "Before removal";
+        Set<String> expectedRoles = Set.of("USER", "CENTER_ADMIN");
+        List<Long> expectedAdmins = List.of();
+
+        assertDoesNotThrow(() -> mockMvc.perform(assignmentRequest(centerId, admin.id(),
+                        currentSportsCenterVersion(centerId))
+                        .header(HttpHeaders.AUTHORIZATION, owner.authorization())))
+                .andExpect(status().isNoContent());
+        assertDoesNotThrow(() -> mockMvc.perform(patchSportsCenterRequest(centerId,
+                        currentSportsCenterVersion(centerId), expectedName)
+                        .header(HttpHeaders.AUTHORIZATION, admin.authorization())))
+                .andExpectAll(status().isOk(), jsonPath("$.name").value(expectedName));
+        assertDoesNotThrow(() -> mockMvc.perform(removalRequest(centerId, admin.id(),
+                        currentSportsCenterVersion(centerId))
+                        .header(HttpHeaders.AUTHORIZATION, owner.authorization())))
+                .andExpectAll(status().isNoContent(), content().string(""));
+        Long versionAfterRemoval = currentSportsCenterVersion(centerId);
+
+        assertDoesNotThrow(() -> mockMvc.perform(patchSportsCenterRequest(centerId, versionAfterRemoval,
+                        "After removal")
+                        .header(HttpHeaders.AUTHORIZATION, admin.authorization())))
+                .andExpect(status().isForbidden());
+
+        assertEquals(expectedRoles, Set.copyOf(jdbcTemplate.queryForList(
+                "SELECT role FROM app_users_role WHERE user_id = ?", String.class, admin.id())));
+        assertEquals(expectedAdmins, jdbcTemplate.queryForList(
+                "SELECT user_id FROM sports_center_admin WHERE sports_center_id = ?", Long.class, centerId));
+        assertEquals(expectedName, jdbcTemplate.queryForObject(
+                "SELECT name FROM sports_center WHERE id = ?", String.class, centerId));
+        assertEquals(versionAfterRemoval, currentSportsCenterVersion(centerId));
+    }
+
+    @Test
     public void shouldPreserveDataWhenNonOwnerCreatorAttemptsAssignmentOverHttp() throws Exception {
         AuthenticatedUser owner = registerUser("owner", UserRole.CENTER_CREATOR);
         AuthenticatedUser creator = registerUser("creator", UserRole.CENTER_CREATOR);
@@ -597,6 +654,11 @@ public class SecuritySessionIntegrationTest {
     private Long currentSportsCenterVersion(UUID sportsCenterId) {
         return jdbcTemplate.queryForObject("SELECT version FROM sports_center WHERE id = ?",
                 Long.class, sportsCenterId);
+    }
+
+    private MockHttpServletRequestBuilder removalRequest(UUID centerId, Long targetId, Long version) {
+        return delete("/sports-centers/{id}/admins/{userId}", centerId, targetId)
+                .header(HttpHeaders.IF_MATCH, String.format("\"%d\"", version));
     }
 
     private MockHttpServletRequestBuilder assignmentRequest(UUID sportsCenterId, Long assignedUserId, Long version) {

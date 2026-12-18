@@ -102,4 +102,16 @@ public class SportsCenterController {
         SportsCenterAdminsResponse response = sportsCenterService.getAdmins(id, page, size, userId);
         return new ResponseEntity<>(response, HttpStatus.OK);
     }
+
+    @DeleteMapping("/{sportsCenterId}/admins/{targetUserId}")
+    public ResponseEntity<Void> removeSportsCentersAdmin(
+            @PathVariable UUID sportsCenterId, @PathVariable Long targetUserId,
+            @RequestHeader(value = HttpHeaders.IF_MATCH, required = false) String ifMatch,
+            JwtAuthenticationToken authentication
+    ) {
+        Long requestingUserId = jwtIdExtractor.extractUserId(authentication.getToken());
+        Long expectedVersion = versionEntityTagCodec.parseVersion(ifMatch);
+        sportsCenterService.removeAdmin(sportsCenterId, targetUserId, expectedVersion, requestingUserId);
+        return ResponseEntity.noContent().build();
+    }
 }

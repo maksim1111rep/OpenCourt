@@ -564,6 +564,63 @@ public class SportsCenterControllerTest {
         verifyNoInteractions(jwtIdExtractor, sportsCenterService, versionEntityTagCodec);
     }
 
+    @Test
+    public void shouldReturnNoContentWhenAdminIsRemoved() throws Exception {
+        UUID centerId = UUID.randomUUID();
+        Long targetUserId = 10L, requestingUserId = 5L, expectedVersion = 3L;
+        String entityTag = "\"3\"";
+        JwtAuthenticationToken authentication = headAdminAuthentication();
+        when(versionEntityTagCodec.parseVersion(entityTag)).thenReturn(expectedVersion);
+
+        assertDoesNotThrow(() -> mockMvc.perform(delete("/sports-centers/{id}/admins/{userId}", centerId, targetUserId)
+                        .header(HttpHeaders.IF_MATCH, entityTag).principal(authentication)))
+                .andExpectAll(status().isNoContent(), content().string(""));
+
+        verify(versionEntityTagCodec).parseVersion(entityTag);
+        verify(jwtIdExtractor).extractUserId(authentication.getToken());
+        verify(sportsCenterService).removeAdmin(centerId, targetUserId, expectedVersion, requestingUserId);
+    }
+
+    @Test
+    public void shouldReturnBadRequestWhenRemovalCenterIdIsInvalid() throws Exception {
+        String centerId = "not-a-uuid", entityTag = "\"3\"";
+        Long targetUserId = 10L;
+        JwtAuthenticationToken authentication = headAdminAuthentication();
+
+        assertDoesNotThrow(() -> mockMvc.perform(delete("/sports-centers/{id}/admins/{userId}", centerId, targetUserId)
+                        .header(HttpHeaders.IF_MATCH, entityTag).principal(authentication)))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(versionEntityTagCodec, jwtIdExtractor, sportsCenterService);
+    }
+
+    @Test
+    public void shouldReturnBadRequestWhenRemovalTargetUserIdIsInvalid() throws Exception {
+        UUID centerId = UUID.randomUUID();
+        String targetUserId = "abc", entityTag = "\"3\"";
+        JwtAuthenticationToken authentication = headAdminAuthentication();
+
+        assertDoesNotThrow(() -> mockMvc.perform(delete("/sports-centers/{id}/admins/{userId}", centerId, targetUserId)
+                        .header(HttpHeaders.IF_MATCH, entityTag).principal(authentication)))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(versionEntityTagCodec, jwtIdExtractor, sportsCenterService);
+    }
+
+    @Test
+    public void shouldPassMissingEntityTagToServiceWhenRemovingAdmin() throws Exception {
+        UUID centerId = UUID.randomUUID();
+        Long targetUserId = 10L, requestingUserId = 5L;
+        JwtAuthenticationToken authentication = headAdminAuthentication();
+        when(versionEntityTagCodec.parseVersion(null)).thenReturn(null);
+
+        assertDoesNotThrow(() -> mockMvc.perform(delete("/sports-centers/{id}/admins/{userId}", centerId, targetUserId)
+                        .principal(authentication)));
+
+        verify(versionEntityTagCodec).parseVersion(null);
+        verify(sportsCenterService).removeAdmin(centerId, targetUserId, null, requestingUserId);
+    }
+
     private JwtAuthenticationToken headAdminAuthentication() {
         Jwt jwt = Jwt.withTokenValue("token").header("alg", "none").subject("5").build();
         when(jwtIdExtractor.extractUserId(jwt)).thenReturn(5L);
