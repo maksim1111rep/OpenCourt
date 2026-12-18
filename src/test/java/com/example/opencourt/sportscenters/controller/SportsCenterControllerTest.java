@@ -138,7 +138,7 @@ public class SportsCenterControllerTest {
     }
 
     @Test
-    public void shouldReturnBadRequestWhenAssignmentEntityTagIsInvalid() throws Exception {
+    public void shouldMapInvalidEntityTagExceptionToBadRequest() throws Exception {
         UUID centerId = UUID.randomUUID();
         String entityTag = "5", expectedTitle = "Invalid entity tag";
         String expectedDetail = "Entity tag must contain one quoted non-negative version";
@@ -158,7 +158,7 @@ public class SportsCenterControllerTest {
     }
 
     @Test
-    public void shouldReturnPreconditionRequiredWhenAssignmentEntityTagIsMissing() throws Exception {
+    public void shouldMapSportsCenterVersionRequiredExceptionToPreconditionRequired() throws Exception {
         UUID centerId = UUID.randomUUID();
         Long assignedUserId = 10L, requestingUserId = 5L;
         String expectedTitle = "Sport center version required", expectedDetail = "Sports center version is required";
@@ -180,7 +180,7 @@ public class SportsCenterControllerTest {
     }
 
     @Test
-    public void shouldReturnPreconditionFailedWhenAssignmentVersionIsStale() throws Exception {
+    public void shouldMapSportsCenterVersionConflictExceptionToPreconditionFailed() throws Exception {
         UUID centerId = UUID.randomUUID();
         Long assignedUserId = 10L, requestingUserId = 5L, expectedVersion = 5L;
         String entityTag = "\"5\"", expectedTitle = "Sport center version conflict";
@@ -204,7 +204,7 @@ public class SportsCenterControllerTest {
     }
 
     @Test
-    public void shouldReturnNotFoundWhenAssignmentCenterDoesNotExist() throws Exception {
+    public void shouldMapSportsCenterNotFoundExceptionToNotFound() throws Exception {
         UUID centerId = UUID.randomUUID();
         Long assignedUserId = 10L, requestingUserId = 5L, expectedVersion = 5L;
         String entityTag = "\"5\"", expectedTitle = "Sports center not found";
@@ -228,7 +228,7 @@ public class SportsCenterControllerTest {
     }
 
     @Test
-    public void shouldReturnNotFoundWhenAssignedUserDoesNotExist() throws Exception {
+    public void shouldMapUserNotFoundExceptionToNotFound() throws Exception {
         UUID centerId = UUID.randomUUID();
         Long assignedUserId = 10L, requestingUserId = 5L, expectedVersion = 5L;
         String entityTag = "\"5\"", expectedTitle = "User not found";
@@ -252,7 +252,7 @@ public class SportsCenterControllerTest {
     }
 
     @Test
-    public void shouldReturnConflictWhenAssignedUserOwnsCenter() throws Exception {
+    public void shouldMapCenterOwnerAdminAssignmentExceptionToConflict() throws Exception {
         UUID centerId = UUID.randomUUID();
         Long assignedUserId = 10L, requestingUserId = 5L, expectedVersion = 5L;
         String entityTag = "\"5\"", expectedTitle = "Center owner cannot be assigned as administrator";
@@ -443,29 +443,6 @@ public class SportsCenterControllerTest {
     }
 
     @Test
-    public void shouldReturnNotFoundWhenPatchingMissingSportsCenter() throws Exception {
-        UUID sportsCenterId = UUID.randomUUID();
-        String entityTag = "\"5\"";
-        Long expectedVersion = 5L;
-        MockPart metadataPart = new MockPart("metadata", "{\"name\":\"Updated Center\"}".getBytes());
-        metadataPart.getHeaders().setContentType(MediaType.APPLICATION_JSON);
-        when(versionEntityTagCodec.parseVersion(entityTag)).thenReturn(expectedVersion);
-        when(sportsCenterService.patch(eq(sportsCenterId), any(), any(), eq(expectedVersion), eq(5L)))
-                .thenThrow(new SportsCenterNotFoundException(sportsCenterId));
-
-        mockMvc.perform(multipart("/sports-centers/{id}", sportsCenterId)
-                        .part(metadataPart)
-                        .principal(headAdminAuthentication())
-                        .with(httpRequest -> { httpRequest.setMethod("PATCH"); return httpRequest; })
-                        .header(HttpHeaders.IF_MATCH, entityTag))
-                .andExpectAll(status().isNotFound(),
-                        content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON),
-                        jsonPath("$.status").value(404), jsonPath("$.title").value("Sports center not found"));
-
-        verify(sportsCenterService).patch(eq(sportsCenterId), any(), any(), eq(expectedVersion), eq(5L));
-    }
-
-    @Test
     public void shouldRejectUnknownFieldWhenPatchingSportsCenter() throws Exception {
         UUID sportsCenterId = UUID.randomUUID();
         MockPart metadataPart = new MockPart("metadata", "{\"name\":\"Updated Center\",\"approved\":true}".getBytes());
@@ -505,62 +482,6 @@ public class SportsCenterControllerTest {
 
         verify(versionEntityTagCodec).parseVersion(null);
         verify(sportsCenterService).delete(sportsCenterId, null, 5L);
-    }
-
-    @Test
-    public void shouldReturnBadRequestWhenHaveInvalidEntityTag() throws Exception {
-        UUID sportsCenterId = UUID.randomUUID();
-        String entityTag = "invalid";
-        when(versionEntityTagCodec.parseVersion(entityTag)).thenThrow(new InvalidEntityTagException());
-
-        mockMvc.perform(delete("/sports-centers/{id}", sportsCenterId)
-                        .principal(headAdminAuthentication())
-                        .header(HttpHeaders.IF_MATCH, entityTag))
-                .andExpect(status().isBadRequest())
-                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
-                .andExpect(jsonPath("$.status").value(400))
-                .andExpect(jsonPath("$.detail").value("Entity tag must contain one quoted non-negative version"));
-
-        verify(versionEntityTagCodec).parseVersion(entityTag);
-        verifyNoInteractions(sportsCenterService);
-    }
-
-    @Test
-    public void shouldReturnPreconditionRequiredWhenVersionIsMissing() throws Exception {
-        UUID sportsCenterId = UUID.randomUUID();
-        when(versionEntityTagCodec.parseVersion(null)).thenReturn(null);
-        doThrow(new SportsCenterVersionRequiredException())
-                .when(sportsCenterService).delete(sportsCenterId, null, 5L);
-
-        mockMvc.perform(delete("/sports-centers/{id}", sportsCenterId).principal(headAdminAuthentication()))
-                .andExpect(status().isPreconditionRequired())
-                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
-                .andExpect(jsonPath("$.status").value(428))
-                .andExpect(jsonPath("$.detail").value("Sports center version is required"));
-
-        verify(versionEntityTagCodec).parseVersion(null);
-        verify(sportsCenterService).delete(sportsCenterId, null, 5L);
-    }
-
-    @Test
-    public void shouldReturnPreconditionFailedWhenVersionsDoNotMatch() throws Exception {
-        UUID sportsCenterId = UUID.randomUUID();
-        String entityTag = "\"1\"";
-        Long expectedVersion = 1L;
-        when(versionEntityTagCodec.parseVersion(entityTag)).thenReturn(expectedVersion);
-        doThrow(new SportsCenterVersionConflictException())
-                .when(sportsCenterService).delete(sportsCenterId, expectedVersion, 5L);
-
-        mockMvc.perform(delete("/sports-centers/{id}", sportsCenterId)
-                        .principal(headAdminAuthentication())
-                        .header(HttpHeaders.IF_MATCH, entityTag))
-                .andExpect(status().isPreconditionFailed())
-                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
-                .andExpect(jsonPath("$.status").value(412))
-                .andExpect(jsonPath("$.detail").value("Sports center was changed while you were editing it"));
-
-        verify(versionEntityTagCodec).parseVersion(entityTag);
-        verify(sportsCenterService).delete(sportsCenterId, expectedVersion, 5L);
     }
 
     @Test
