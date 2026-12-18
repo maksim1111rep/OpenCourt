@@ -403,7 +403,7 @@ public class SportsCenterEntitySynchronizerTest {
 
     private static SportsCenter sportsCenter(UUID id, String name, String city, String address, String phone,
                                              WeekSchedule schedule, List<Court> courts) {
-        return new SportsCenter(id, 1L, false, name, city, address, schedule, phone, courts);
+        return new SportsCenter(id, 1L, false, 5L, name, city, address, schedule, phone, courts);
     }
 
     private static SportsCenterEntity sportsCenterEntity(UUID id, String name, String city, String address,

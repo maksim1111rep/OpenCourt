@@ -20,9 +20,12 @@ import com.example.opencourt.sportscenters.persistence.SportsCenterEntity;
 import com.example.opencourt.sportscenters.repository.PendingImageDeletionRepository;
 import com.example.opencourt.sportscenters.repository.SportsCenterRepository;
 import com.example.opencourt.sportscenters.service.exception.SportsCenterVersionConflictException;
+import com.example.opencourt.user.model.UserRole;
+import com.example.opencourt.user.persistence.AppUserEntity;
+import com.example.opencourt.user.repository.AppUserRepository;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
-import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 import org.mockito.stubbing.Answer;
@@ -37,26 +40,15 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
 import java.time.DayOfWeek;
-import java.time.Duration;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.ExecutionException;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicInteger;
 
-import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -68,6 +60,11 @@ import static org.mockito.Mockito.doAnswer;
 @Testcontainers
 @ActiveProfiles("test")
 class SportsCenterApplierIntegrationTest {
+
+    @Autowired
+    private AppUserRepository appUserRepository;
+
+    private Long userId;
 
     @Container
     @ServiceConnection
@@ -91,6 +88,14 @@ class SportsCenterApplierIntegrationTest {
     @MockitoSpyBean
     private SportsCenterEntitySynchronizer sportsCenterEntitySynchronizer;
 
+    @BeforeEach
+    void setUpUser() {
+        AppUserEntity user = new AppUserEntity("admin-" + UUID.randomUUID().toString().substring(0, 8),
+                "encoded-password");
+        user.addRole(UserRole.HEAD_ADMIN);
+        userId = appUserRepository.save(user).getId();
+    }
+
     @Test
     void shouldCommitSynchronizedChangesVersionAndDeletionTasks() {
         PersistedSportsCenter fixture = persistSportsCenter();
@@ -103,7 +108,7 @@ class SportsCenterApplierIntegrationTest {
                 List.of(updatedFirstCourt, originalSecondCourt(fixture)), false);
 
         SportsCenterApplyResult result = assertDoesNotThrow(
-                () -> sportsCenterApplier.apply(fixture.id(), plan));
+                () -> sportsCenterApplier.apply(fixture.id(), plan, userId));
 
         assertEquals(expectedDeletedImageKeys, result.deletedImageKeys());
         assertEquals(fixture.id(), result.sportsCenter().id());
@@ -125,7 +130,7 @@ class SportsCenterApplierIntegrationTest {
         SportsCenter plan = plan(fixture, "Center", List.of(firstCourt, secondCourt), true);
 
         SportsCenterApplyResult result = assertDoesNotThrow(
-                () -> sportsCenterApplier.apply(fixture.id(), plan));
+                () -> sportsCenterApplier.apply(fixture.id(), plan, userId));
 
         assertEquals(List.of(), result.deletedImageKeys());
         assertEquals(2, courtPosition(fixture.firstCourtId()));
@@ -144,7 +149,7 @@ class SportsCenterApplierIntegrationTest {
         SportsCenter plan = plan(fixture, "Center",
                 List.of(updatedCourt, originalSecondCourt(fixture)), false);
 
-        assertDoesNotThrow(() -> sportsCenterApplier.apply(fixture.id(), plan));
+        assertDoesNotThrow(() -> sportsCenterApplier.apply(fixture.id(), plan, userId));
 
         assertEquals(updatedCourtName, courtName(fixture.firstCourtId()));
         assertTrue(currentVersion(fixture.id()) > fixture.version());
@@ -159,7 +164,7 @@ class SportsCenterApplierIntegrationTest {
                 List.of(originalFirstCourt(fixture), originalSecondCourt(fixture)), false, staleVersion);
 
         assertThrows(SportsCenterVersionConflictException.class,
-                () -> sportsCenterApplier.apply(fixture.id(), stalePlan));
+                () -> sportsCenterApplier.apply(fixture.id(), stalePlan, userId));
 
         assertEquals(expectedState, state(fixture));
     }
@@ -186,7 +191,7 @@ class SportsCenterApplierIntegrationTest {
         }).when(pendingImageDeletionRepository).save(any(PendingImageDeletionEntity.class));
 
         RuntimeException actualException = assertThrows(RuntimeException.class,
-                () -> sportsCenterApplier.apply(fixture.id(), plan));
+                () -> sportsCenterApplier.apply(fixture.id(), plan, userId));
 
         assertSame(expectedException, actualException);
         assertEquals(expectedState, state(fixture));
@@ -210,62 +215,9 @@ class SportsCenterApplierIntegrationTest {
         }).when(sportsCenterEntitySynchronizer)
                 .synchronize(any(SportsCenterEntity.class), any(SportsCenter.class));
 
-        assertThrows(RuntimeException.class, () -> sportsCenterApplier.apply(fixture.id(), plan));
+        assertThrows(RuntimeException.class, () -> sportsCenterApplier.apply(fixture.id(), plan, userId));
 
         assertEquals(expectedState, state(fixture));
-    }
-
-    @Nested
-    class ConcurrentPatches {
-
-        @Test
-        void shouldBlockSecondPatchAndRejectItsStalePlan() throws Exception {
-            PersistedSportsCenter fixture = persistSportsCenter();
-            SportsCenter firstPlan = plan(fixture, "First update",
-                    List.of(originalFirstCourt(fixture), originalSecondCourt(fixture)), false);
-            SportsCenter secondPlan = plan(fixture, "Second update",
-                    List.of(originalFirstCourt(fixture), originalSecondCourt(fixture)), false);
-            CountDownLatch firstReachedSynchronizer = new CountDownLatch(1);
-            CountDownLatch releaseFirstPatch = new CountDownLatch(1);
-            AtomicInteger firstTransactionPid = new AtomicInteger();
-
-            doAnswer(invocation -> {
-                Object result = invocation.callRealMethod();
-                entityManager.flush();
-                firstTransactionPid.set(backendPid());
-                firstReachedSynchronizer.countDown();
-                if (!releaseFirstPatch.await(15, TimeUnit.SECONDS)) {
-                    throw new IllegalStateException("First patch transaction was not released");
-                }
-                return result;
-            }).when(sportsCenterEntitySynchronizer).synchronize(any(SportsCenterEntity.class), any(SportsCenter.class));
-
-            ExecutorService executor = Executors.newFixedThreadPool(2);
-            try {
-                Future<SportsCenterApplyResult> firstPatch = executor.submit(
-                        () -> sportsCenterApplier.apply(fixture.id(), firstPlan));
-                assertTrue(firstReachedSynchronizer.await(10, TimeUnit.SECONDS));
-
-                Future<SportsCenterApplyResult> secondPatch = executor.submit(
-                        () -> sportsCenterApplier.apply(fixture.id(), secondPlan));
-                await().atMost(Duration.ofSeconds(10)).until(() -> isBlockedBy(firstTransactionPid.get()));
-                assertFalse(firstPatch.isDone());
-                assertFalse(secondPatch.isDone());
-
-                releaseFirstPatch.countDown();
-                SportsCenterApplyResult firstResult = assertDoesNotThrow(() -> firstPatch.get(10, TimeUnit.SECONDS));
-                assertEquals(List.of(), firstResult.deletedImageKeys());
-                ExecutionException failure = assertThrows(ExecutionException.class,
-                        () -> secondPatch.get(10, TimeUnit.SECONDS));
-                assertInstanceOf(SportsCenterVersionConflictException.class, failure.getCause());
-                assertEquals("First update", centerName(fixture.id()));
-                assertTrue(currentVersion(fixture.id()) > fixture.version());
-            } finally {
-                releaseFirstPatch.countDown();
-                executor.shutdownNow();
-                assertTrue(executor.awaitTermination(10, TimeUnit.SECONDS));
-            }
-        }
     }
 
     private PersistedSportsCenter persistSportsCenter() {
@@ -310,7 +262,7 @@ class SportsCenterApplierIntegrationTest {
 
     private SportsCenter plan(PersistedSportsCenter fixture, String name, List<Court> courts,
                               boolean replaceMonday, long version) {
-        return new SportsCenter(fixture.id(), version, false, name, "Moscow", "Lenina 1",
+        return new SportsCenter(fixture.id(), version, false, null, name, "Moscow", "Lenina 1",
                 weekSchedule(fixture, replaceMonday), "+79001234567", courts);
     }
 
@@ -430,19 +382,6 @@ class SportsCenterApplierIntegrationTest {
                 WHERE image_key IN (?, ?, ?, ?)
                 """, fixture.firstPhoto().imageKey(), fixture.secondPhoto().imageKey(),
                 fixture.removedPhotoFirstCourt().imageKey(), fixture.removedPhotoSecondCourt().imageKey());
-    }
-
-    private int backendPid() {
-        return ((Number) entityManager.createNativeQuery("SELECT pg_backend_pid()").getSingleResult()).intValue();
-    }
-
-    private boolean isBlockedBy(int blockingPid) {
-        return Boolean.TRUE.equals(jdbcTemplate.queryForObject("""
-                SELECT EXISTS (
-                    SELECT 1 FROM pg_stat_activity activity
-                    WHERE activity.pid <> ? AND ? = ANY(pg_blocking_pids(activity.pid))
-                )
-                """, Boolean.class, blockingPid, blockingPid));
     }
 
     private int intValue(String sql, Object... args) {

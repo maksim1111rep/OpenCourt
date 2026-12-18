@@ -135,7 +135,7 @@ public class SportsCenterMapperIntegrationTest {
         CreateSportsCenterRequest sportsCenterRequest = new CreateSportsCenterRequest(
                 "Center", "Moscow", "Lenina 1", dayScheduleData.dayScheduleRequests,
                 "+79001234589", courtsData.courtRequests);
-        SportsCenter sportsCenterModel = new SportsCenter(null, null, false, "Center", "Moscow",
+        SportsCenter sportsCenterModel = new SportsCenter(null, null, false, 5L, "Center", "Moscow",
                 "Lenina 1", new WeekSchedule(dayScheduleData.dayScheduleMap), "+79001234589",
                 courtsData.courtModels);
         return new SportsCenterData(sportsCenterRequest, sportsCenterModel);
@@ -151,7 +151,7 @@ public class SportsCenterMapperIntegrationTest {
 
         SportsCenter sportsCenter = assertDoesNotThrow(
                 () -> sportsCenterMapper.toModel(
-                        sportsCenterData.sportsCenterRequest, photoData.metadataByTempId));
+                        sportsCenterData.sportsCenterRequest, photoData.metadataByTempId, 5L));
         SportsCenter expectedSportsCenter = sportsCenterData.sportsCenterModel;
 
         assertEquals(sportsCenter, expectedSportsCenter);
@@ -185,7 +185,7 @@ public class SportsCenterMapperIntegrationTest {
         Photo photoModel = new Photo(null, photoName, mimeType, sizeBytes, photoPosition);
         Court courtModel = new Court(null, courtName, courtPosition, courtType, courtConfiguration,
                 courtMaterial, courtLighting, courtHeight, courtMarking, List.of(photoModel));
-        SportsCenter sportsCenterModel = new SportsCenter(null, null, false, sportsCenterName, sportsCenterCity,
+        SportsCenter sportsCenterModel = new SportsCenter(null, null, false, 5L, sportsCenterName, sportsCenterCity,
                 sportsCenterAddress, new WeekSchedule(dayScheduleMap), sportsCenterPhone, List.of(courtModel));
 
         SportsCenterEntity sportsCenterEntity = assertDoesNotThrow(
@@ -195,6 +195,7 @@ public class SportsCenterMapperIntegrationTest {
         assertEquals(sportsCenterCity, sportsCenterEntity.getCity());
         assertEquals(sportsCenterAddress, sportsCenterEntity.getAddress());
         assertEquals(sportsCenterPhone, sportsCenterEntity.getPhone());
+        assertEquals(5L, sportsCenterEntity.getOwnerId());
         assertEquals(DayOfWeek.values().length, sportsCenterEntity.getWeekSchedule().size());
         for (DayScheduleEntity dayScheduleEntity : sportsCenterEntity.getWeekSchedule()) {
             assertSame(sportsCenterEntity, dayScheduleEntity.getSportsCenter());
@@ -249,6 +250,7 @@ public class SportsCenterMapperIntegrationTest {
                 sportsCenterName, sportsCenterCity, sportsCenterAddress, sportsCenterPhone);
         ReflectionTestUtils.setField(sportsCenterEntity, "id", sportsCenterId);
         ReflectionTestUtils.setField(sportsCenterEntity, "version", sportsCenterVersion);
+        sportsCenterEntity.setOwnerId(5L);
 
         Map<DayOfWeek, DaySchedule> dayScheduleMap = new HashMap<>();
         UUID workDayId = UUID.randomUUID(), timeRangeId = UUID.randomUUID();
@@ -302,7 +304,7 @@ public class SportsCenterMapperIntegrationTest {
         Photo expectedPhoto = new Photo(photoId, photoName, mimeType, sizeBytes, photoPosition);
         Court expectedCourt = new Court(courtId, courtName, courtPosition, courtType, courtConfiguration,
                 courtMaterial, courtLighting, courtHeight, courtMarking, List.of(expectedPhoto));
-        SportsCenter expectedSportsCenter = new SportsCenter(sportsCenterId, sportsCenterVersion, false,
+        SportsCenter expectedSportsCenter = new SportsCenter(sportsCenterId, sportsCenterVersion, false, 5L,
                 sportsCenterName, sportsCenterCity, sportsCenterAddress, new WeekSchedule(dayScheduleMap),
                 sportsCenterPhone, List.of(expectedCourt));
 

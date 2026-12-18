@@ -10,6 +10,8 @@ public record SportsCenter(
 
         boolean approved,
 
+        Long ownerId,
+
         String name,
 
         String city,
@@ -28,11 +30,12 @@ public record SportsCenter(
     private static final int MAX_COURTS = 20;
     private static final Pattern PATTERN_PHONE = Pattern.compile("\\+7\\d{10}");
 
-    public SportsCenter(UUID id, Long version, boolean approved, String name, String city, String address,
+    public SportsCenter(UUID id, Long version, boolean approved, Long ownerId, String name, String city, String address,
                         WeekSchedule weekSchedule, String phone, List<Court> courts) {
         this.id = id;
         this.version = version;
         this.approved = approved;
+        this.ownerId = ownerId;
         checkValidString(name, "Name", MAX_NAME_LENGTH);
         this.name = name;
         checkValidString(city, "City", MAX_CITY_LENGTH);

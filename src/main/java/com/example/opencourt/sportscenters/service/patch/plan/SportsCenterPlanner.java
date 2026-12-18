@@ -30,10 +30,10 @@ public class SportsCenterPlanner {
         this.sportsCenterUpdater = sportsCenterUpdater;
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public SportsCenter plan(UUID sportsCenterId, PatchSportsCenterRequest patchSportsCenterRequest,
                              Map<UUID, PreparedPhotoMetadata> metadataByTempId, Long expectedVersion) {
-        Optional<SportsCenterEntity> optionalSportsCenterEntity = sportsCenterRepository.findById(sportsCenterId);
+        Optional<SportsCenterEntity> optionalSportsCenterEntity = sportsCenterRepository.findByIdForShare(sportsCenterId);
         if (optionalSportsCenterEntity.isEmpty()) {
             throw new SportsCenterNotFoundException(sportsCenterId);
         }

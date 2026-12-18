@@ -104,7 +104,7 @@ public class SportsCenterMapperTest {
         when(courtMapper.toModel(courtRequests.get(1), metadataByTempId)).thenReturn(courtModels.get(1));
 
         SportsCenter sportsCenter = assertDoesNotThrow(
-                () -> sportsCenterMapper.toModel(sportsCenterRequest, metadataByTempId));
+                () -> sportsCenterMapper.toModel(sportsCenterRequest, metadataByTempId, 5L));
 
         for (int i = 0; i < 7; i++) {
             CreateDayScheduleRequest dayScheduleRequest = weekScheduleRequests.get(i);
@@ -115,6 +115,7 @@ public class SportsCenterMapperTest {
         verifyNoMoreInteractions(dayScheduleMapper, courtMapper);
 
         assertNull(sportsCenter.id());
+        assertEquals(5L, sportsCenter.ownerId());
         assertEquals(sportsCenterName, sportsCenter.name());
         assertEquals(sportsCenterCity, sportsCenter.city());
         assertEquals(sportsCenterAddress, sportsCenter.address());
@@ -140,7 +141,7 @@ public class SportsCenterMapperTest {
         when(courtMapper.toModel(courtRequests.get(1), metadataByTempId)).thenReturn(courtModels.get(1));
 
         SportsCenter sportsCenter = assertDoesNotThrow(
-                () -> sportsCenterMapper.toModel(sportsCenterRequest, metadataByTempId));
+                () -> sportsCenterMapper.toModel(sportsCenterRequest, metadataByTempId, 5L));
 
         verify(courtMapper).toModel(courtRequests.get(0), metadataByTempId);
         verify(courtMapper).toModel(courtRequests.get(1), metadataByTempId);
@@ -171,7 +172,7 @@ public class SportsCenterMapperTest {
         when(dayScheduleMapper.toModel(mondayRequest)).thenReturn(mondayModel);
 
         SportsCenter sportsCenter = assertDoesNotThrow(
-                () -> sportsCenterMapper.toModel(sportsCenterRequest, metadataByTempId));
+                () -> sportsCenterMapper.toModel(sportsCenterRequest, metadataByTempId, 5L));
 
         verify(dayScheduleMapper).toModel(mondayRequest);
         verifyNoMoreInteractions(dayScheduleMapper);
@@ -213,7 +214,7 @@ public class SportsCenterMapperTest {
         List<CourtEntity> courtEntityList = List.of(courtEntity1, courtEntity2);
         String sportsCenterName = "Center", sportsCenterCity = "Moscow";
         String sportsCenterAddress = "Lenina 1", sportsCenterPhone = "+79001234589";
-        SportsCenter sportsCenterModel = new SportsCenter(null, null, false, sportsCenterName, sportsCenterCity,
+        SportsCenter sportsCenterModel = new SportsCenter(null, null, false, 5L, sportsCenterName, sportsCenterCity,
                 sportsCenterAddress, new WeekSchedule(dayScheduleModels), sportsCenterPhone,
                 List.of(courtModel1, courtModel2));
 
@@ -238,6 +239,7 @@ public class SportsCenterMapperTest {
         verifyNoMoreInteractions(dayScheduleMapper, courtMapper);
 
         assertNull(sportsCenterEntity.getId());
+        assertEquals(5L, sportsCenterEntity.getOwnerId());
         assertEquals(sportsCenterName, sportsCenterEntity.getName());
         assertEquals(sportsCenterCity, sportsCenterEntity.getCity());
         assertEquals(sportsCenterAddress, sportsCenterEntity.getAddress());
@@ -263,6 +265,7 @@ public class SportsCenterMapperTest {
         ReflectionTestUtils.setField(sportsCenterEntity, "id", sportsCenterId);
         ReflectionTestUtils.setField(sportsCenterEntity, "version", sportsCenterVersion);
         sportsCenterEntity.approve();
+        sportsCenterEntity.setOwnerId(5L);
 
         Map<DayOfWeek, DayScheduleEntity> dayScheduleEntities = new HashMap<>();
         Map<DayOfWeek, DaySchedule> dayScheduleModels = new HashMap<>();
@@ -285,7 +288,7 @@ public class SportsCenterMapperTest {
                 null, null, null, null, null, null, List.of());
         when(courtMapper.toModel(courtEntity1)).thenReturn(courtModel1);
         when(courtMapper.toModel(courtEntity2)).thenReturn(courtModel2);
-        SportsCenter expectedSportsCenter = new SportsCenter(sportsCenterId, sportsCenterVersion, true,
+        SportsCenter expectedSportsCenter = new SportsCenter(sportsCenterId, sportsCenterVersion, true, 5L,
                 sportsCenterName, sportsCenterCity, sportsCenterAddress, new WeekSchedule(dayScheduleModels),
                 sportsCenterPhone, List.of(courtModel1, courtModel2));
 

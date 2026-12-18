@@ -7,13 +7,16 @@ import com.example.opencourt.sportscenters.persistence.SportsCenterEntity;
 import com.example.opencourt.sportscenters.repository.PendingImageDeletionRepository;
 import com.example.opencourt.sportscenters.repository.SportsCenterRepository;
 import com.example.opencourt.sportscenters.service.exception.SportsCenterVersionConflictException;
+import com.example.opencourt.sportscenters.service.patch.access.SportsCenterPatchAccessRule;
+import com.example.opencourt.user.persistence.AppUserEntity;
+import com.example.opencourt.user.repository.AppUserRepository;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
-import java.util.Optional;
 import java.util.UUID;
 
 @Service
@@ -23,25 +26,32 @@ public class SportsCenterApplier {
     private final PendingImageDeletionRepository pendingImageDeletionRepository;
     private final EntityManager entityManager;
     private final SportsCenterMapper sportsCenterMapper;
+    private final AppUserRepository appUserRepository;
+    private final List<SportsCenterPatchAccessRule> accessRules;
 
     public SportsCenterApplier(SportsCenterEntitySynchronizer sportsCenterEntitySynchronizer,
                                SportsCenterRepository sportsCenterRepository,
                                PendingImageDeletionRepository pendingImageDeletionRepository,
-                               EntityManager entityManager, SportsCenterMapper sportsCenterMapper) {
+                               EntityManager entityManager, SportsCenterMapper sportsCenterMapper,
+                               AppUserRepository appUserRepository, List<SportsCenterPatchAccessRule> accessRules) {
         this.sportsCenterEntitySynchronizer = sportsCenterEntitySynchronizer;
         this.sportsCenterRepository = sportsCenterRepository;
         this.pendingImageDeletionRepository = pendingImageDeletionRepository;
         this.entityManager = entityManager;
         this.sportsCenterMapper = sportsCenterMapper;
+        this.appUserRepository = appUserRepository;
+        this.accessRules = accessRules;
     }
 
     @Transactional
-    public SportsCenterApplyResult apply(UUID sportsCenterId, SportsCenter plannedSportsCenter) {
-        Optional<SportsCenterEntity> optionalSportsCenterEntity = sportsCenterRepository.findLockedById(sportsCenterId);
-        if (optionalSportsCenterEntity.isEmpty()) {
-            throw new SportsCenterVersionConflictException();
+    public SportsCenterApplyResult apply(UUID sportsCenterId, SportsCenter plannedSportsCenter, Long userId) {
+        AppUserEntity user = appUserRepository.findByIdForShare(userId)
+                .orElseThrow(() -> new AccessDeniedException("User was not found"));
+        SportsCenterEntity sportsCenterEntity = sportsCenterRepository.findByIdForUpdate(sportsCenterId)
+                .orElseThrow(SportsCenterVersionConflictException::new);
+        if (accessRules.stream().noneMatch(rule -> rule.allows(user, sportsCenterEntity))) {
+            throw new AccessDeniedException("User is not an owner or an assigned administrator of the sports center");
         }
-        SportsCenterEntity sportsCenterEntity = optionalSportsCenterEntity.get();
         if (!sportsCenterEntity.getVersion().equals(plannedSportsCenter.version())) {
             throw new SportsCenterVersionConflictException();
         }

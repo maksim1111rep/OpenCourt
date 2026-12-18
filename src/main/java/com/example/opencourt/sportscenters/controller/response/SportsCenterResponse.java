@@ -1,0 +1,18 @@
+package com.example.opencourt.sportscenters.controller.response;
+
+import com.example.opencourt.sportscenters.model.Court;
+import com.example.opencourt.sportscenters.model.SportsCenter;
+import com.example.opencourt.sportscenters.model.WeekSchedule;
+
+import java.util.List;
+import java.util.UUID;
+
+public record SportsCenterResponse(UUID id, Long version, String name, String city, String address,
+                                   WeekSchedule weekSchedule, String phone, List<Court> courts) {
+
+    public SportsCenterResponse(SportsCenter sportsCenter) {
+        this(sportsCenter.id(), sportsCenter.version(), sportsCenter.name(),
+                sportsCenter.city(), sportsCenter.address(), sportsCenter.weekSchedule(), sportsCenter.phone(),
+                sportsCenter.courts());
+    }
+}

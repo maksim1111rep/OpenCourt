@@ -29,6 +29,7 @@ public class SportsCenterUpdater {
         List<Court> courts = updateCourts(currentSportsCenter, request, metadataByTempId);
 
         return new SportsCenter(currentSportsCenter.id(), currentSportsCenter.version(), currentSportsCenter.approved(),
+                currentSportsCenter.ownerId(),
                 updatedValue(request.getName(), currentSportsCenter.name()),
                 updatedValue(request.getCity(), currentSportsCenter.city()),
                 updatedValue(request.getAddress(), currentSportsCenter.address()), weekSchedule,

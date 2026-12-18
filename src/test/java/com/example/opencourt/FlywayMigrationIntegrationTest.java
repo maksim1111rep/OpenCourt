@@ -5,6 +5,9 @@ import com.example.opencourt.sportscenters.persistence.PendingImageUploadEntity;
 import com.example.opencourt.sportscenters.repository.PendingImageDeletionRepository;
 import com.example.opencourt.sportscenters.repository.PendingImageUploadRepository;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
@@ -17,7 +20,9 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
 import java.time.LocalTime;
+import java.util.List;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -113,6 +118,22 @@ public class FlywayMigrationIntegrationTest {
         );
     }
 
+    private Long createAppUser(String username) {
+        return jdbcTemplate.queryForObject("""
+                INSERT INTO app_users (username, password_hash)
+                VALUES (?, 'password-hash')
+                RETURNING id
+                """, Long.class, username);
+    }
+
+    private void createAppUserRole(Long userId, String role) {
+        jdbcTemplate.update("INSERT INTO app_users_role (user_id, role) VALUES (?, ?)", userId, role);
+    }
+
+    private int deleteAppUser(Long userId) {
+        return jdbcTemplate.update("DELETE FROM app_users WHERE id = ?", userId);
+    }
+
     private void deleteSportsCenter(UUID id) {
         jdbcTemplate.update("""
                 DELETE FROM sports_center
@@ -136,6 +157,7 @@ public class FlywayMigrationIntegrationTest {
 
     @Test
     public void applicationShouldStartWithMigratedDatabase() {
+        String expectedVersion = "14";
         String lastSuccessMigration = jdbcTemplate.queryForObject(
                 """
                         WITH max_version_installed_rank AS (
@@ -150,7 +172,218 @@ public class FlywayMigrationIntegrationTest {
                 String.class
         );
         assertNotNull(lastSuccessMigration);
-        assertEquals("8", lastSuccessMigration);
+        assertEquals(expectedVersion, lastSuccessMigration);
+    }
+
+    @Test
+    @Transactional
+    public void shouldDefaultAppUserVersionToZeroWhenVersionIsOmitted() {
+        String username = "new_user";
+        Long expectedVersion = 0L;
+
+        assertDoesNotThrow(() -> createAppUser(username));
+
+        Long version = jdbcTemplate.queryForObject(
+                "SELECT version FROM app_users WHERE username = ?", Long.class, username);
+        assertEquals(expectedVersion, version);
+    }
+
+    @Test
+    public void shouldRejectAppUserWhenVersionIsNull() {
+        String username = "null_version_user";
+
+        assertThrows(DataIntegrityViolationException.class, () -> jdbcTemplate.update("""
+                INSERT INTO app_users (username, password_hash, version)
+                VALUES (?, 'password-hash', NULL)
+                """, username));
+    }
+
+    @Test
+    public void shouldAllowUsernamesThatDifferByCase() {
+        String username = "user1";
+        String otherUsername = "User1";
+
+        assertDoesNotThrow(() -> {
+            createAppUser(username);
+            createAppUser(otherUsername);
+        });
+
+        Integer expectedUserCount = 2;
+        Integer userCount = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM app_users WHERE username IN (?, ?)", Integer.class, username, otherUsername);
+        assertEquals(expectedUserCount, userCount);
+    }
+
+    @Test
+    public void shouldRejectDuplicateAppUsername() {
+        String username = "duplicate_user";
+        createAppUser(username);
+
+        assertThrows(DataIntegrityViolationException.class, () -> createAppUser(username));
+    }
+
+    @Test
+    public void shouldRejectAppUsernameShorterThanFiveCharacters() {
+        String username = "user";
+
+        assertThrows(DataIntegrityViolationException.class, () -> createAppUser(username));
+    }
+
+    @Test
+    public void shouldRejectAppUsernameLongerThan32Characters() {
+        String username = "u".repeat(33);
+
+        assertThrows(DataIntegrityViolationException.class, () -> createAppUser(username));
+    }
+
+    @ParameterizedTest
+    @MethodSource("validUsernames")
+    @Transactional
+    public void shouldPreserveAppUsernameWhenCharactersAreValid(String username) {
+        Long userId = assertDoesNotThrow(() -> createAppUser(username));
+
+        String savedUsername = jdbcTemplate.queryForObject(
+                "SELECT username FROM app_users WHERE id = ?", String.class, userId);
+        assertEquals(username, savedUsername);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"     ", "user name", "user\tname", "user\nname", "игрок", "user\u007F"})
+    public void shouldRejectAppUsernameWhenCharactersAreInvalid(String username) {
+        String expectedConstraint = "username_characters_check";
+        Integer expectedUserCount = 0;
+
+        DataIntegrityViolationException exception = assertThrows(
+                DataIntegrityViolationException.class, () -> createAppUser(username));
+
+        assertTrue(exception.getMostSpecificCause().getMessage().contains(expectedConstraint));
+        Integer userCount = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM app_users WHERE username = ?", Integer.class, username);
+        assertEquals(expectedUserCount, userCount);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"     ", "user name", "user\tname", "user\nname", "игрок", "user\u007F"})
+    public void shouldPreserveAppUsernameWhenUpdatedCharactersAreInvalid(String username) {
+        String expectedUsername = "rename_user", expectedConstraint = "username_characters_check";
+        Long userId = createAppUser(expectedUsername);
+
+        try {
+            DataIntegrityViolationException exception = assertThrows(DataIntegrityViolationException.class,
+                    () -> jdbcTemplate.update("UPDATE app_users SET username = ? WHERE id = ?", username, userId));
+
+            assertTrue(exception.getMostSpecificCause().getMessage().contains(expectedConstraint));
+            String savedUsername = jdbcTemplate.queryForObject(
+                    "SELECT username FROM app_users WHERE id = ?", String.class, userId);
+            assertEquals(expectedUsername, savedUsername);
+        } finally {
+            deleteAppUser(userId);
+        }
+    }
+
+    private static Stream<String> validUsernames() {
+        return Stream.of("Aa1!~", "Aa1!~" + "u".repeat(27), "Dimon_1-fooo.bar", "User'1");
+    }
+
+    @Test
+    @Transactional
+    public void shouldDeleteAllRolesWhenAppUserIsDeleted() {
+        Long userId = createAppUser("creator");
+        createAppUserRole(userId, "USER");
+        createAppUserRole(userId, "CENTER_CREATOR");
+        Integer expectedDeletedUserCount = 1;
+        Integer expectedRemainingRoleCount = 0;
+
+        Integer deletedUserCount = assertDoesNotThrow(() -> deleteAppUser(userId));
+
+        Integer remainingRoleCount = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM app_users_role WHERE user_id = ?", Integer.class, userId);
+        assertEquals(expectedDeletedUserCount, deletedUserCount);
+        assertEquals(expectedRemainingRoleCount, remainingRoleCount);
+    }
+
+    @Test
+    @Transactional
+    public void shouldKeepOtherUsersRolesWhenAppUserIsDeleted() {
+        Long deletedUserId = createAppUser("creator");
+        Long remainingUserId = createAppUser("player");
+        createAppUserRole(deletedUserId, "USER");
+        createAppUserRole(remainingUserId, "USER");
+        List<String> expectedRoles = List.of("USER");
+
+        assertDoesNotThrow(() -> deleteAppUser(deletedUserId));
+
+        List<String> remainingRoles = jdbcTemplate.queryForList(
+                "SELECT role FROM app_users_role WHERE user_id = ?", String.class, remainingUserId);
+        assertEquals(expectedRoles, remainingRoles);
+    }
+
+    @Test
+    public void shouldRejectDuplicateSportsCenterAdminAssignment() {
+        UUID sportsCenterId = createSportsCenter("Center", "Moscow", "Lenina 1", "+79001234567");
+        Long userId = createAppUser("duplicate_admin");
+        jdbcTemplate.update("INSERT INTO sports_center_admin (sports_center_id, user_id) VALUES (?, ?)",
+                sportsCenterId, userId);
+
+        assertThrows(DataIntegrityViolationException.class, () -> jdbcTemplate.update(
+                "INSERT INTO sports_center_admin (sports_center_id, user_id) VALUES (?, ?)", sportsCenterId, userId));
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    public void shouldRejectSportsCenterAdminAssignmentWhenReferencedEntityIsMissing(boolean missingCenter) {
+        UUID sportsCenterId = missingCenter ? UUID.randomUUID()
+                : createSportsCenter("Center", "Moscow", "Lenina 1", "+79001234567");
+        Long userId = missingCenter ? createAppUser("missing_center_admin") : Long.MAX_VALUE;
+
+        assertThrows(DataIntegrityViolationException.class, () -> jdbcTemplate.update(
+                "INSERT INTO sports_center_admin (sports_center_id, user_id) VALUES (?, ?)", sportsCenterId, userId));
+    }
+
+    @Test
+    @Transactional
+    public void shouldDeleteOnlyRelatedAdminAssignmentsWhenSportsCenterIsDeleted() {
+        UUID deletedCenterId = createSportsCenter("Center 1", "Moscow", "Lenina 1", "+79001234567");
+        UUID remainingCenterId = createSportsCenter("Center 2", "Moscow", "Lenina 2", "+79001234568");
+        Long adminId1 = createAppUser("center_admin1");
+        Long adminId2 = createAppUser("center_admin2");
+        jdbcTemplate.update("""
+                INSERT INTO sports_center_admin (sports_center_id, user_id) VALUES (?, ?), (?, ?), (?, ?)
+                """, deletedCenterId, adminId1, deletedCenterId, adminId2, remainingCenterId, adminId1);
+        Integer expectedDeletedCenterAssignmentCount = 0;
+        List<Long> expectedRemainingAdminIds = List.of(adminId1);
+
+        assertDoesNotThrow(() -> deleteSportsCenter(deletedCenterId));
+
+        Integer deletedCenterAssignmentCount = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM sports_center_admin WHERE sports_center_id = ?", Integer.class, deletedCenterId);
+        List<Long> remainingAdminIds = jdbcTemplate.queryForList(
+                "SELECT user_id FROM sports_center_admin WHERE sports_center_id = ?", Long.class, remainingCenterId);
+        assertEquals(expectedDeletedCenterAssignmentCount, deletedCenterAssignmentCount);
+        assertEquals(expectedRemainingAdminIds, remainingAdminIds);
+    }
+
+    @Test
+    @Transactional
+    public void shouldDeleteOnlyRelatedAdminAssignmentsWhenUserIsDeleted() {
+        UUID sportsCenterId1 = createSportsCenter("Center 1", "Moscow", "Lenina 1", "+79001234567");
+        UUID sportsCenterId2 = createSportsCenter("Center 2", "Moscow", "Lenina 2", "+79001234568");
+        Long deletedUserId = createAppUser("deleted_admin");
+        Long remainingUserId = createAppUser("remaining_admin");
+        jdbcTemplate.update("""
+                INSERT INTO sports_center_admin (sports_center_id, user_id) VALUES (?, ?), (?, ?), (?, ?)
+                """, sportsCenterId1, deletedUserId, sportsCenterId2, deletedUserId, sportsCenterId1, remainingUserId);
+        Integer expectedDeletedUserAssignmentCount = 0;
+        List<UUID> expectedRemainingCenterIds = List.of(sportsCenterId1);
+
+        assertDoesNotThrow(() -> deleteAppUser(deletedUserId));
+
+        Integer deletedUserAssignmentCount = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM sports_center_admin WHERE user_id = ?", Integer.class, deletedUserId);
+        List<UUID> remainingCenterIds = jdbcTemplate.queryForList(
+                "SELECT sports_center_id FROM sports_center_admin WHERE user_id = ?", UUID.class, remainingUserId);
+        assertEquals(expectedDeletedUserAssignmentCount, deletedUserAssignmentCount);
+        assertEquals(expectedRemainingCenterIds, remainingCenterIds);
     }
 
     @Test

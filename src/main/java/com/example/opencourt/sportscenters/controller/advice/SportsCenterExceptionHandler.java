@@ -1,6 +1,7 @@
 package com.example.opencourt.sportscenters.controller.advice;
 
 import com.example.opencourt.sportscenters.controller.etag.InvalidEntityTagException;
+import com.example.opencourt.sportscenters.service.exception.CenterOwnerAdminAssignmentException;
 import com.example.opencourt.sportscenters.service.exception.CourtNotFoundException;
 import com.example.opencourt.sportscenters.service.exception.PhotoNotFoundException;
 import com.example.opencourt.sportscenters.service.exception.SportsCenterNotFoundException;
@@ -13,6 +14,13 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 @RestControllerAdvice
 public class SportsCenterExceptionHandler {
+
+    @ExceptionHandler(CenterOwnerAdminAssignmentException.class)
+    public ProblemDetail handleCenterOwnerAdminAssignmentException(CenterOwnerAdminAssignmentException exception) {
+        ProblemDetail problemDetail = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, exception.getMessage());
+        problemDetail.setTitle("Center owner cannot be assigned as administrator");
+        return problemDetail;
+    }
 
     @ExceptionHandler(InvalidEntityTagException.class)
     public ProblemDetail handleInvalidEntityTagException(InvalidEntityTagException exception) {

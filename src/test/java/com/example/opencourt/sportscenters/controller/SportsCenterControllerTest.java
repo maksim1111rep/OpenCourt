@@ -1,7 +1,10 @@
 package com.example.opencourt.sportscenters.controller;
 
+import com.example.opencourt.auth.service.DatabaseJwtAuthoritiesConverter;
+import com.example.opencourt.auth.service.JwtIdExtractor;
 import com.example.opencourt.sportscenters.controller.etag.InvalidEntityTagException;
 import com.example.opencourt.sportscenters.controller.etag.VersionEntityTagCodec;
+import com.example.opencourt.sportscenters.controller.response.SportsCenterAdminsResponse;
 import com.example.opencourt.sportscenters.controller.request.create.*;
 import com.example.opencourt.sportscenters.controller.request.update.PatchSportsCenterRequest;
 import com.example.opencourt.sportscenters.model.CourtConfiguration;
@@ -11,17 +14,34 @@ import com.example.opencourt.sportscenters.model.CourtType;
 import com.example.opencourt.sportscenters.model.DayType;
 import com.example.opencourt.sportscenters.model.SportsCenter;
 import com.example.opencourt.sportscenters.service.SportsCenterService;
+import com.example.opencourt.sportscenters.service.exception.CenterOwnerAdminAssignmentException;
+import com.example.opencourt.sportscenters.service.exception.SportsCenterNotFoundException;
 import com.example.opencourt.sportscenters.service.exception.SportsCenterVersionConflictException;
 import com.example.opencourt.sportscenters.service.exception.SportsCenterVersionRequiredException;
+import com.example.opencourt.user.controller.response.AppUserResponse;
+import com.example.opencourt.user.model.UserRole;
+import com.example.opencourt.user.service.exception.UserNotFoundException;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.ComponentScan;
+import org.springframework.context.annotation.FilterType;
 import org.springframework.context.annotation.Import;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.mock.web.MockPart;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.util.MultiValueMap;
@@ -36,6 +56,7 @@ import java.util.Set;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -44,9 +65,11 @@ import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-@WebMvcTest(SportsCenterController.class)
+@WebMvcTest(controllers = SportsCenterController.class, excludeFilters = @ComponentScan.Filter(
+        type = FilterType.ASSIGNABLE_TYPE, classes = DatabaseJwtAuthoritiesConverter.class))
 @Import({PatchFieldValidatorConfig.class, PatchFieldValueExtractor.class})
 public class SportsCenterControllerTest {
 
@@ -61,6 +84,196 @@ public class SportsCenterControllerTest {
 
     @MockitoBean
     private VersionEntityTagCodec versionEntityTagCodec;
+
+    @MockitoBean
+    private JwtIdExtractor jwtIdExtractor;
+
+    @Test
+    public void shouldReturnNoContentWhenAdminIsAssigned() throws Exception {
+        UUID centerId = UUID.randomUUID();
+        Long assignedUserId = 10L, requestingUserId = 5L, expectedVersion = 5L;
+        String entityTag = "\"5\"";
+        JwtAuthenticationToken authentication = headAdminAuthentication();
+        when(versionEntityTagCodec.parseVersion(entityTag)).thenReturn(expectedVersion);
+
+        assertDoesNotThrow(() -> mockMvc.perform(post("/sports-centers/{centerId}/assign-admin", centerId)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"userId\":10}")
+                        .header(HttpHeaders.IF_MATCH, entityTag).principal(authentication)))
+                .andExpectAll(status().isNoContent(), content().string(""));
+
+        InOrder dependencies = inOrder(versionEntityTagCodec, jwtIdExtractor, sportsCenterService);
+        dependencies.verify(versionEntityTagCodec).parseVersion(entityTag);
+        dependencies.verify(jwtIdExtractor).extractUserId(authentication.getToken());
+        dependencies.verify(sportsCenterService).assignAdmin(centerId, assignedUserId, expectedVersion,
+                requestingUserId);
+    }
+
+    @Test
+    public void shouldReturnBadRequestWhenAssignmentCenterIdIsInvalid() throws Exception {
+        String centerId = "not-a-uuid", entityTag = "\"5\"";
+        JwtAuthenticationToken authentication = headAdminAuthentication();
+
+        assertDoesNotThrow(() -> mockMvc.perform(post("/sports-centers/{centerId}/assign-admin", centerId)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"userId\":10}")
+                        .header(HttpHeaders.IF_MATCH, entityTag).principal(authentication)))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(versionEntityTagCodec, jwtIdExtractor, sportsCenterService);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"{}", "{\"userId\":null}", "{\"userId\":\"abc\"}", "{\"userId\":9223372036854775808}",
+            "{", "", "null", "{\"userId\":10,\"unexpected\":1}"})
+    public void shouldReturnBadRequestWhenAssignmentBodyIsInvalid(String body) throws Exception {
+        UUID centerId = UUID.randomUUID();
+        String entityTag = "\"5\"";
+        JwtAuthenticationToken authentication = headAdminAuthentication();
+
+        assertDoesNotThrow(() -> mockMvc.perform(post("/sports-centers/{centerId}/assign-admin", centerId)
+                        .contentType(MediaType.APPLICATION_JSON).content(body)
+                        .header(HttpHeaders.IF_MATCH, entityTag).principal(authentication)))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(versionEntityTagCodec, jwtIdExtractor, sportsCenterService);
+    }
+
+    @Test
+    public void shouldMapInvalidEntityTagExceptionToBadRequest() throws Exception {
+        UUID centerId = UUID.randomUUID();
+        String entityTag = "5", expectedTitle = "Invalid entity tag";
+        String expectedDetail = "Entity tag must contain one quoted non-negative version";
+        JwtAuthenticationToken authentication = headAdminAuthentication();
+        when(versionEntityTagCodec.parseVersion(entityTag)).thenThrow(new InvalidEntityTagException());
+
+        assertDoesNotThrow(() -> mockMvc.perform(post("/sports-centers/{centerId}/assign-admin", centerId)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"userId\":10}")
+                        .header(HttpHeaders.IF_MATCH, entityTag).principal(authentication)))
+                .andExpectAll(status().isBadRequest(),
+                        content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON),
+                        jsonPath("$.status").value(400), jsonPath("$.title").value(expectedTitle),
+                        jsonPath("$.detail").value(expectedDetail));
+
+        verify(versionEntityTagCodec).parseVersion(entityTag);
+        verifyNoInteractions(jwtIdExtractor, sportsCenterService);
+    }
+
+    @Test
+    public void shouldMapSportsCenterVersionRequiredExceptionToPreconditionRequired() throws Exception {
+        UUID centerId = UUID.randomUUID();
+        Long assignedUserId = 10L, requestingUserId = 5L;
+        String expectedTitle = "Sport center version required", expectedDetail = "Sports center version is required";
+        JwtAuthenticationToken authentication = headAdminAuthentication();
+        when(versionEntityTagCodec.parseVersion(null)).thenReturn(null);
+        doThrow(new SportsCenterVersionRequiredException())
+                .when(sportsCenterService).assignAdmin(centerId, assignedUserId, null, requestingUserId);
+
+        assertDoesNotThrow(() -> mockMvc.perform(post("/sports-centers/{centerId}/assign-admin", centerId)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"userId\":10}").principal(authentication)))
+                .andExpectAll(status().isPreconditionRequired(),
+                        content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON),
+                        jsonPath("$.status").value(428), jsonPath("$.title").value(expectedTitle),
+                        jsonPath("$.detail").value(expectedDetail));
+
+        verify(versionEntityTagCodec).parseVersion(null);
+        verify(jwtIdExtractor).extractUserId(authentication.getToken());
+        verify(sportsCenterService).assignAdmin(centerId, assignedUserId, null, requestingUserId);
+    }
+
+    @Test
+    public void shouldMapSportsCenterVersionConflictExceptionToPreconditionFailed() throws Exception {
+        UUID centerId = UUID.randomUUID();
+        Long assignedUserId = 10L, requestingUserId = 5L, expectedVersion = 5L;
+        String entityTag = "\"5\"", expectedTitle = "Sport center version conflict";
+        String expectedDetail = "Sports center was changed while you were editing it";
+        JwtAuthenticationToken authentication = headAdminAuthentication();
+        when(versionEntityTagCodec.parseVersion(entityTag)).thenReturn(expectedVersion);
+        doThrow(new SportsCenterVersionConflictException())
+                .when(sportsCenterService).assignAdmin(centerId, assignedUserId, expectedVersion, requestingUserId);
+
+        assertDoesNotThrow(() -> mockMvc.perform(post("/sports-centers/{centerId}/assign-admin", centerId)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"userId\":10}")
+                        .header(HttpHeaders.IF_MATCH, entityTag).principal(authentication)))
+                .andExpectAll(status().isPreconditionFailed(),
+                        content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON),
+                        jsonPath("$.status").value(412), jsonPath("$.title").value(expectedTitle),
+                        jsonPath("$.detail").value(expectedDetail));
+
+        verify(versionEntityTagCodec).parseVersion(entityTag);
+        verify(jwtIdExtractor).extractUserId(authentication.getToken());
+        verify(sportsCenterService).assignAdmin(centerId, assignedUserId, expectedVersion, requestingUserId);
+    }
+
+    @Test
+    public void shouldMapSportsCenterNotFoundExceptionToNotFound() throws Exception {
+        UUID centerId = UUID.randomUUID();
+        Long assignedUserId = 10L, requestingUserId = 5L, expectedVersion = 5L;
+        String entityTag = "\"5\"", expectedTitle = "Sports center not found";
+        String expectedDetail = "Could not find SportsCenter with id: " + centerId;
+        JwtAuthenticationToken authentication = headAdminAuthentication();
+        when(versionEntityTagCodec.parseVersion(entityTag)).thenReturn(expectedVersion);
+        doThrow(new SportsCenterNotFoundException(centerId))
+                .when(sportsCenterService).assignAdmin(centerId, assignedUserId, expectedVersion, requestingUserId);
+
+        assertDoesNotThrow(() -> mockMvc.perform(post("/sports-centers/{centerId}/assign-admin", centerId)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"userId\":10}")
+                        .header(HttpHeaders.IF_MATCH, entityTag).principal(authentication)))
+                .andExpectAll(status().isNotFound(),
+                        content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON),
+                        jsonPath("$.status").value(404), jsonPath("$.title").value(expectedTitle),
+                        jsonPath("$.detail").value(expectedDetail));
+
+        verify(versionEntityTagCodec).parseVersion(entityTag);
+        verify(jwtIdExtractor).extractUserId(authentication.getToken());
+        verify(sportsCenterService).assignAdmin(centerId, assignedUserId, expectedVersion, requestingUserId);
+    }
+
+    @Test
+    public void shouldMapUserNotFoundExceptionToNotFound() throws Exception {
+        UUID centerId = UUID.randomUUID();
+        Long assignedUserId = 10L, requestingUserId = 5L, expectedVersion = 5L;
+        String entityTag = "\"5\"", expectedTitle = "User not found";
+        String expectedDetail = "Could not find user with id: 10";
+        JwtAuthenticationToken authentication = headAdminAuthentication();
+        when(versionEntityTagCodec.parseVersion(entityTag)).thenReturn(expectedVersion);
+        doThrow(new UserNotFoundException(assignedUserId))
+                .when(sportsCenterService).assignAdmin(centerId, assignedUserId, expectedVersion, requestingUserId);
+
+        assertDoesNotThrow(() -> mockMvc.perform(post("/sports-centers/{centerId}/assign-admin", centerId)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"userId\":10}")
+                        .header(HttpHeaders.IF_MATCH, entityTag).principal(authentication)))
+                .andExpectAll(status().isNotFound(),
+                        content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON),
+                        jsonPath("$.status").value(404), jsonPath("$.title").value(expectedTitle),
+                        jsonPath("$.detail").value(expectedDetail));
+
+        verify(versionEntityTagCodec).parseVersion(entityTag);
+        verify(jwtIdExtractor).extractUserId(authentication.getToken());
+        verify(sportsCenterService).assignAdmin(centerId, assignedUserId, expectedVersion, requestingUserId);
+    }
+
+    @Test
+    public void shouldMapCenterOwnerAdminAssignmentExceptionToConflict() throws Exception {
+        UUID centerId = UUID.randomUUID();
+        Long assignedUserId = 10L, requestingUserId = 5L, expectedVersion = 5L;
+        String entityTag = "\"5\"", expectedTitle = "Center owner cannot be assigned as administrator";
+        String expectedDetail = "Sports center owner cannot be assigned as an administrator of their own center";
+        JwtAuthenticationToken authentication = headAdminAuthentication();
+        when(versionEntityTagCodec.parseVersion(entityTag)).thenReturn(expectedVersion);
+        doThrow(new CenterOwnerAdminAssignmentException())
+                .when(sportsCenterService).assignAdmin(centerId, assignedUserId, expectedVersion, requestingUserId);
+
+        assertDoesNotThrow(() -> mockMvc.perform(post("/sports-centers/{centerId}/assign-admin", centerId)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"userId\":10}")
+                        .header(HttpHeaders.IF_MATCH, entityTag).principal(authentication)))
+                .andExpectAll(status().isConflict(),
+                        content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON),
+                        jsonPath("$.status").value(409), jsonPath("$.title").value(expectedTitle),
+                        jsonPath("$.detail").value(expectedDetail));
+
+        verify(versionEntityTagCodec).parseVersion(entityTag);
+        verify(jwtIdExtractor).extractUserId(authentication.getToken());
+        verify(sportsCenterService).assignAdmin(centerId, assignedUserId, expectedVersion, requestingUserId);
+    }
 
     @Test
     @SuppressWarnings("unchecked")
@@ -102,25 +315,30 @@ public class SportsCenterControllerTest {
                 MediaType.IMAGE_PNG_VALUE, photoBytes2);
 
         UUID createdSportsCenterId = UUID.randomUUID();
+        Long ownerId = 5L;
+        Jwt jwt = Jwt.withTokenValue("token").header("alg", "none").subject(ownerId.toString()).build();
         SportsCenter createdSportsCenter = mock(SportsCenter.class);
         when(createdSportsCenter.id()).thenReturn(createdSportsCenterId);
-        when(sportsCenterService.create(any(CreateSportsCenterRequest.class), any(MultiValueMap.class)))
+        when(jwtIdExtractor.extractUserId(jwt)).thenReturn(ownerId);
+        when(sportsCenterService.create(any(CreateSportsCenterRequest.class), any(MultiValueMap.class), eq(ownerId)))
                 .thenReturn(createdSportsCenter);
 
         mockMvc.perform(multipart("/sports-centers")
                         .part(metadataPart)
                         .file(photoFile1)
                         .file(photoFile2)
+                        .principal(new JwtAuthenticationToken(jwt))
                         .with(httpRequest -> { httpRequest.setMethod("POST"); return httpRequest; })
                         .accept(MediaType.APPLICATION_JSON))
                 .andExpectAll(status().isCreated(), content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON),
                         jsonPath("$.id").value(createdSportsCenterId.toString()),
-                        jsonPath("$.approved").value(false));
+                        jsonPath("$.approved").doesNotExist(), jsonPath("$.ownerId").doesNotExist());
 
         ArgumentCaptor<CreateSportsCenterRequest> requestCaptor =
                 ArgumentCaptor.forClass(CreateSportsCenterRequest.class);
         ArgumentCaptor<MultiValueMap<String, MultipartFile>> filesCaptor = ArgumentCaptor.forClass(MultiValueMap.class);
-        verify(sportsCenterService).create(requestCaptor.capture(), filesCaptor.capture());
+        verify(jwtIdExtractor).extractUserId(jwt);
+        verify(sportsCenterService).create(requestCaptor.capture(), filesCaptor.capture(), eq(ownerId));
         assertEquals(request, requestCaptor.getValue());
 
         MultiValueMap<String, MultipartFile> capturedFiles = filesCaptor.getValue();
@@ -169,12 +387,12 @@ public class SportsCenterControllerTest {
 
         when(sportsCenterService.get(sportsCenterId)).thenReturn(Optional.of(expectedSportsCenter));
         when(expectedSportsCenter.id()).thenReturn(sportsCenterId);
-        when(expectedSportsCenter.approved()).thenReturn(true);
 
         mockMvc.perform(get("/sports-centers/{id}", sportsCenterId)
                         .accept(MediaType.APPLICATION_JSON))
                 .andExpectAll(status().isOk(), content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON),
-                        jsonPath("$.id").value(sportsCenterId.toString()), jsonPath("$.approved").value(true));
+                        jsonPath("$.id").value(sportsCenterId.toString()),
+                        jsonPath("$.approved").doesNotExist(), jsonPath("$.ownerId").doesNotExist());
         verify(sportsCenterService).get(sportsCenterId);
     }
 
@@ -200,24 +418,25 @@ public class SportsCenterControllerTest {
         metadataPart.getHeaders().setContentType(MediaType.APPLICATION_JSON);
         SportsCenter updatedSportsCenter = mock(SportsCenter.class);
         when(updatedSportsCenter.id()).thenReturn(sportsCenterId);
-        when(updatedSportsCenter.approved()).thenReturn(true);
         when(versionEntityTagCodec.parseVersion(entityTag)).thenReturn(expectedVersion);
-        when(sportsCenterService.patch(eq(sportsCenterId), any(), any(), eq(expectedVersion)))
+        when(sportsCenterService.patch(eq(sportsCenterId), any(), any(), eq(expectedVersion), eq(5L)))
                 .thenReturn(updatedSportsCenter);
 
         mockMvc.perform(multipart("/sports-centers/{id}", sportsCenterId)
                         .part(metadataPart)
+                        .principal(headAdminAuthentication())
                         .with(httpRequest -> { httpRequest.setMethod("PATCH"); return httpRequest; })
                         .header(HttpHeaders.IF_MATCH, entityTag)
                         .accept(MediaType.APPLICATION_JSON))
                 .andExpectAll(status().isOk(), content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON),
-                        jsonPath("$.id").value(sportsCenterId.toString()), jsonPath("$.approved").value(true));
+                        jsonPath("$.id").value(sportsCenterId.toString()),
+                        jsonPath("$.approved").doesNotExist(), jsonPath("$.ownerId").doesNotExist());
 
         ArgumentCaptor<PatchSportsCenterRequest> requestCaptor = ArgumentCaptor.forClass(PatchSportsCenterRequest.class);
         ArgumentCaptor<MultiValueMap<String, MultipartFile>> filesCaptor = ArgumentCaptor.forClass(MultiValueMap.class);
         verify(versionEntityTagCodec).parseVersion(entityTag);
         verify(sportsCenterService).patch(eq(sportsCenterId), requestCaptor.capture(), filesCaptor.capture(),
-                eq(expectedVersion));
+                eq(expectedVersion), eq(5L));
         assertTrue(requestCaptor.getValue().getName().isPresent());
         assertEquals(updatedName, requestCaptor.getValue().getName().getValue());
         assertTrue(filesCaptor.getValue().isEmpty());
@@ -246,10 +465,11 @@ public class SportsCenterControllerTest {
         when(versionEntityTagCodec.parseVersion(entityTag)).thenReturn(expectedVersion);
 
         mockMvc.perform(delete("/sports-centers/{id}", sportsCenterId)
+                        .principal(headAdminAuthentication())
                         .header(HttpHeaders.IF_MATCH, entityTag))
                 .andExpectAll(status().isNoContent(), content().string(""));
         verify(versionEntityTagCodec).parseVersion(entityTag);
-        verify(sportsCenterService).delete(sportsCenterId, expectedVersion);
+        verify(sportsCenterService).delete(sportsCenterId, expectedVersion, 5L);
     }
 
     @Test
@@ -257,65 +477,154 @@ public class SportsCenterControllerTest {
         UUID sportsCenterId = UUID.randomUUID();
         when(versionEntityTagCodec.parseVersion(null)).thenReturn(null);
 
-        mockMvc.perform(delete("/sports-centers/{id}", sportsCenterId))
+        mockMvc.perform(delete("/sports-centers/{id}", sportsCenterId).principal(headAdminAuthentication()))
                 .andExpectAll(status().isNoContent(), content().string(""));
 
         verify(versionEntityTagCodec).parseVersion(null);
-        verify(sportsCenterService).delete(sportsCenterId, null);
+        verify(sportsCenterService).delete(sportsCenterId, null, 5L);
     }
 
     @Test
-    public void shouldReturnBadRequestWhenHaveInvalidEntityTag() throws Exception {
+    public void shouldReturnAdminsResponseWhenValidRequest() throws Exception {
         UUID sportsCenterId = UUID.randomUUID();
-        String entityTag = "invalid";
-        when(versionEntityTagCodec.parseVersion(entityTag)).thenThrow(new InvalidEntityTagException());
+        int page = 1, size = 3, expectedAdminCount = 2;
+        long totalElements = 5L;
+        Long version = 1L, requestingUserId = 5L, anyaId = 1L, borisId = 2L;
+        String anyaName = "Anya1", borisName = "Boris";
+        List<AppUserResponse> admins = List.of(
+                new AppUserResponse(anyaId, anyaName, Set.of(UserRole.USER, UserRole.CENTER_ADMIN)),
+                new AppUserResponse(borisId, borisName,
+                        Set.of(UserRole.USER, UserRole.CENTER_ADMIN, UserRole.CENTER_CREATOR)));
+        Page<AppUserResponse> adminsPage = new PageImpl<>(admins, PageRequest.of(page, size), totalElements);
+        SportsCenterAdminsResponse response = new SportsCenterAdminsResponse(version, adminsPage);
+        JwtAuthenticationToken authentication = headAdminAuthentication();
+        when(sportsCenterService.getAdmins(sportsCenterId, page, size, requestingUserId)).thenReturn(response);
 
-        mockMvc.perform(delete("/sports-centers/{id}", sportsCenterId)
-                        .header(HttpHeaders.IF_MATCH, entityTag))
-                .andExpect(status().isBadRequest())
-                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
-                .andExpect(jsonPath("$.status").value(400))
-                .andExpect(jsonPath("$.detail").value("Entity tag must contain one quoted non-negative version"));
+        assertDoesNotThrow(() -> mockMvc.perform(get("/sports-centers/{id}/admins", sportsCenterId)
+                        .param("page", Integer.toString(page)).param("size", Integer.toString(size))
+                        .principal(authentication)))
+                .andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.version").value(version))
+                .andExpect(jsonPath("$.admins.content.length()").value(expectedAdminCount));
+
+        verify(jwtIdExtractor).extractUserId(authentication.getToken());
+        verify(sportsCenterService).getAdmins(sportsCenterId, page, size, requestingUserId);
+        verifyNoInteractions(versionEntityTagCodec);
+    }
+
+    @Test
+    public void shouldUseDefaultPageParametersWhenGettingAdmins() throws Exception {
+        UUID sportsCenterId = UUID.randomUUID();
+        int expectedPage = 0, expectedSize = 20;
+        Long version = 1L, requestingUserId = 5L;
+        Page<AppUserResponse> adminsPage = Page.empty(PageRequest.of(expectedPage, expectedSize));
+        SportsCenterAdminsResponse response = new SportsCenterAdminsResponse(version, adminsPage);
+        JwtAuthenticationToken authentication = headAdminAuthentication();
+        when(sportsCenterService.getAdmins(sportsCenterId, expectedPage, expectedSize, requestingUserId))
+                .thenReturn(response);
+
+        assertDoesNotThrow(() -> mockMvc.perform(get("/sports-centers/{id}/admins", sportsCenterId)
+                        .principal(authentication)))
+                .andExpect(status().isOk());
+
+        verify(jwtIdExtractor).extractUserId(authentication.getToken());
+        verify(sportsCenterService).getAdmins(sportsCenterId, expectedPage, expectedSize, requestingUserId);
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {1, 100})
+    public void shouldAcceptBoundaryPageSizesWhenGettingAdmins(int size) throws Exception {
+        UUID sportsCenterId = UUID.randomUUID();
+        int page = 0;
+        Long version = 1L, requestingUserId = 5L;
+        SportsCenterAdminsResponse response =
+                new SportsCenterAdminsResponse(version, Page.empty(PageRequest.of(page, size)));
+        JwtAuthenticationToken authentication = headAdminAuthentication();
+        when(sportsCenterService.getAdmins(sportsCenterId, page, size, requestingUserId)).thenReturn(response);
+
+        assertDoesNotThrow(() -> mockMvc.perform(get("/sports-centers/{id}/admins", sportsCenterId)
+                        .param("page", Integer.toString(page)).param("size", Integer.toString(size))
+                        .principal(authentication)))
+                .andExpect(status().isOk());
+
+        verify(sportsCenterService).getAdmins(sportsCenterId, page, size, requestingUserId);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"-1, 20", "0, 0", "0, 101", "abc, 20", "0, abc"})
+    public void shouldReturnBadRequestWhenAdminsPageParametersAreInvalid(String page, String size) throws Exception {
+        UUID sportsCenterId = UUID.randomUUID();
+        JwtAuthenticationToken authentication = headAdminAuthentication();
+
+        assertDoesNotThrow(() -> mockMvc.perform(get("/sports-centers/{id}/admins", sportsCenterId)
+                        .param("page", page).param("size", size).principal(authentication)))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(jwtIdExtractor, sportsCenterService, versionEntityTagCodec);
+    }
+
+    @Test
+    public void shouldReturnNoContentWhenAdminIsRemoved() throws Exception {
+        UUID centerId = UUID.randomUUID();
+        Long targetUserId = 10L, requestingUserId = 5L, expectedVersion = 3L;
+        String entityTag = "\"3\"";
+        JwtAuthenticationToken authentication = headAdminAuthentication();
+        when(versionEntityTagCodec.parseVersion(entityTag)).thenReturn(expectedVersion);
+
+        assertDoesNotThrow(() -> mockMvc.perform(delete("/sports-centers/{id}/admins/{userId}", centerId, targetUserId)
+                        .header(HttpHeaders.IF_MATCH, entityTag).principal(authentication)))
+                .andExpectAll(status().isNoContent(), content().string(""));
 
         verify(versionEntityTagCodec).parseVersion(entityTag);
-        verifyNoInteractions(sportsCenterService);
+        verify(jwtIdExtractor).extractUserId(authentication.getToken());
+        verify(sportsCenterService).removeAdmin(centerId, targetUserId, expectedVersion, requestingUserId);
     }
 
     @Test
-    public void shouldReturnPreconditionRequiredWhenVersionIsMissing() throws Exception {
-        UUID sportsCenterId = UUID.randomUUID();
-        when(versionEntityTagCodec.parseVersion(null)).thenReturn(null);
-        doThrow(new SportsCenterVersionRequiredException())
-                .when(sportsCenterService).delete(sportsCenterId, null);
+    public void shouldReturnBadRequestWhenRemovalCenterIdIsInvalid() throws Exception {
+        String centerId = "not-a-uuid", entityTag = "\"3\"";
+        Long targetUserId = 10L;
+        JwtAuthenticationToken authentication = headAdminAuthentication();
 
-        mockMvc.perform(delete("/sports-centers/{id}", sportsCenterId))
-                .andExpect(status().isPreconditionRequired())
-                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
-                .andExpect(jsonPath("$.status").value(428))
-                .andExpect(jsonPath("$.detail").value("Sports center version is required"));
+        assertDoesNotThrow(() -> mockMvc.perform(delete("/sports-centers/{id}/admins/{userId}", centerId, targetUserId)
+                        .header(HttpHeaders.IF_MATCH, entityTag).principal(authentication)))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(versionEntityTagCodec, jwtIdExtractor, sportsCenterService);
+    }
+
+    @Test
+    public void shouldReturnBadRequestWhenRemovalTargetUserIdIsInvalid() throws Exception {
+        UUID centerId = UUID.randomUUID();
+        String targetUserId = "abc", entityTag = "\"3\"";
+        JwtAuthenticationToken authentication = headAdminAuthentication();
+
+        assertDoesNotThrow(() -> mockMvc.perform(delete("/sports-centers/{id}/admins/{userId}", centerId, targetUserId)
+                        .header(HttpHeaders.IF_MATCH, entityTag).principal(authentication)))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(versionEntityTagCodec, jwtIdExtractor, sportsCenterService);
+    }
+
+    @Test
+    public void shouldPassMissingEntityTagToServiceWhenRemovingAdmin() throws Exception {
+        UUID centerId = UUID.randomUUID();
+        Long targetUserId = 10L, requestingUserId = 5L;
+        JwtAuthenticationToken authentication = headAdminAuthentication();
+        when(versionEntityTagCodec.parseVersion(null)).thenReturn(null);
+
+        assertDoesNotThrow(() -> mockMvc.perform(delete("/sports-centers/{id}/admins/{userId}", centerId, targetUserId)
+                        .principal(authentication)));
 
         verify(versionEntityTagCodec).parseVersion(null);
-        verify(sportsCenterService).delete(sportsCenterId, null);
+        verify(sportsCenterService).removeAdmin(centerId, targetUserId, null, requestingUserId);
     }
 
-    @Test
-    public void shouldReturnPreconditionFailedWhenVersionsDoNotMatch() throws Exception {
-        UUID sportsCenterId = UUID.randomUUID();
-        String entityTag = "\"1\"";
-        Long expectedVersion = 1L;
-        when(versionEntityTagCodec.parseVersion(entityTag)).thenReturn(expectedVersion);
-        doThrow(new SportsCenterVersionConflictException())
-                .when(sportsCenterService).delete(sportsCenterId, expectedVersion);
-
-        mockMvc.perform(delete("/sports-centers/{id}", sportsCenterId)
-                        .header(HttpHeaders.IF_MATCH, entityTag))
-                .andExpect(status().isPreconditionFailed())
-                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
-                .andExpect(jsonPath("$.status").value(412))
-                .andExpect(jsonPath("$.detail").value("Sports center was changed while you were editing it"));
-
-        verify(versionEntityTagCodec).parseVersion(entityTag);
-        verify(sportsCenterService).delete(sportsCenterId, expectedVersion);
+    private JwtAuthenticationToken headAdminAuthentication() {
+        Jwt jwt = Jwt.withTokenValue("token").header("alg", "none").subject("5").build();
+        when(jwtIdExtractor.extractUserId(jwt)).thenReturn(5L);
+        return new JwtAuthenticationToken(jwt, List.of(new SimpleGrantedAuthority("ROLE_HEAD_ADMIN")));
     }
 
     private void assertMultipartFile(String expectedFileName, String expectedContentType, byte[] expectedBytes,

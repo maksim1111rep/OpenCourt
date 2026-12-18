@@ -62,7 +62,8 @@ public class SportsCenterUpdaterTest {
         request.setName(updatedName);
         request.setAddress(updatedAddress);
         SportsCenter expectedSportsCenter = new SportsCenter(currentSportsCenter.id(), currentSportsCenter.version(),
-                true, updatedName, currentSportsCenter.city(), updatedAddress, currentSportsCenter.weekSchedule(),
+                true, currentSportsCenter.ownerId(), updatedName, currentSportsCenter.city(), updatedAddress,
+                currentSportsCenter.weekSchedule(),
                 currentSportsCenter.phone(), currentSportsCenter.courts());
 
         SportsCenter result = assertDoesNotThrow(
@@ -83,7 +84,8 @@ public class SportsCenterUpdaterTest {
         when(weekScheduleUpdater.update(eq(currentSportsCenter.weekSchedule()), eq(updateRequests)))
                 .thenReturn(updatedWeekSchedule);
         SportsCenter expectedSportsCenter = new SportsCenter(currentSportsCenter.id(), currentSportsCenter.version(),
-                true, currentSportsCenter.name(), currentSportsCenter.city(), currentSportsCenter.address(),
+                true, currentSportsCenter.ownerId(), currentSportsCenter.name(), currentSportsCenter.city(),
+                currentSportsCenter.address(),
                 updatedWeekSchedule, currentSportsCenter.phone(), currentSportsCenter.courts());
 
         SportsCenter result = assertDoesNotThrow(
@@ -107,7 +109,8 @@ public class SportsCenterUpdaterTest {
         when(courtListUpdater.update(eq(currentSportsCenter.courts()),
                 matchingPatchCourtsRequest(patchCourtsRequest), eq(metadataByTempId))).thenReturn(updatedCourts);
         SportsCenter expectedSportsCenter = new SportsCenter(currentSportsCenter.id(), currentSportsCenter.version(),
-                true, currentSportsCenter.name(), currentSportsCenter.city(), currentSportsCenter.address(),
+                true, currentSportsCenter.ownerId(), currentSportsCenter.name(), currentSportsCenter.city(),
+                currentSportsCenter.address(),
                 currentSportsCenter.weekSchedule(), currentSportsCenter.phone(), updatedCourts);
 
         SportsCenter result = assertDoesNotThrow(
@@ -146,7 +149,8 @@ public class SportsCenterUpdaterTest {
         when(courtListUpdater.update(eq(currentSportsCenter.courts()),
                 matchingPatchCourtsRequest(patchCourtsRequest), eq(metadataByTempId))).thenReturn(updatedCourts);
         SportsCenter expectedSportsCenter = new SportsCenter(currentSportsCenter.id(), currentSportsCenter.version(),
-                true, updatedName, updatedCity, updatedAddress, updatedWeekSchedule, updatedPhone, updatedCourts);
+                true, currentSportsCenter.ownerId(), updatedName, updatedCity, updatedAddress, updatedWeekSchedule,
+                updatedPhone, updatedCourts);
 
         SportsCenter result = assertDoesNotThrow(
                 () -> sportsCenterUpdater.update(currentSportsCenter, request, metadataByTempId));
@@ -203,7 +207,7 @@ public class SportsCenterUpdaterTest {
         List<Court> courts = List.of(
                 court(UUID.randomUUID(), "Court 1", (short) 1),
                 court(UUID.randomUUID(), "Court 2", (short) 2));
-        return new SportsCenter(UUID.randomUUID(), 1L, true, "Center", "Moscow", "Lenina 1",
+        return new SportsCenter(UUID.randomUUID(), 1L, true, 5L, "Center", "Moscow", "Lenina 1",
                 weekSchedule(new DayScheduleDayOff(null), new DayScheduleDayOff(null)),
                 "+79001234567", courts);
     }
