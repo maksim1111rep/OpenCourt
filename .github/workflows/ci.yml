@@ -35,6 +35,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: OpenCourt
+          retention-days: 3
           path: |
             build/libs/*.jar
             !build/libs/*-plain.jar
