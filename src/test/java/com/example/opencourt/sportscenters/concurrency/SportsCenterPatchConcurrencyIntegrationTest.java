@@ -19,6 +19,7 @@ import com.example.opencourt.sportscenters.persistence.DayScheduleEntity;
 import com.example.opencourt.sportscenters.persistence.PhotoEntity;
 import com.example.opencourt.sportscenters.persistence.SportsCenterEntity;
 import com.example.opencourt.sportscenters.repository.SportsCenterRepository;
+import com.example.opencourt.sportscenters.service.SportsCenterService;
 import com.example.opencourt.sportscenters.service.deletion.SportsCenterDeletionTransaction;
 import com.example.opencourt.sportscenters.service.exception.SportsCenterVersionConflictException;
 import com.example.opencourt.sportscenters.service.patch.access.SportsCenterPatchAccessPrecheck;
@@ -88,6 +89,9 @@ class SportsCenterPatchConcurrencyIntegrationTest {
     @Container
     @ServiceConnection
     static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:18");
+
+    @Autowired
+    private SportsCenterService sportsCenterService;
 
     @Autowired
     private SportsCenterApplier sportsCenterApplier;
@@ -565,6 +569,57 @@ class SportsCenterPatchConcurrencyIntegrationTest {
                 assertInstanceOf(AccessDeniedException.class, failure.getCause());
             } finally {
                 finishRevocation.countDown();
+            }
+        }
+
+        assertEquals(expectedName, centerName(center.id()));
+        assertEquals(expectedRoles, roles(adminId));
+        assertEquals(expectedAdmins, adminIds(center.id()));
+    }
+
+    @Test
+    void shouldRejectAdminPatchWhenRemovalCommitsBeforeAccessCheck() throws Exception {
+        Long ownerId = user("owner", UserRole.CENTER_CREATOR);
+        Long adminId = user("admin", UserRole.CENTER_ADMIN);
+        SportsCenter center = sportsCenter(ownerId, Set.of(adminId));
+        String expectedName = "Center";
+        Set<String> expectedRoles = Set.of("USER", "CENTER_ADMIN");
+        Set<Long> expectedAdmins = Set.of();
+        SportsCenter plan = patchPlan(center, "Updated Center");
+        CountDownLatch removalLocked = new CountDownLatch(1), finishRemoval = new CountDownLatch(1);
+        AtomicInteger removalPid = new AtomicInteger(), patchPid = new AtomicInteger();
+        Answer<?> repositoryAnswer =
+                Mockito.mockingDetails(appUserRepository).getMockCreationSettings().getDefaultAnswer();
+        doAnswer(invocation -> {
+            Object result = repositoryAnswer.answer(invocation);
+            removalPid.set(backendPid());
+            removalLocked.countDown();
+            assertTrue(finishRemoval.await(10, TimeUnit.SECONDS), "Removal was not released");
+            return result;
+        }).when(appUserRepository).findByIdForNoKeyUpdate(adminId);
+        doAnswer(invocation -> {
+            patchPid.set(backendPid());
+            return repositoryAnswer.answer(invocation);
+        }).when(appUserRepository).findByIdForShare(adminId);
+
+        try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
+            Future<?> removal = executor.submit(
+                    () -> sportsCenterService.removeAdmin(center.id(), adminId, center.version(), ownerId));
+            try {
+                assertTrue(removalLocked.await(5, TimeUnit.SECONDS), "Removal did not acquire the lock");
+                Future<?> patch = executor.submit(() -> sportsCenterApplier.apply(center.id(), plan, adminId));
+                await().atMost(Duration.ofSeconds(5))
+                        .until(() -> isBlockedBy(patchPid.get(), removalPid.get()));
+                assertFalse(removal.isDone());
+                assertFalse(patch.isDone());
+                finishRemoval.countDown();
+
+                assertDoesNotThrow(() -> removal.get(5, TimeUnit.SECONDS));
+                ExecutionException failure = assertThrows(ExecutionException.class,
+                        () -> patch.get(5, TimeUnit.SECONDS));
+                assertInstanceOf(AccessDeniedException.class, failure.getCause());
+            } finally {
+                finishRemoval.countDown();
             }
         }
 
