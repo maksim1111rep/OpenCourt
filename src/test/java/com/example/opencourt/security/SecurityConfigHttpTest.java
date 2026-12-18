@@ -25,8 +25,10 @@ import com.example.opencourt.sportscenters.service.SportsCenterService;
 import com.example.opencourt.user.repository.AppUserRepository;
 import com.example.opencourt.user.controller.AdminUserController;
 import com.example.opencourt.user.controller.request.AddUserRoleRequest;
+import com.example.opencourt.user.service.AdminUserService;
 import com.example.opencourt.user.service.UserRoleService;
 import com.example.opencourt.user.model.AppUser;
+import com.example.opencourt.user.controller.response.AdminUserResponse;
 import com.example.opencourt.user.model.UserRole;
 import com.example.opencourt.user.persistence.AppUserEntity;
 import jakarta.servlet.DispatcherType;
@@ -124,6 +126,9 @@ public class SecurityConfigHttpTest {
 
     @MockitoBean
     private SportsCenterService sportsCenterService;
+
+    @MockitoBean
+    private AdminUserService adminUserService;
 
     @MockitoBean
     private UserRoleService userRoleService;
@@ -439,6 +444,46 @@ public class SecurityConfigHttpTest {
                 .andExpect(status().isUnauthorized());
 
         verifyNoInteractions(adminSportsCenterService);
+    }
+
+    @ParameterizedTest
+    @MethodSource("headAdminRoleSets")
+    public void shouldAllowGettingUserWhenSenderHasHeadAdminRole(Set<UserRole> roles) throws Exception {
+        Long senderId = 1L, userId = 2L;
+        AppUserEntity sender = new AppUserEntity(senderId, "admin", "encoded-password", roles);
+        String accessToken = accessTokenForActiveSession(sender);
+        AdminUserResponse response = new AdminUserResponse(userId, "user2", Set.of(UserRole.USER), 0L);
+        when(appUserRepository.findByIdForShare(senderId)).thenReturn(Optional.of(sender));
+        when(adminUserService.get(userId)).thenReturn(response);
+
+        assertDoesNotThrow(() -> mockMvc.perform(get("/admin/users/{userId}", userId)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)))
+                .andExpect(status().isOk());
+
+        verify(adminUserService).get(userId);
+    }
+
+    @ParameterizedTest
+    @MethodSource("nonHeadAdminRoleSets")
+    public void shouldRejectGettingUserWhenSenderHasNoHeadAdminRole(Set<UserRole> roles) throws Exception {
+        Long senderId = 1L, userId = 2L;
+        AppUserEntity sender = new AppUserEntity(senderId, "user1", "encoded-password", roles);
+        String accessToken = accessTokenForActiveSession(sender);
+        when(appUserRepository.findByIdForShare(senderId)).thenReturn(Optional.of(sender));
+
+        assertDoesNotThrow(() -> mockMvc.perform(get("/admin/users/{userId}", userId)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)))
+                .andExpect(status().isForbidden());
+
+        verifyNoInteractions(adminUserService);
+    }
+
+    @Test
+    public void shouldRejectGettingUserWhenAccessTokenIsMissing() throws Exception {
+        assertDoesNotThrow(() -> mockMvc.perform(get("/admin/users/{userId}", 2L)))
+                .andExpect(status().isUnauthorized());
+
+        verifyNoInteractions(adminUserService);
     }
 
     @ParameterizedTest

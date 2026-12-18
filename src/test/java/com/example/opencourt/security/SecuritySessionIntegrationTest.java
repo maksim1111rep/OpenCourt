@@ -49,6 +49,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Stream;
 
+import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -339,6 +340,31 @@ public class SecuritySessionIntegrationTest {
         assertFalse(jdbcTemplate.queryForObject(
                 "SELECT approved FROM sports_center WHERE id = ?", Boolean.class, sportsCenterId));
         assertEquals(expectedVersion, currentSportsCenterVersion(sportsCenterId));
+    }
+
+    @Test
+    public void shouldReturnUpdatedRolesAndVersionWhenHeadAdminGrantsRoleOverHttp() throws Exception {
+        AuthenticatedUser admin = registerUser("admin", UserRole.HEAD_ADMIN);
+        AuthenticatedUser user = registerUser("user1");
+        AddUserRoleRequest request = new AddUserRoleRequest(UserRole.CENTER_ADMIN);
+        long originalVersion = 0L, updatedVersion = 1L;
+
+        assertDoesNotThrow(() -> mockMvc.perform(get("/admin/users/{userId}", user.id())
+                        .header(HttpHeaders.AUTHORIZATION, admin.authorization())))
+                .andExpectAll(status().isOk(), jsonPath("$.id").value(user.id()),
+                        jsonPath("$.roles").value(containsInAnyOrder("USER")),
+                        jsonPath("$.version").value(originalVersion));
+
+        assertDoesNotThrow(() -> mockMvc.perform(post("/admin/users/{userId}/add-role", user.id())
+                        .contentType(MediaType.APPLICATION_JSON).content(objectMapper.writeValueAsBytes(request))
+                        .header(HttpHeaders.AUTHORIZATION, admin.authorization())))
+                .andExpect(status().isNoContent());
+
+        assertDoesNotThrow(() -> mockMvc.perform(get("/admin/users/{userId}", user.id())
+                        .header(HttpHeaders.AUTHORIZATION, admin.authorization())))
+                .andExpectAll(status().isOk(), jsonPath("$.id").value(user.id()),
+                        jsonPath("$.roles").value(containsInAnyOrder("USER", "CENTER_ADMIN")),
+                        jsonPath("$.version").value(updatedVersion));
     }
 
     @Test

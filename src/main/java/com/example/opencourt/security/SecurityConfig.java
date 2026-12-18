@@ -57,6 +57,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/auth/login").permitAll()
                         .requestMatchers(HttpMethod.POST, "/auth/refresh").permitAll()
                         .requestMatchers(HttpMethod.POST, "/auth/logout").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/admin/users/{userId}").hasRole("HEAD_ADMIN")
                         .requestMatchers(HttpMethod.POST, "/admin/users/{userId}/add-role")
                         .hasRole("HEAD_ADMIN")
                         .requestMatchers(HttpMethod.DELETE, "/admin/users/{userId}/roles/{role}")

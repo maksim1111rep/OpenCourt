@@ -6,7 +6,9 @@ import com.example.opencourt.sportscenters.controller.response.AdminSportsCenter
 import com.example.opencourt.sportscenters.controller.response.PendingSportsCenterResponse;
 import com.example.opencourt.sportscenters.service.AdminSportsCenterService;
 import com.example.opencourt.user.controller.request.AddUserRoleRequest;
+import com.example.opencourt.user.controller.response.AdminUserResponse;
 import com.example.opencourt.user.model.UserRole;
+import com.example.opencourt.user.service.AdminUserService;
 import com.example.opencourt.user.service.UserRoleService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
@@ -25,16 +27,24 @@ import java.util.UUID;
 public class AdminUserController {
 
     private final UserRoleService userRoleService;
+    private final AdminUserService adminUserService;
     private final AdminSportsCenterService adminSportsCenterService;
     private final VersionEntityTagCodec versionEntityTagCodec;
     private final JwtIdExtractor jwtIdExtractor;
 
-    public AdminUserController(UserRoleService userRoleService, AdminSportsCenterService adminSportsCenterService,
+    public AdminUserController(UserRoleService userRoleService, AdminUserService adminUserService,
+                               AdminSportsCenterService adminSportsCenterService,
                                VersionEntityTagCodec versionEntityTagCodec, JwtIdExtractor jwtIdExtractor) {
         this.userRoleService = userRoleService;
+        this.adminUserService = adminUserService;
         this.adminSportsCenterService = adminSportsCenterService;
         this.versionEntityTagCodec = versionEntityTagCodec;
         this.jwtIdExtractor = jwtIdExtractor;
+    }
+
+    @GetMapping("/users/{userId}")
+    public ResponseEntity<AdminUserResponse> getUser(@PathVariable Long userId) {
+        return new ResponseEntity<>(adminUserService.get(userId), HttpStatus.OK);
     }
 
     @PostMapping("/users/{userId}/add-role")

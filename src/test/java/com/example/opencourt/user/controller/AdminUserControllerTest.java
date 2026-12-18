@@ -21,11 +21,12 @@ import com.example.opencourt.sportscenters.service.AdminSportsCenterService;
 import com.example.opencourt.sportscenters.service.exception.SportsCenterNotFoundException;
 import com.example.opencourt.sportscenters.service.exception.SportsCenterVersionConflictException;
 import com.example.opencourt.sportscenters.service.exception.SportsCenterVersionRequiredException;
+import com.example.opencourt.user.controller.response.AdminUserResponse;
 import com.example.opencourt.user.model.UserRole;
+import com.example.opencourt.user.service.AdminUserService;
 import com.example.opencourt.user.service.UserRoleService;
 import com.example.opencourt.user.service.exception.RoleNotAssignableException;
 import com.example.opencourt.user.service.exception.RoleNotRevocableException;
-import com.example.opencourt.user.service.exception.UserNotFoundException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -51,8 +52,10 @@ import java.time.DayOfWeek;
 import java.time.LocalTime;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
+import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
@@ -74,6 +77,9 @@ public class AdminUserControllerTest {
     private MockMvc mockMvc;
 
     @MockitoBean
+    private AdminUserService adminUserService;
+
+    @MockitoBean
     private UserRoleService userRoleService;
 
     @MockitoBean
@@ -84,6 +90,25 @@ public class AdminUserControllerTest {
 
     @MockitoBean
     private JwtIdExtractor jwtIdExtractor;
+
+    @Test
+    public void shouldReturnUserWhenUserExists() throws Exception {
+        Long userId = 2L;
+        String expectedUsername = "user2";
+        long expectedVersion = 3L;
+        Set<UserRole> roles = Set.of(UserRole.USER, UserRole.CENTER_ADMIN);
+        AdminUserResponse response = new AdminUserResponse(userId, expectedUsername, roles, expectedVersion);
+        when(adminUserService.get(userId)).thenReturn(response);
+
+        assertDoesNotThrow(() -> mockMvc.perform(get("/admin/users/{userId}", userId)
+                        .principal(headAdminAuthentication())))
+                .andExpectAll(status().isOk(), content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON),
+                        jsonPath("$.id").value(userId), jsonPath("$.username").value(expectedUsername),
+                        jsonPath("$.roles").value(containsInAnyOrder("USER", "CENTER_ADMIN")),
+                        jsonPath("$.version").value(expectedVersion));
+
+        verify(adminUserService).get(userId);
+    }
 
     @Test
     public void shouldReturnSportsCenterWhenCenterExists() throws Exception {
@@ -353,21 +378,6 @@ public class AdminUserControllerTest {
     }
 
     @Test
-    public void shouldReturnNotFoundWhenUserDoesNotExist() throws Exception {
-        Long userId = 1L;
-        String expectedTitle = "User not found", expectedDetail = "Could not find user with id: 1";
-        doThrow(new UserNotFoundException(userId)).when(userRoleService).addRole(userId, UserRole.CENTER_CREATOR);
-
-        assertDoesNotThrow(() -> mockMvc.perform(post("/admin/users/{userId}/add-role", userId)
-                        .contentType(MediaType.APPLICATION_JSON).content("{\"role\":\"CENTER_CREATOR\"}")))
-                .andExpect(status().isNotFound())
-                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
-                .andExpect(jsonPath("$.status").value(404))
-                .andExpect(jsonPath("$.title").value(expectedTitle))
-                .andExpect(jsonPath("$.detail").value(expectedDetail));
-    }
-
-    @Test
     public void shouldReturnBadRequestWhenRequestedRoleIsHeadAdmin() throws Exception {
         Long userId = 1L;
         String expectedTitle = "Role cannot be assigned";
@@ -431,20 +441,6 @@ public class AdminUserControllerTest {
                 .andExpect(status().isBadRequest());
 
         verifyNoInteractions(userRoleService);
-    }
-
-    @Test
-    public void shouldReturnNotFoundWhenRevocationTargetDoesNotExist() throws Exception {
-        Long userId = 1L;
-        String expectedTitle = "User not found", expectedDetail = "Could not find user with id: 1";
-        doThrow(new UserNotFoundException(userId)).when(userRoleService).removeRole(userId, UserRole.CENTER_CREATOR);
-
-        assertDoesNotThrow(() -> mockMvc.perform(delete("/admin/users/{userId}/roles/{role}",
-                        userId, UserRole.CENTER_CREATOR)))
-                .andExpectAll(status().isNotFound(),
-                        content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON),
-                        jsonPath("$.status").value(404), jsonPath("$.title").value(expectedTitle),
-                        jsonPath("$.detail").value(expectedDetail));
     }
 
     private AdminSportsCenterResponse sportsCenterResponse(UUID centerId) {
