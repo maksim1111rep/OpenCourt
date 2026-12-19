@@ -7,6 +7,7 @@ import com.example.opencourt.sportscenters.repository.PendingImageUploadReposito
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -21,6 +22,7 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 
 import java.time.LocalTime;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Stream;
 
@@ -43,6 +45,13 @@ public class FlywayMigrationIntegrationTest {
 
     @Autowired
     PendingImageUploadRepository pendingImageUploadRepository;
+
+    private void createCity(UUID id, String name, String region, Integer population) {
+        jdbcTemplate.update("""
+                INSERT INTO city (id, name, region, population)
+                VALUES (?, ?, ?, ?)
+                """, id, name, region, population);
+    }
 
     private UUID createSportsCenter(String name, String city, String address, String phone) {
         UUID id = UUID.randomUUID();
@@ -157,7 +166,7 @@ public class FlywayMigrationIntegrationTest {
 
     @Test
     public void applicationShouldStartWithMigratedDatabase() {
-        String expectedVersion = "14";
+        String expectedVersion = "16";
         String lastSuccessMigration = jdbcTemplate.queryForObject(
                 """
                         WITH max_version_installed_rank AS (
@@ -173,6 +182,108 @@ public class FlywayMigrationIntegrationTest {
         );
         assertNotNull(lastSuccessMigration);
         assertEquals(expectedVersion, lastSuccessMigration);
+    }
+
+    @Test
+    public void shouldPopulateCityDirectoryWhenMigrationsApplied() {
+        Integer expectedCityCount = 1109;
+        UUID moscowId = UUID.fromString("0c5b2444-70a0-4932-980c-b4dc0d3f02b5");
+        Map<String, Object> expectedMoscow = Map.of("id", moscowId, "name", "Москва", "region", "Москва",
+                "population", 13_010_112);
+
+        Integer cityCount = assertDoesNotThrow(() -> jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM city", Integer.class));
+        Map<String, Object> moscow = assertDoesNotThrow(() -> jdbcTemplate.queryForMap(
+                "SELECT id, name, region, population FROM city WHERE id = ?", moscowId));
+
+        assertEquals(expectedCityCount, cityCount);
+        assertEquals(expectedMoscow, moscow);
+    }
+
+    @Test
+    @Transactional
+    public void shouldCreateCityWhenFieldsAreValid() {
+        UUID cityId = UUID.randomUUID();
+        String cityName = "City";
+        String region = "Region";
+        Integer population = 1000;
+        Map<String, Object> expectedCity = Map.of("id", cityId, "name", "City", "region", "Region",
+                "population", 1000);
+
+        assertDoesNotThrow(() -> createCity(cityId, cityName, region, population));
+        Map<String, Object> city = assertDoesNotThrow(() -> jdbcTemplate.queryForMap(
+                "SELECT id, name, region, population FROM city WHERE id = ?", cityId));
+
+        assertEquals(expectedCity, city);
+    }
+
+    @Test
+    @Transactional
+    public void shouldAllowSameCityNameWhenIdsAndRegionsDiffer() {
+        UUID firstCityId = UUID.randomUUID();
+        UUID secondCityId = UUID.randomUUID();
+        String cityName = "City";
+        Integer expectedCityCount = 2;
+
+        assertDoesNotThrow(() -> createCity(firstCityId, cityName, "Region 1", 1000));
+        assertDoesNotThrow(() -> createCity(secondCityId, cityName, "Region 2", 2000));
+        Integer cityCount = assertDoesNotThrow(() -> jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM city WHERE name = ? AND id IN (?, ?)", Integer.class,
+                cityName, firstCityId, secondCityId));
+
+        assertEquals(expectedCityCount, cityCount);
+    }
+
+    @Test
+    @Transactional
+    public void shouldRejectCityWhenIdAlreadyExists() {
+        UUID cityId = UUID.randomUUID();
+        createCity(cityId, "City 1", "Region 1", 1000);
+
+        assertThrows(DataIntegrityViolationException.class, () -> createCity(cityId, "City 2", "Region 2", 2000));
+    }
+
+    @Test
+    @Transactional
+    public void shouldRejectCityWhenIdIsNull() {
+        assertThrows(DataIntegrityViolationException.class, () -> createCity(null, "City", "Region", 1000));
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"", " ", "   ", "\n", "\r", "\n\r\n"})
+    @Transactional
+    public void shouldRejectCityWhenNameIsNullOrBlank(String name) {
+        UUID cityId = UUID.randomUUID();
+
+        assertThrows(DataIntegrityViolationException.class, () -> createCity(cityId, name, "Region", 1000));
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"", " ", "   ", "\n", "\r", "\n\r\n"})
+    @Transactional
+    public void shouldRejectCityWhenRegionIsNullOrBlank(String region) {
+        UUID cityId = UUID.randomUUID();
+
+        assertThrows(DataIntegrityViolationException.class, () -> createCity(cityId, "City", region, 1000));
+    }
+
+    @Test
+    @Transactional
+    public void shouldRejectCityWhenPopulationIsNull() {
+        UUID cityId = UUID.randomUUID();
+
+        assertThrows(DataIntegrityViolationException.class, () -> createCity(cityId, "City", "Region", null));
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {0, -1})
+    @Transactional
+    public void shouldRejectCityWhenPopulationIsNotPositive(int population) {
+        UUID cityId = UUID.randomUUID();
+
+        assertThrows(DataIntegrityViolationException.class, () -> createCity(cityId, "City", "Region", population));
     }
 
     @Test
