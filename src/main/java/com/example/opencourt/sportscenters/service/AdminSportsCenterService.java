@@ -19,6 +19,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.UUID;
@@ -39,7 +40,7 @@ public class AdminSportsCenterService {
         this.sportsCenterMapper = sportsCenterMapper;
     }
 
-    @Transactional(readOnly = true)
+    @Transactional(isolation = Isolation.REPEATABLE_READ, readOnly = true)
     public Page<PendingSportsCenterResponse> getPendingCenters(int pageNumber, int pageSize) {
         Pageable pageable = PageRequest.of(
                 pageNumber, pageSize, Sort.by("name", "id").ascending());
