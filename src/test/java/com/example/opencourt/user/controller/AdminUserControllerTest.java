@@ -7,6 +7,7 @@ import com.example.opencourt.user.service.AdminUserService;
 import com.example.opencourt.user.service.UserRoleService;
 import com.example.opencourt.user.service.exception.RoleNotAssignableException;
 import com.example.opencourt.user.service.exception.RoleNotRevocableException;
+import com.example.opencourt.user.service.exception.UserNotFoundException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -66,6 +67,22 @@ public class AdminUserControllerTest {
                         jsonPath("$.id").value(userId), jsonPath("$.username").value(expectedUsername),
                         jsonPath("$.roles").value(containsInAnyOrder("USER", "CENTER_ADMIN")),
                         jsonPath("$.version").value(expectedVersion));
+
+        verify(adminUserService).get(userId);
+    }
+
+    @Test
+    public void shouldReturnNotFoundWhenUserDoesNotExist() throws Exception {
+        Long userId = 2L;
+        String expectedTitle = "User not found", expectedDetail = "Could not find user with id: 2";
+        when(adminUserService.get(userId)).thenThrow(new UserNotFoundException(userId));
+
+        assertDoesNotThrow(() -> mockMvc.perform(get("/admin/users/{userId}", userId)
+                        .principal(headAdminAuthentication())))
+                .andExpectAll(status().isNotFound(),
+                        content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON),
+                        jsonPath("$.status").value(404), jsonPath("$.title").value(expectedTitle),
+                        jsonPath("$.detail").value(expectedDetail));
 
         verify(adminUserService).get(userId);
     }
