@@ -12,6 +12,7 @@ import com.example.opencourt.auth.service.JwtIdExtractor;
 import com.example.opencourt.auth.service.JwtService;
 import com.example.opencourt.sportscenters.controller.PatchFieldValidatorConfig;
 import com.example.opencourt.sportscenters.controller.PatchFieldValueExtractor;
+import com.example.opencourt.sportscenters.controller.AdminSportsCenterController;
 import com.example.opencourt.sportscenters.controller.SportsCenterController;
 import com.example.opencourt.sportscenters.controller.etag.VersionEntityTagCodec;
 import com.example.opencourt.sportscenters.controller.request.create.CreateDayScheduleRequest;
@@ -96,7 +97,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@WebMvcTest({AuthController.class, SportsCenterController.class, AdminUserController.class})
+@WebMvcTest({AuthController.class, SportsCenterController.class, AdminUserController.class,
+        AdminSportsCenterController.class})
 @Import({SecurityConfig.class, DatabaseJwtAuthoritiesConverter.class, JwtIdExtractor.class, JwtService.class,
         PatchFieldValidatorConfig.class, PatchFieldValueExtractor.class})
 @ActiveProfiles("test")

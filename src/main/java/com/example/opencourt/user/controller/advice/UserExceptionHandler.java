@@ -1,5 +1,6 @@
 package com.example.opencourt.user.controller.advice;
 
+import com.example.opencourt.user.controller.AdminUserController;
 import com.example.opencourt.user.service.exception.RoleNotAssignableException;
 import com.example.opencourt.user.service.exception.RoleNotRevocableException;
 import com.example.opencourt.user.service.exception.UserNotFoundException;
@@ -8,7 +9,7 @@ import org.springframework.http.ProblemDetail;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
-@RestControllerAdvice
+@RestControllerAdvice(basePackageClasses = AdminUserController.class)
 public class UserExceptionHandler {
 
     @ExceptionHandler(UserNotFoundException.class)

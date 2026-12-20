@@ -1,5 +1,6 @@
 package com.example.opencourt.auth.controller.advice;
 
+import com.example.opencourt.auth.controller.AuthController;
 import com.example.opencourt.auth.exception.AccountVersionChangedException;
 import com.example.opencourt.auth.exception.InvalidRefreshTokenException;
 import com.example.opencourt.auth.exception.ReusedRefreshTokenException;
@@ -11,7 +12,7 @@ import org.springframework.security.core.AuthenticationException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
-@RestControllerAdvice
+@RestControllerAdvice(basePackageClasses = AuthController.class)
 public class AuthExceptionHandler {
 
     @ExceptionHandler(UsernameAlreadyExistsException.class)
