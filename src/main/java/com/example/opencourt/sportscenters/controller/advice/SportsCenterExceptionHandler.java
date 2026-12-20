@@ -1,5 +1,6 @@
 package com.example.opencourt.sportscenters.controller.advice;
 
+import com.example.opencourt.sportscenters.controller.SportsCenterController;
 import com.example.opencourt.sportscenters.controller.etag.InvalidEntityTagException;
 import com.example.opencourt.sportscenters.service.exception.CenterOwnerAdminAssignmentException;
 import com.example.opencourt.sportscenters.service.exception.CourtNotFoundException;
@@ -7,12 +8,13 @@ import com.example.opencourt.sportscenters.service.exception.PhotoNotFoundExcept
 import com.example.opencourt.sportscenters.service.exception.SportsCenterNotFoundException;
 import com.example.opencourt.sportscenters.service.exception.SportsCenterVersionConflictException;
 import com.example.opencourt.sportscenters.service.exception.SportsCenterVersionRequiredException;
+import com.example.opencourt.user.service.exception.UserNotFoundException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
-@RestControllerAdvice
+@RestControllerAdvice(basePackageClasses = SportsCenterController.class)
 public class SportsCenterExceptionHandler {
 
     @ExceptionHandler(CenterOwnerAdminAssignmentException.class)
@@ -63,6 +65,13 @@ public class SportsCenterExceptionHandler {
     public ProblemDetail handlePhotoNotFoundException(PhotoNotFoundException exception) {
         ProblemDetail problemDetail = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, exception.getMessage());
         problemDetail.setTitle("Photo not found");
+        return problemDetail;
+    }
+
+    @ExceptionHandler(UserNotFoundException.class)
+    public ProblemDetail handleUserNotFoundException(UserNotFoundException exception) {
+        ProblemDetail problemDetail = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, exception.getMessage());
+        problemDetail.setTitle("User not found");
         return problemDetail;
     }
 }

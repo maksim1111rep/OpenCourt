@@ -228,7 +228,7 @@ public class SportsCenterControllerTest {
     }
 
     @Test
-    public void shouldMapUserNotFoundExceptionToNotFound() throws Exception {
+    public void shouldReturnBadRequestWhenAssignedUserDoesNotExist() throws Exception {
         UUID centerId = UUID.randomUUID();
         Long assignedUserId = 10L, requestingUserId = 5L, expectedVersion = 5L;
         String entityTag = "\"5\"", expectedTitle = "User not found";
@@ -241,9 +241,9 @@ public class SportsCenterControllerTest {
         assertDoesNotThrow(() -> mockMvc.perform(post("/sports-centers/{centerId}/assign-admin", centerId)
                         .contentType(MediaType.APPLICATION_JSON).content("{\"userId\":10}")
                         .header(HttpHeaders.IF_MATCH, entityTag).principal(authentication)))
-                .andExpectAll(status().isNotFound(),
+                .andExpectAll(status().isBadRequest(),
                         content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON),
-                        jsonPath("$.status").value(404), jsonPath("$.title").value(expectedTitle),
+                        jsonPath("$.status").value(400), jsonPath("$.title").value(expectedTitle),
                         jsonPath("$.detail").value(expectedDetail));
 
         verify(versionEntityTagCodec).parseVersion(entityTag);
