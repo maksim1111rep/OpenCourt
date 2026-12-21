@@ -1,5 +1,6 @@
 package com.example.opencourt.sportscenters.controller.advice;
 
+import com.example.opencourt.cities.service.exception.CityNotFoundException;
 import com.example.opencourt.sportscenters.controller.SportsCenterController;
 import com.example.opencourt.sportscenters.controller.etag.InvalidEntityTagException;
 import com.example.opencourt.sportscenters.service.exception.CenterOwnerAdminAssignmentException;
@@ -72,6 +73,13 @@ public class SportsCenterExceptionHandler {
     public ProblemDetail handleUserNotFoundException(UserNotFoundException exception) {
         ProblemDetail problemDetail = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, exception.getMessage());
         problemDetail.setTitle("User not found");
+        return problemDetail;
+    }
+
+    @ExceptionHandler(CityNotFoundException.class)
+    public ProblemDetail handleCityNotFoundException(CityNotFoundException exception) {
+        ProblemDetail problemDetail = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, exception.getMessage());
+        problemDetail.setTitle("City not found");
         return problemDetail;
     }
 }
