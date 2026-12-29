@@ -1,5 +1,7 @@
 package com.example.opencourt.sportscenters.service.patch.plan;
 
+import com.example.opencourt.cities.model.City;
+import com.example.opencourt.cities.service.CityService;
 import com.example.opencourt.sportscenters.controller.request.update.PatchSportsCenterRequest;
 import com.example.opencourt.sportscenters.mapper.SportsCenterMapper;
 import com.example.opencourt.sportscenters.model.SportsCenter;
@@ -22,12 +24,14 @@ public class SportsCenterPlanner {
     private final SportsCenterRepository sportsCenterRepository;
     private final SportsCenterMapper sportsCenterMapper;
     private final SportsCenterUpdater sportsCenterUpdater;
+    private final CityService cityService;
 
-    public SportsCenterPlanner(SportsCenterRepository sportsCenterRepository,
-                               SportsCenterMapper sportsCenterMapper, SportsCenterUpdater sportsCenterUpdater) {
+    public SportsCenterPlanner(SportsCenterRepository sportsCenterRepository, SportsCenterMapper sportsCenterMapper,
+                               SportsCenterUpdater sportsCenterUpdater, CityService cityService) {
         this.sportsCenterRepository = sportsCenterRepository;
         this.sportsCenterMapper = sportsCenterMapper;
         this.sportsCenterUpdater = sportsCenterUpdater;
+        this.cityService = cityService;
     }
 
     @Transactional
@@ -45,6 +49,8 @@ public class SportsCenterPlanner {
             throw new SportsCenterVersionConflictException();
         }
         SportsCenter currentSportsCenter = sportsCenterMapper.toModel(currentSportsCenterEntity);
-        return sportsCenterUpdater.update(currentSportsCenter, patchSportsCenterRequest, metadataByTempId);
+        City city = patchSportsCenterRequest.getCityId().isPresent()
+                ? cityService.get(patchSportsCenterRequest.getCityId().getValue()) : currentSportsCenter.city();
+        return sportsCenterUpdater.update(currentSportsCenter, patchSportsCenterRequest, city, metadataByTempId);
     }
 }

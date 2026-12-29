@@ -32,6 +32,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 
+import static com.example.opencourt.cities.CityFixtures.moscowId;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -74,11 +75,11 @@ public class AdminSportsCenterConcurrencyIntegrationTest {
         Long adminId = appUserRepository.save(admin).getId();
         UUID id1 = UUID.randomUUID(), id2 = UUID.randomUUID(), id3 = UUID.randomUUID();
         jdbcTemplate.update("""
-                INSERT INTO sports_center (id, name, city, address, phone, approved)
-                VALUES (?, 'Center 1', 'Moscow', 'Lenina 1', '+79001234567', false),
-                       (?, 'Center 2', 'Moscow', 'Lenina 2', '+79001234568', false),
-                       (?, 'Center 3', 'Moscow', 'Lenina 3', '+79001234569', false)
-                """, id1, id2, id3);
+                INSERT INTO sports_center (id, name, city_id, address, phone, approved)
+                VALUES (?, 'Center 1', ?, 'Lenina 1', '+79001234567', false),
+                       (?, 'Center 2', ?, 'Lenina 2', '+79001234568', false),
+                       (?, 'Center 3', ?, 'Lenina 3', '+79001234569', false)
+                """, id1, moscowId(), id2, moscowId(), id3, moscowId());
         List<UUID> originalIds = List.of(id1, id2), updatedIds = List.of(id2, id3);
         long originalCount = 3, updatedCount = 2;
         int pageSize = 2, originalPages = 2, updatedPages = 1;

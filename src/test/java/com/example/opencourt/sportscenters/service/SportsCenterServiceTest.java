@@ -1,5 +1,8 @@
 package com.example.opencourt.sportscenters.service;
 
+import com.example.opencourt.cities.model.City;
+import com.example.opencourt.cities.service.CityService;
+import com.example.opencourt.cities.service.exception.CityNotFoundException;
 import com.example.opencourt.sportscenters.controller.request.create.CreateCourtRequest;
 import com.example.opencourt.sportscenters.controller.request.create.CreatePhotoRequest;
 import com.example.opencourt.sportscenters.controller.request.create.CreateSportsCenterRequest;
@@ -61,6 +64,9 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
+import static com.example.opencourt.cities.CityFixtures.moscow;
+import static com.example.opencourt.cities.CityFixtures.moscowEntity;
+import static com.example.opencourt.cities.CityFixtures.moscowId;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
@@ -75,6 +81,9 @@ public class SportsCenterServiceTest {
 
     @Mock
     private PhotoUploadRequestValidator uploadValidator;
+
+    @Mock
+    private CityService cityService;
 
     @Mock
     private UniqueDayOfWeekValidator uniqueDayOfWeekValidator;
@@ -137,8 +146,9 @@ public class SportsCenterServiceTest {
 
     @BeforeEach
     void setUp() {
-        sportsCenterService = new SportsCenterService(sportsCenterMapper, uploadValidator, uniqueDayOfWeekValidator,
-                uniquePatchRequestIdentifiersValidator, sportsCenterPlanner, sportsCenterApplier, photoCoordinator,
+        sportsCenterService = new SportsCenterService(sportsCenterMapper, uploadValidator, cityService,
+                uniqueDayOfWeekValidator, uniquePatchRequestIdentifiersValidator, sportsCenterPlanner,
+                sportsCenterApplier, photoCoordinator,
                 sportsCenterRepository, sportsCenterDeletionTransaction, sportsCenterCreationTransaction,
                 sportsCenterPatchAccessPrecheck, appUserRepository,
                 List.of(firstAssignmentRule, secondAssignmentRule), assignmentValidator,
@@ -214,7 +224,9 @@ public class SportsCenterServiceTest {
         ArgumentCaptor<Map<UUID, MultipartFile>> filesCaptor = ArgumentCaptor.forClass(Map.class);
         ArgumentCaptor<Map<UUID, PreparedPhotoMetadata>> metadataCaptor = ArgumentCaptor.forClass(Map.class);
 
-        when(sportsCenterMapper.toModel(same(fixture.request()), anyMap(), eq(ownerId)))
+        City city = moscow();
+        when(cityService.get(moscowId())).thenReturn(city);
+        when(sportsCenterMapper.toModel(same(fixture.request()), same(city), anyMap(), eq(ownerId)))
                 .thenReturn(mappedSportsCenter);
         when(photoCoordinator.upload(anyMap(), anyMap())).thenReturn(attemptedImageKeys);
         when(sportsCenterCreationTransaction.create(mappedSportsCenter)).thenReturn(savedSportsCenter);
@@ -223,10 +235,13 @@ public class SportsCenterServiceTest {
                 () -> sportsCenterService.create(fixture.request(), fixture.files(), ownerId));
 
         assertSame(savedSportsCenter, result);
-        InOrder inOrder = inOrder(sportsCenterMapper, photoCoordinator, sportsCenterCreationTransaction);
-        verify(uploadValidator).validate(same(fixture.request()), same(fixture.files()));
-        verify(uniqueDayOfWeekValidator).validate(same(fixture.request()));
-        inOrder.verify(sportsCenterMapper).toModel(same(fixture.request()), metadataCaptor.capture(), eq(ownerId));
+        InOrder inOrder = inOrder(uploadValidator, uniqueDayOfWeekValidator, cityService, sportsCenterMapper,
+                photoCoordinator, sportsCenterCreationTransaction);
+        inOrder.verify(uploadValidator).validate(same(fixture.request()), same(fixture.files()));
+        inOrder.verify(uniqueDayOfWeekValidator).validate(same(fixture.request()));
+        inOrder.verify(cityService).get(moscowId());
+        inOrder.verify(sportsCenterMapper).toModel(same(fixture.request()), same(city), metadataCaptor.capture(),
+                eq(ownerId));
         inOrder.verify(photoCoordinator).upload(filesCaptor.capture(), same(metadataCaptor.getValue()));
         inOrder.verify(sportsCenterCreationTransaction).create(mappedSportsCenter);
         inOrder.verify(photoCoordinator).complete(attemptedImageKeys);
@@ -241,6 +256,24 @@ public class SportsCenterServiceTest {
     }
 
     @Test
+    public void shouldStopCreationWhenCityIsNotFound() {
+        Long ownerId = 5L;
+        MockMultipartFile photoFile = spy(createPhotoFile("photo.jpg", "image/jpeg", new byte[]{1, 2, 3}));
+        CreateSportsCenterFixture fixture = createFixture(photoFile);
+        CityNotFoundException originalException = new CityNotFoundException(moscowId());
+        when(cityService.get(moscowId())).thenThrow(originalException);
+
+        CityNotFoundException exception = assertThrows(CityNotFoundException.class,
+                () -> sportsCenterService.create(fixture.request(), fixture.files(), ownerId));
+
+        assertSame(originalException, exception);
+        verify(cityService).get(moscowId());
+        verify(photoFile, never()).getContentType();
+        verify(photoFile, never()).getSize();
+        verifyNoInteractions(sportsCenterMapper, photoCoordinator, sportsCenterCreationTransaction);
+    }
+
+    @Test
     public void shouldNotSaveSportsCenterWhenPhotoUploadFails() throws IOException {
         Long ownerId = 5L;
         MockMultipartFile photoFile = createPhotoFile("photo.jpg", "image/jpeg", new byte[]{1, 2, 3});
@@ -248,7 +281,9 @@ public class SportsCenterServiceTest {
         SportsCenter mappedSportsCenter = mock(SportsCenter.class);
         RuntimeException originalException = new RuntimeException("Image upload failed");
 
-        when(sportsCenterMapper.toModel(same(fixture.request()), anyMap(), eq(ownerId)))
+        City city = moscow();
+        when(cityService.get(moscowId())).thenReturn(city);
+        when(sportsCenterMapper.toModel(same(fixture.request()), same(city), anyMap(), eq(ownerId)))
                 .thenReturn(mappedSportsCenter);
         when(photoCoordinator.upload(anyMap(), anyMap())).thenThrow(originalException);
 
@@ -267,6 +302,7 @@ public class SportsCenterServiceTest {
         Long ownerId = 5L;
         MockMultipartFile photoFile = createPhotoFile("photo.pdf", "application/pdf", new byte[]{1, 2, 3});
         CreateSportsCenterFixture fixture = createFixture(photoFile);
+        when(cityService.get(moscowId())).thenReturn(moscow());
 
         IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
                 () -> sportsCenterService.create(fixture.request(), fixture.files(), ownerId));
@@ -287,7 +323,9 @@ public class SportsCenterServiceTest {
         ArgumentCaptor<Map<UUID, MultipartFile>> filesCaptor = ArgumentCaptor.forClass(Map.class);
         ArgumentCaptor<Map<UUID, PreparedPhotoMetadata>> metadataCaptor = ArgumentCaptor.forClass(Map.class);
 
-        when(sportsCenterMapper.toModel(same(fixture.request()), anyMap(), eq(ownerId)))
+        City city = moscow();
+        when(cityService.get(moscowId())).thenReturn(city);
+        when(sportsCenterMapper.toModel(same(fixture.request()), same(city), anyMap(), eq(ownerId)))
                 .thenReturn(mappedSportsCenter);
         when(photoCoordinator.upload(anyMap(), anyMap())).thenReturn(attemptedImageKeys);
         when(sportsCenterCreationTransaction.create(mappedSportsCenter)).thenThrow(originalException);
@@ -639,7 +677,7 @@ public class SportsCenterServiceTest {
         UUID sportsCenterId = UUID.randomUUID();
         AppUserEntity requestingUser = new AppUserEntity(1L, "owner", "encoded-password",
                 Set.of(UserRole.USER, UserRole.CENTER_CREATOR));
-        SportsCenterEntity sportsCenter = new SportsCenterEntity("Center", "Moscow", "Lenina 1", "+79001234567");
+        SportsCenterEntity sportsCenter = new SportsCenterEntity("Center", moscowEntity(), "Lenina 1", "+79001234567");
         sportsCenter.setOwnerId(1L);
         ReflectionTestUtils.setField(sportsCenter, "id", sportsCenterId);
         ReflectionTestUtils.setField(sportsCenter, "version", 3L);
@@ -1030,7 +1068,7 @@ public class SportsCenterServiceTest {
                 Set.of(UserRole.USER, UserRole.HEAD_ADMIN));
         AppUserEntity targetUser = requestingUserId.equals(targetUserId) ? requestingUser : new AppUserEntity(
                 targetUserId, "user1", "encoded-password", Set.of(UserRole.USER, UserRole.CENTER_ADMIN));
-        SportsCenterEntity sportsCenter = new SportsCenterEntity("Court", "Moscow", "Lenina 1", "+79991234567");
+        SportsCenterEntity sportsCenter = new SportsCenterEntity("Court", moscowEntity(), "Lenina 1", "+79991234567");
         ReflectionTestUtils.setField(sportsCenter, "id", sportsCenterId);
         ReflectionTestUtils.setField(sportsCenter, "version", 3L);
         sportsCenter.setOwnerId(30L);
@@ -1058,7 +1096,7 @@ public class SportsCenterServiceTest {
                 Set.of(UserRole.USER, UserRole.HEAD_ADMIN));
         AppUserEntity assignedUser = requestingUserId.equals(assignedUserId) ? requestingUser
                 : new AppUserEntity(assignedUserId, "user", "encoded-password", Set.of(UserRole.USER));
-        SportsCenterEntity sportsCenter = new SportsCenterEntity("Court", "Moscow", "Lenina 1", "+79991234567");
+        SportsCenterEntity sportsCenter = new SportsCenterEntity("Court", moscowEntity(), "Lenina 1", "+79991234567");
         ReflectionTestUtils.setField(sportsCenter, "id", sportsCenterId);
         ReflectionTestUtils.setField(sportsCenter, "version", 3L);
         sportsCenter.setOwnerId(30L);
@@ -1090,7 +1128,7 @@ public class SportsCenterServiceTest {
         CreateCourtRequest courtRequest = new CreateCourtRequest(
                 "Court", (short) 1, null, null, null, null, null, null, photoRequests);
         CreateSportsCenterRequest request = new CreateSportsCenterRequest(
-                "Center", "Moscow", "Lenina 1", List.of(), "+79001234567", List.of(courtRequest));
+                "Center", moscowId(), "Lenina 1", List.of(), "+79001234567", List.of(courtRequest));
         return new CreateSportsCenterFixture(request, files, List.copyOf(photoRequests));
     }
 

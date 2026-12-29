@@ -23,6 +23,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
 
+import static com.example.opencourt.cities.CityFixtures.moscowEntity;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -105,7 +106,7 @@ public class PendingImageCleanupSchedulerIntegrationTest {
     }
 
     private void createPhoto(String imageKey) {
-        SportsCenterEntity sportsCenter = new SportsCenterEntity("Center", "Moscow", "Lenina 1", "+79001234589");
+        SportsCenterEntity sportsCenter = new SportsCenterEntity("Center", moscowEntity(), "Lenina 1", "+79001234589");
         CourtEntity court = new CourtEntity(sportsCenter, "Court", (short) 1, null, null, null, null, null, null);
         PhotoEntity photo = new PhotoEntity(court, imageKey, "image/jpeg", 1_024L, (short) 1);
         sportsCenter.addCourt(court);

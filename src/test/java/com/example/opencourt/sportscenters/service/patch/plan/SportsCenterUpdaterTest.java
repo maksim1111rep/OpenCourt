@@ -1,5 +1,6 @@
 package com.example.opencourt.sportscenters.service.patch.plan;
 
+import com.example.opencourt.cities.model.City;
 import com.example.opencourt.sportscenters.controller.request.create.CreateCourtRequest;
 import com.example.opencourt.sportscenters.controller.request.create.CreatePhotoRequest;
 import com.example.opencourt.sportscenters.controller.request.update.PatchCourtsRequest;
@@ -30,6 +31,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 
+import static com.example.opencourt.cities.CityFixtures.moscow;
+import static com.example.opencourt.cities.CityFixtures.saintPetersburg;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -67,7 +70,7 @@ public class SportsCenterUpdaterTest {
                 currentSportsCenter.phone(), currentSportsCenter.courts());
 
         SportsCenter result = assertDoesNotThrow(
-                () -> sportsCenterUpdater.update(currentSportsCenter, request, Map.of()));
+                () -> sportsCenterUpdater.update(currentSportsCenter, request, currentSportsCenter.city(), Map.of()));
 
         assertEquals(expectedSportsCenter, result);
         verifyNoInteractions(weekScheduleUpdater, courtListUpdater);
@@ -89,7 +92,7 @@ public class SportsCenterUpdaterTest {
                 updatedWeekSchedule, currentSportsCenter.phone(), currentSportsCenter.courts());
 
         SportsCenter result = assertDoesNotThrow(
-                () -> sportsCenterUpdater.update(currentSportsCenter, request, Map.of()));
+                () -> sportsCenterUpdater.update(currentSportsCenter, request, currentSportsCenter.city(), Map.of()));
 
         assertEquals(expectedSportsCenter, result);
         verify(weekScheduleUpdater).update(eq(currentSportsCenter.weekSchedule()), eq(updateRequests));
@@ -114,7 +117,8 @@ public class SportsCenterUpdaterTest {
                 currentSportsCenter.weekSchedule(), currentSportsCenter.phone(), updatedCourts);
 
         SportsCenter result = assertDoesNotThrow(
-                () -> sportsCenterUpdater.update(currentSportsCenter, request, metadataByTempId));
+                () -> sportsCenterUpdater.update(currentSportsCenter, request, currentSportsCenter.city(),
+                        metadataByTempId));
 
         assertEquals(expectedSportsCenter, result);
         verify(courtListUpdater).update(eq(currentSportsCenter.courts()),
@@ -126,7 +130,8 @@ public class SportsCenterUpdaterTest {
     @Test
     public void shouldApplyAllSportsCenterChanges() {
         SportsCenter currentSportsCenter = sportsCenter();
-        String updatedName = "Updated Center", updatedCity = "Saint Petersburg";
+        String updatedName = "Updated Center";
+        City updatedCity = saintPetersburg();
         String updatedAddress = "Nevsky 1", updatedPhone = "+79001234568";
         List<UpdateDayScheduleRequest> scheduleRequests = weekScheduleUpdateRequests();
         UUID deletedCourtId = currentSportsCenter.courts().getLast().id();
@@ -134,7 +139,7 @@ public class SportsCenterUpdaterTest {
         PatchCourtsRequest patchCourtsRequest = replaceCourtRequest(deletedCourtId, tempId);
         PatchSportsCenterRequest request = new PatchSportsCenterRequest();
         request.setName(updatedName);
-        request.setCity(updatedCity);
+        request.setCityId(updatedCity.id());
         request.setAddress(updatedAddress);
         request.setPhone(updatedPhone);
         request.setWeekSchedule(scheduleRequests);
@@ -153,7 +158,7 @@ public class SportsCenterUpdaterTest {
                 updatedPhone, updatedCourts);
 
         SportsCenter result = assertDoesNotThrow(
-                () -> sportsCenterUpdater.update(currentSportsCenter, request, metadataByTempId));
+                () -> sportsCenterUpdater.update(currentSportsCenter, request, updatedCity, metadataByTempId));
 
         assertEquals(expectedSportsCenter, result);
         verify(weekScheduleUpdater).update(eq(currentSportsCenter.weekSchedule()), eq(scheduleRequests));
@@ -173,7 +178,7 @@ public class SportsCenterUpdaterTest {
                 .thenThrow(expectedException);
 
         RuntimeException exception = assertThrows(RuntimeException.class,
-                () -> sportsCenterUpdater.update(currentSportsCenter, request, Map.of()));
+                () -> sportsCenterUpdater.update(currentSportsCenter, request, currentSportsCenter.city(), Map.of()));
 
         assertSame(expectedException, exception);
         verify(weekScheduleUpdater).update(eq(currentSportsCenter.weekSchedule()), eq(updateRequests));
@@ -194,7 +199,8 @@ public class SportsCenterUpdaterTest {
                 matchingPatchCourtsRequest(patchCourtsRequest), eq(metadataByTempId))).thenThrow(expectedException);
 
         RuntimeException exception = assertThrows(RuntimeException.class,
-                () -> sportsCenterUpdater.update(currentSportsCenter, request, metadataByTempId));
+                () -> sportsCenterUpdater.update(currentSportsCenter, request, currentSportsCenter.city(),
+                        metadataByTempId));
 
         assertSame(expectedException, exception);
         verify(courtListUpdater).update(eq(currentSportsCenter.courts()),
@@ -207,7 +213,7 @@ public class SportsCenterUpdaterTest {
         List<Court> courts = List.of(
                 court(UUID.randomUUID(), "Court 1", (short) 1),
                 court(UUID.randomUUID(), "Court 2", (short) 2));
-        return new SportsCenter(UUID.randomUUID(), 1L, true, 5L, "Center", "Moscow", "Lenina 1",
+        return new SportsCenter(UUID.randomUUID(), 1L, true, 5L, "Center", moscow(), "Lenina 1",
                 weekSchedule(new DayScheduleDayOff(null), new DayScheduleDayOff(null)),
                 "+79001234567", courts);
     }

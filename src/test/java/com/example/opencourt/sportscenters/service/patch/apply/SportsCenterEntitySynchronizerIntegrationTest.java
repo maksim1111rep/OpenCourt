@@ -1,5 +1,6 @@
 package com.example.opencourt.sportscenters.service.patch.apply;
 
+import com.example.opencourt.cities.model.City;
 import com.example.opencourt.sportscenters.model.Court;
 import com.example.opencourt.sportscenters.model.CourtConfiguration;
 import com.example.opencourt.sportscenters.model.CourtMarking;
@@ -36,6 +37,9 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
+import static com.example.opencourt.cities.CityFixtures.moscowEntity;
+import static com.example.opencourt.cities.CityFixtures.saintPetersburg;
+import static com.example.opencourt.cities.CityFixtures.saintPetersburgId;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -77,7 +81,10 @@ public class SportsCenterEntitySynchronizerIntegrationTest {
         deferSynchronizationConstraints();
 
         SportsCenterEntity currentEntity = entityManager.find(SportsCenterEntity.class, sportsCenterId);
-        SportsCenter plannedSportsCenter = plannedSportsCenter(currentEntity, retainedCourtId);
+        UUID updatedCityId = saintPetersburgId();
+        String updatedCityName = "Санкт-Петербург";
+        City updatedCity = saintPetersburg();
+        SportsCenter plannedSportsCenter = plannedSportsCenter(currentEntity, retainedCourtId, updatedCity);
         Set<String> expectedImageKeys = Set.of("removed.jpg", "deleted-court.jpg");
 
         List<String> imageKeysToDelete = assertDoesNotThrow(
@@ -89,7 +96,8 @@ public class SportsCenterEntitySynchronizerIntegrationTest {
         assertEquals(expectedImageKeys, Set.copyOf(imageKeysToDelete));
         SportsCenterEntity loadedEntity = entityManager.find(SportsCenterEntity.class, sportsCenterId);
         assertEquals("Updated Center", loadedEntity.getName());
-        assertEquals("Saint Petersburg", loadedEntity.getCity());
+        assertEquals(updatedCityId, loadedEntity.getCity().getId());
+        assertEquals(updatedCityName, loadedEntity.getCity().getName());
         assertEquals("Nevsky 1", loadedEntity.getAddress());
         assertEquals("+79001234568", loadedEntity.getPhone());
 
@@ -128,7 +136,7 @@ public class SportsCenterEntitySynchronizerIntegrationTest {
 
     private static TestFixture testFixture() {
         SportsCenterEntity sportsCenter = new SportsCenterEntity(
-                "Center", "Moscow", "Lenina 1", "+79001234567");
+                "Center", moscowEntity(), "Lenina 1", "+79001234567");
         DayScheduleEntity monday = new DayScheduleEntity(sportsCenter, DayOfWeek.MONDAY, DayType.DAY_OFF);
         sportsCenter.addDaySchedule(monday);
         for (DayOfWeek dayOfWeek : DayOfWeek.values()) {
@@ -148,7 +156,8 @@ public class SportsCenterEntitySynchronizerIntegrationTest {
         return new TestFixture(sportsCenter, monday, retainedCourt, deletedCourt, removedPhoto, deletedCourtPhoto);
     }
 
-    private static SportsCenter plannedSportsCenter(SportsCenterEntity currentEntity, UUID retainedCourtId) {
+    private static SportsCenter plannedSportsCenter(SportsCenterEntity currentEntity, UUID retainedCourtId,
+            City updatedCity) {
         Map<DayOfWeek, DaySchedule> schedule = new EnumMap<>(DayOfWeek.class);
         for (DayScheduleEntity day : currentEntity.getWeekSchedule()) {
             schedule.put(day.getDayOfWeek(), day.getDayOfWeek() == DayOfWeek.MONDAY
@@ -162,8 +171,7 @@ public class SportsCenterEntitySynchronizerIntegrationTest {
                 CourtConfiguration.TWO_HOOPS, CourtMaterial.WOOD, true, (short) 305,
                 CourtMarking.BASKETBALL_ONLY, List.of(newPhoto));
         return new SportsCenter(currentEntity.getId(), currentEntity.getVersion(), false, currentEntity.getOwnerId(),
-                "Updated Center",
-                "Saint Petersburg", "Nevsky 1", new WeekSchedule(schedule), "+79001234568",
+                "Updated Center", updatedCity, "Nevsky 1", new WeekSchedule(schedule), "+79001234568",
                 List.of(retainedCourt, newCourt));
     }
 

@@ -1,5 +1,6 @@
 package com.example.opencourt.sportscenters.service.patch.apply;
 
+import com.example.opencourt.cities.mapper.CityMapper;
 import com.example.opencourt.sportscenters.mapper.CourtMapper;
 import com.example.opencourt.sportscenters.model.Court;
 import com.example.opencourt.sportscenters.model.SportsCenter;
@@ -22,12 +23,15 @@ public class SportsCenterEntitySynchronizer {
     private final WeekScheduleEntitySynchronizer weekScheduleEntitySynchronizer;
     private final CourtEntitySynchronizer courtEntitySynchronizer;
     private final CourtMapper courtMapper;
+    private final CityMapper cityMapper;
 
     public SportsCenterEntitySynchronizer(WeekScheduleEntitySynchronizer weekScheduleEntitySynchronizer,
-                                          CourtEntitySynchronizer courtEntitySynchronizer, CourtMapper courtMapper) {
+                                          CourtEntitySynchronizer courtEntitySynchronizer, CourtMapper courtMapper,
+                                          CityMapper cityMapper) {
         this.weekScheduleEntitySynchronizer = weekScheduleEntitySynchronizer;
         this.courtEntitySynchronizer = courtEntitySynchronizer;
         this.courtMapper = courtMapper;
+        this.cityMapper = cityMapper;
     }
 
     public List<String> synchronize(SportsCenterEntity currentEntity, SportsCenter plannedSportsCenter) {
@@ -38,6 +42,9 @@ public class SportsCenterEntitySynchronizer {
         List<CourtEntity> newCourtEntities = mapNewCourts(currentEntity, plannedSportsCenter.courts());
 
         updateFields(currentEntity, plannedSportsCenter);
+        if (!currentEntity.getCity().getId().equals(plannedSportsCenter.city().id())) {
+            currentEntity.setCity(cityMapper.toEntity(plannedSportsCenter.city()));
+        }
         weekScheduleEntitySynchronizer.synchronize(currentEntity, plannedSportsCenter.weekSchedule());
 
         List<String> imageKeysToDelete = new ArrayList<>();
@@ -109,7 +116,6 @@ public class SportsCenterEntitySynchronizer {
 
     private void updateFields(SportsCenterEntity currentEntity, SportsCenter plannedSportsCenter) {
         currentEntity.setName(plannedSportsCenter.name());
-        currentEntity.setCity(plannedSportsCenter.city());
         currentEntity.setAddress(plannedSportsCenter.address());
         currentEntity.setPhone(plannedSportsCenter.phone());
     }

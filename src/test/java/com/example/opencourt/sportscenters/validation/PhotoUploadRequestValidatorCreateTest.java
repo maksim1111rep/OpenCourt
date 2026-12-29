@@ -21,6 +21,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 
+import static com.example.opencourt.cities.CityFixtures.moscowId;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -52,7 +53,7 @@ public class PhotoUploadRequestValidatorCreateTest {
             courts.add(createCourtRequest(String.format("name %d", i), i, tempIdGroups.get(i - 1)));
         }
 
-        return new CreateSportsCenterRequest("Center", "Moscow", "Lenina 1",
+        return new CreateSportsCenterRequest("Center", moscowId(), "Lenina 1",
                 List.of(createDayScheduleRequest(DayOfWeek.MONDAY), createDayScheduleRequest(DayOfWeek.FRIDAY)),
                 "+79001234589", courts);
     }

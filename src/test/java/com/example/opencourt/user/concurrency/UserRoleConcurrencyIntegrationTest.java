@@ -38,6 +38,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import static com.example.opencourt.cities.CityFixtures.moscowEntity;
 import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -285,7 +286,7 @@ public class UserRoleConcurrencyIntegrationTest {
     }
 
     private UUID sportsCenter(String name, Long ownerId, Set<Long> adminIds) {
-        SportsCenterEntity sportsCenter = new SportsCenterEntity(name, "Moscow", "Lenina 1", "+79991234567");
+        SportsCenterEntity sportsCenter = new SportsCenterEntity(name, moscowEntity(), "Lenina 1", "+79991234567");
         sportsCenter.setOwnerId(ownerId);
         UUID centerId = sportsCenterRepository.save(sportsCenter).getId();
         for (Long adminId : adminIds) {

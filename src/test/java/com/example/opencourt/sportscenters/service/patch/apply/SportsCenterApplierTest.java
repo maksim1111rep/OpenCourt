@@ -36,6 +36,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
+import static com.example.opencourt.cities.CityFixtures.moscow;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -269,7 +270,7 @@ class SportsCenterApplierTest {
     }
 
     private static SportsCenter sportsCenter(UUID sportsCenterId, long version) {
-        return new SportsCenter(sportsCenterId, version, false, 5L, "Center", "Moscow", "Lenina 1", weekSchedule(),
+        return new SportsCenter(sportsCenterId, version, false, 5L, "Center", moscow(), "Lenina 1", weekSchedule(),
                 "+79123457890", List.of());
     }
 

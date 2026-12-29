@@ -29,6 +29,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
+import static com.example.opencourt.cities.CityFixtures.moscowEntity;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
@@ -105,7 +106,7 @@ public class SportsCenterGetAdminsIntegrationTest {
     }
 
     private UUID sportsCenter(String name, Long ownerId, Set<Long> adminIds) {
-        SportsCenterEntity center = new SportsCenterEntity(name, "Moscow", "Lenina 1", "+79001234567");
+        SportsCenterEntity center = new SportsCenterEntity(name, moscowEntity(), "Lenina 1", "+79001234567");
         center.setOwnerId(ownerId);
         for (Long adminId : adminIds) {
             center.addAdmin(adminId);

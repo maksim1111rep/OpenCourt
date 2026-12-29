@@ -7,6 +7,7 @@ import jakarta.validation.constraints.*;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.UUID;
 
 public class PatchSportsCenterRequest {
 
@@ -16,11 +17,7 @@ public class PatchSportsCenterRequest {
             @Size(max = 256, message = "Name of center must not be longer than 256 characters")
                     String> name = PatchField.empty();
 
-    private PatchField<
-            @NotNull(message = "City of center must not be null")
-            @NotBlank(message = "City of center must not be blank")
-            @Size(max = 32, message = "City of center must not be longer than 32 characters")
-                    String> city = PatchField.empty();
+    private PatchField<@NotNull(message = "City ID must not be null") UUID> cityId = PatchField.empty();
 
     private PatchField<
             @NotNull(message = "Address of center must not be null")
@@ -45,8 +42,8 @@ public class PatchSportsCenterRequest {
         return name;
     }
 
-    public PatchField<String> getCity() {
-        return city;
+    public PatchField<UUID> getCityId() {
+        return cityId;
     }
 
     public PatchField<String> getAddress() {
@@ -69,8 +66,8 @@ public class PatchSportsCenterRequest {
         this.name = PatchField.of(name);
     }
 
-    public void setCity(String city) {
-        this.city = PatchField.of(city);
+    public void setCityId(UUID cityId) {
+        this.cityId = PatchField.of(cityId);
     }
 
     public void setAddress(String address) {
@@ -91,7 +88,7 @@ public class PatchSportsCenterRequest {
 
     @AssertTrue(message = "Patch request must contain at least one change")
     public boolean hasChanges() {
-        if (name.isPresent() || city.isPresent() || address.isPresent() || phone.isPresent()) {
+        if (name.isPresent() || cityId.isPresent() || address.isPresent() || phone.isPresent()) {
             return true;
         }
         if (weekSchedule.isPresent()) {

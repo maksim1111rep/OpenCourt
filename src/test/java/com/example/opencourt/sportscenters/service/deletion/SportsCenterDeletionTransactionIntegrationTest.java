@@ -23,13 +23,13 @@ import org.springframework.boot.testcontainers.service.connection.ServiceConnect
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
-import org.springframework.test.util.AopTestUtils;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
 import java.util.UUID;
 
+import static com.example.opencourt.cities.CityFixtures.moscowEntity;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
@@ -70,8 +70,8 @@ public class SportsCenterDeletionTransactionIntegrationTest {
 
     @Test
     public void shouldDeleteCenterWhenAllGood() {
-        String name = "Center", city = "Moscow", address = "Lenina 1", phone = "+79001234567";
-        SportsCenterEntity sportsCenterEntity = new SportsCenterEntity(name, city, address, phone);
+        String name = "Center", address = "Lenina 1", phone = "+79001234567";
+        SportsCenterEntity sportsCenterEntity = new SportsCenterEntity(name, moscowEntity(), address, phone);
         UUID id = sportsCenterRepository.save(sportsCenterEntity).getId();
         Long expectedVersion = sportsCenterEntity.getVersion();
 
@@ -85,7 +85,8 @@ public class SportsCenterDeletionTransactionIntegrationTest {
 
     @Test
     public void shouldRollbackPendingImageDeletionRecordsWhenDeletionFails() {
-        SportsCenterEntity sportsCenterEntity = new SportsCenterEntity("Center", "Moscow", "Lenina 1", "+79001234567");
+        SportsCenterEntity sportsCenterEntity = new SportsCenterEntity(
+                "Center", moscowEntity(), "Lenina 1", "+79001234567");
         CourtEntity courtEntity1 = new CourtEntity(sportsCenterEntity, "Court 1", (short) 1,
                 CourtType.INDOOR, CourtConfiguration.TWO_HOOPS, CourtMaterial.WOOD, true,
                 (short) 305, CourtMarking.PARTIAL);

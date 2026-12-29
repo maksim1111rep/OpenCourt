@@ -2,6 +2,7 @@ package com.example.opencourt.sportscenters.controller;
 
 import com.example.opencourt.auth.service.DatabaseJwtAuthoritiesConverter;
 import com.example.opencourt.auth.service.JwtIdExtractor;
+import com.example.opencourt.cities.service.exception.CityNotFoundException;
 import com.example.opencourt.sportscenters.controller.etag.InvalidEntityTagException;
 import com.example.opencourt.sportscenters.controller.etag.VersionEntityTagCodec;
 import com.example.opencourt.sportscenters.controller.response.SportsCenterAdminsResponse;
@@ -55,9 +56,12 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
+import static com.example.opencourt.cities.CityFixtures.moscow;
+import static com.example.opencourt.cities.CityFixtures.moscowId;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -301,7 +305,7 @@ public class SportsCenterControllerTest {
                         new CreatePhotoRequest(temporaryPhotoId1, (short) 1),
                         new CreatePhotoRequest(temporaryPhotoId2, (short) 2)));
         CreateSportsCenterRequest request = new CreateSportsCenterRequest(
-                "Center", "Moscow", "Lenina 1", weekSchedule, "+79001234567", List.of(courtRequest));
+                "Center", moscowId(), "Lenina 1", weekSchedule, "+79001234567", List.of(courtRequest));
 
         byte[] photoBytes1 = new byte[]{1, 2, 3};
         byte[] photoBytes2 = new byte[]{4, 5, 6};
@@ -319,6 +323,7 @@ public class SportsCenterControllerTest {
         Jwt jwt = Jwt.withTokenValue("token").header("alg", "none").subject(ownerId.toString()).build();
         SportsCenter createdSportsCenter = mock(SportsCenter.class);
         when(createdSportsCenter.id()).thenReturn(createdSportsCenterId);
+        when(createdSportsCenter.city()).thenReturn(moscow());
         when(jwtIdExtractor.extractUserId(jwt)).thenReturn(ownerId);
         when(sportsCenterService.create(any(CreateSportsCenterRequest.class), any(MultiValueMap.class), eq(ownerId)))
                 .thenReturn(createdSportsCenter);
@@ -332,6 +337,7 @@ public class SportsCenterControllerTest {
                         .accept(MediaType.APPLICATION_JSON))
                 .andExpectAll(status().isCreated(), content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON),
                         jsonPath("$.id").value(createdSportsCenterId.toString()),
+                        jsonPath("$.city.id").value(moscowId().toString()), jsonPath("$.city.name").value("Москва"),
                         jsonPath("$.approved").doesNotExist(), jsonPath("$.ownerId").doesNotExist());
 
         ArgumentCaptor<CreateSportsCenterRequest> requestCaptor =
@@ -349,12 +355,46 @@ public class SportsCenterControllerTest {
                 capturedFiles.getFirst(temporaryPhotoId2.toString()));
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"", "\"cityId\":null,", "\"cityId\":\"invalid\","})
+    public void shouldReturnBadRequestWhenCreatingCenterWithMissingOrInvalidCityId(String cityField) throws Exception {
+        String metadata = """
+                {"name":"Center",%s"address":"Lenina 1","weekSchedule":[],"phone":"+79001234567","courts":[]}
+                """.formatted(cityField);
+        MockPart metadataPart = new MockPart("metadata", metadata.getBytes());
+        metadataPart.getHeaders().setContentType(MediaType.APPLICATION_JSON);
+
+        mockMvc.perform(multipart("/sports-centers").part(metadataPart).principal(headAdminAuthentication()))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(sportsCenterService);
+    }
+
+    @Test
+    public void shouldReturnBadRequestWhenCreatingCenterWithUnknownCity() throws Exception {
+        UUID unknownCityId = UUID.randomUUID();
+        CreateSportsCenterRequest request = new CreateSportsCenterRequest(
+                "Center", unknownCityId, "Lenina 1", List.of(), "+79001234567", List.of());
+        MockPart metadataPart = new MockPart("metadata", objectMapper.writeValueAsBytes(request));
+        metadataPart.getHeaders().setContentType(MediaType.APPLICATION_JSON);
+        CityNotFoundException exception = new CityNotFoundException(unknownCityId);
+        when(sportsCenterService.create(eq(request), any(), eq(5L))).thenThrow(exception);
+
+        mockMvc.perform(multipart("/sports-centers").part(metadataPart).principal(headAdminAuthentication()))
+                .andExpectAll(status().isBadRequest(),
+                        content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON),
+                        jsonPath("$.title").value("City not found"),
+                        jsonPath("$.detail").value(exception.getMessage()));
+
+        verify(sportsCenterService).create(eq(request), any(), eq(5L));
+    }
+
     @Test
     public void shouldRejectApprovalFieldWhenCreatingSportsCenter() throws Exception {
         String metadata = """
-                {"name":"Center","city":"Moscow","address":"Lenina 1","weekSchedule":[],
+                {"name":"Center","cityId":"%s","address":"Lenina 1","weekSchedule":[],
                  "phone":"+79001234567","courts":[],"approved":true}
-                """;
+                """.formatted(moscowId());
         MockPart metadataPart = new MockPart("metadata", metadata.getBytes());
         metadataPart.getHeaders().setContentType(MediaType.APPLICATION_JSON);
 
@@ -367,10 +407,10 @@ public class SportsCenterControllerTest {
     @Test
     public void shouldRejectUnknownNestedFieldWhenCreatingSportsCenter() throws Exception {
         String metadata = """
-                {"name":"Center","city":"Moscow","address":"Lenina 1",
+                {"name":"Center","cityId":"%s","address":"Lenina 1",
                  "weekSchedule":[{"dayOfWeek":"MONDAY","dayType":"DAY_OFF","ranges":[],"unexpected":1}],
                  "phone":"+79001234567","courts":[]}
-                """;
+                """.formatted(moscowId());
         MockPart metadataPart = new MockPart("metadata", metadata.getBytes());
         metadataPart.getHeaders().setContentType(MediaType.APPLICATION_JSON);
 
@@ -387,11 +427,13 @@ public class SportsCenterControllerTest {
 
         when(sportsCenterService.get(sportsCenterId)).thenReturn(Optional.of(expectedSportsCenter));
         when(expectedSportsCenter.id()).thenReturn(sportsCenterId);
+        when(expectedSportsCenter.city()).thenReturn(moscow());
 
         mockMvc.perform(get("/sports-centers/{id}", sportsCenterId)
                         .accept(MediaType.APPLICATION_JSON))
                 .andExpectAll(status().isOk(), content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON),
                         jsonPath("$.id").value(sportsCenterId.toString()),
+                        jsonPath("$.city.id").value(moscowId().toString()), jsonPath("$.city.name").value("Москва"),
                         jsonPath("$.approved").doesNotExist(), jsonPath("$.ownerId").doesNotExist());
         verify(sportsCenterService).get(sportsCenterId);
     }
@@ -418,6 +460,7 @@ public class SportsCenterControllerTest {
         metadataPart.getHeaders().setContentType(MediaType.APPLICATION_JSON);
         SportsCenter updatedSportsCenter = mock(SportsCenter.class);
         when(updatedSportsCenter.id()).thenReturn(sportsCenterId);
+        when(updatedSportsCenter.city()).thenReturn(moscow());
         when(versionEntityTagCodec.parseVersion(entityTag)).thenReturn(expectedVersion);
         when(sportsCenterService.patch(eq(sportsCenterId), any(), any(), eq(expectedVersion), eq(5L)))
                 .thenReturn(updatedSportsCenter);
@@ -430,6 +473,7 @@ public class SportsCenterControllerTest {
                         .accept(MediaType.APPLICATION_JSON))
                 .andExpectAll(status().isOk(), content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON),
                         jsonPath("$.id").value(sportsCenterId.toString()),
+                        jsonPath("$.city.id").value(moscowId().toString()), jsonPath("$.city.name").value("Москва"),
                         jsonPath("$.approved").doesNotExist(), jsonPath("$.ownerId").doesNotExist());
 
         ArgumentCaptor<PatchSportsCenterRequest> requestCaptor = ArgumentCaptor.forClass(PatchSportsCenterRequest.class);
@@ -439,7 +483,55 @@ public class SportsCenterControllerTest {
                 eq(expectedVersion), eq(5L));
         assertTrue(requestCaptor.getValue().getName().isPresent());
         assertEquals(updatedName, requestCaptor.getValue().getName().getValue());
+        assertFalse(requestCaptor.getValue().getCityId().isPresent());
         assertTrue(filesCaptor.getValue().isEmpty());
+    }
+
+    @Test
+    public void shouldPassCityIdToServiceWhenPatchingSportsCenter() throws Exception {
+        UUID sportsCenterId = UUID.randomUUID();
+        String entityTag = "\"5\"";
+        String metadata = "{\"cityId\":\"" + moscowId() + "\"}";
+        MockPart metadataPart = new MockPart("metadata", metadata.getBytes());
+        metadataPart.getHeaders().setContentType(MediaType.APPLICATION_JSON);
+        SportsCenter updatedSportsCenter = mock(SportsCenter.class);
+        when(updatedSportsCenter.id()).thenReturn(sportsCenterId);
+        when(updatedSportsCenter.city()).thenReturn(moscow());
+        when(versionEntityTagCodec.parseVersion(entityTag)).thenReturn(5L);
+        when(sportsCenterService.patch(eq(sportsCenterId), any(), any(), eq(5L), eq(5L)))
+                .thenReturn(updatedSportsCenter);
+
+        mockMvc.perform(multipart("/sports-centers/{id}", sportsCenterId)
+                        .part(metadataPart)
+                        .principal(headAdminAuthentication())
+                        .with(httpRequest -> { httpRequest.setMethod("PATCH"); return httpRequest; })
+                        .header(HttpHeaders.IF_MATCH, entityTag))
+                .andExpectAll(status().isOk(), jsonPath("$.city.id").value(moscowId().toString()),
+                        jsonPath("$.city.name").value("Москва"));
+
+        ArgumentCaptor<PatchSportsCenterRequest> requestCaptor =
+                ArgumentCaptor.forClass(PatchSportsCenterRequest.class);
+        verify(sportsCenterService).patch(eq(sportsCenterId), requestCaptor.capture(), any(), eq(5L), eq(5L));
+        assertTrue(requestCaptor.getValue().getCityId().isPresent());
+        assertEquals(moscowId(), requestCaptor.getValue().getCityId().getValue());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"null", "\"invalid\""})
+    public void shouldReturnBadRequestWhenPatchingCenterWithInvalidCityId(String cityValue) throws Exception {
+        UUID sportsCenterId = UUID.randomUUID();
+        String metadata = "{\"cityId\":" + cityValue + "}";
+        MockPart metadataPart = new MockPart("metadata", metadata.getBytes());
+        metadataPart.getHeaders().setContentType(MediaType.APPLICATION_JSON);
+
+        mockMvc.perform(multipart("/sports-centers/{id}", sportsCenterId)
+                        .part(metadataPart)
+                        .principal(headAdminAuthentication())
+                        .with(httpRequest -> { httpRequest.setMethod("PATCH"); return httpRequest; })
+                        .header(HttpHeaders.IF_MATCH, "\"5\""))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(sportsCenterService);
     }
 
     @Test

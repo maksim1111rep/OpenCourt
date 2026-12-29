@@ -13,6 +13,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 import java.util.Set;
 
+import static com.example.opencourt.cities.CityFixtures.moscowEntity;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -26,7 +27,7 @@ public class CenterAdminPatchAccessRuleTest {
         Long userId = 5L;
         AppUserEntity user = new AppUserEntity(userId, "admin", "encoded-password",
                 Set.of(UserRole.USER, UserRole.CENTER_ADMIN));
-        SportsCenterEntity sportsCenter = new SportsCenterEntity("Court", "Moscow", "Lenina 1", "+79991234567");
+        SportsCenterEntity sportsCenter = new SportsCenterEntity("Court", moscowEntity(), "Lenina 1", "+79991234567");
         sportsCenter.setOwnerId(userId);
 
         boolean allowed = assertDoesNotThrow(() -> rule.allows(user, sportsCenter));
@@ -39,7 +40,7 @@ public class CenterAdminPatchAccessRuleTest {
     public void shouldAllowPatchWhenAdminIsAssignedToCenter(Long userId, Long ownerId) {
         AppUserEntity user = new AppUserEntity(userId, "admin", "encoded-password",
                 Set.of(UserRole.USER, UserRole.CENTER_ADMIN));
-        SportsCenterEntity sportsCenter = new SportsCenterEntity("Court", "Moscow", "Lenina 1", "+79991234567");
+        SportsCenterEntity sportsCenter = new SportsCenterEntity("Court", moscowEntity(), "Lenina 1", "+79991234567");
         sportsCenter.setOwnerId(ownerId);
         ReflectionTestUtils.setField(sportsCenter, "adminIds", Set.of(5L, 6L));
 
@@ -54,7 +55,7 @@ public class CenterAdminPatchAccessRuleTest {
         Long userId = 5L;
         AppUserEntity user = new AppUserEntity(userId, "user", "encoded-password", Set.of(UserRole.USER));
         user.addRole(role);
-        SportsCenterEntity sportsCenter = new SportsCenterEntity("Court", "Moscow", "Lenina 1", "+79991234567");
+        SportsCenterEntity sportsCenter = new SportsCenterEntity("Court", moscowEntity(), "Lenina 1", "+79991234567");
         sportsCenter.setOwnerId(userId);
         ReflectionTestUtils.setField(sportsCenter, "adminIds", Set.of(5L, 6L));
 
@@ -69,7 +70,7 @@ public class CenterAdminPatchAccessRuleTest {
     public void shouldRejectPatchWhenAdminNeitherOwnsCenterNorIsAssigned(Long ownerId) {
         AppUserEntity user = new AppUserEntity(6L, "admin", "encoded-password",
                 Set.of(UserRole.USER, UserRole.CENTER_ADMIN));
-        SportsCenterEntity sportsCenter = new SportsCenterEntity("Court", "Moscow", "Lenina 1", "+79991234567");
+        SportsCenterEntity sportsCenter = new SportsCenterEntity("Court", moscowEntity(), "Lenina 1", "+79991234567");
         sportsCenter.setOwnerId(ownerId);
         ReflectionTestUtils.setField(sportsCenter, "adminIds", Set.of(4L, 5L));
 
@@ -82,7 +83,7 @@ public class CenterAdminPatchAccessRuleTest {
     public void shouldRejectPatchWhenAdminDoesNotOwnCenterAndCenterHasNoAdmins() {
         AppUserEntity user = new AppUserEntity(5L, "admin", "encoded-password",
                 Set.of(UserRole.USER, UserRole.CENTER_ADMIN));
-        SportsCenterEntity sportsCenter = new SportsCenterEntity("Court", "Moscow", "Lenina 1", "+79991234567");
+        SportsCenterEntity sportsCenter = new SportsCenterEntity("Court", moscowEntity(), "Lenina 1", "+79991234567");
         sportsCenter.setOwnerId(6L);
 
         boolean allowed = assertDoesNotThrow(() -> rule.allows(user, sportsCenter));

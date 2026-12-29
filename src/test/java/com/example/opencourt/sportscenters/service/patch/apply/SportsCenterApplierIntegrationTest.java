@@ -46,6 +46,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 
+import static com.example.opencourt.cities.CityFixtures.moscow;
+import static com.example.opencourt.cities.CityFixtures.moscowEntity;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -221,7 +223,7 @@ class SportsCenterApplierIntegrationTest {
     }
 
     private PersistedSportsCenter persistSportsCenter() {
-        SportsCenterEntity sportsCenter = new SportsCenterEntity("Center", "Moscow", "Lenina 1", "+79001234567");
+        SportsCenterEntity sportsCenter = new SportsCenterEntity("Center", moscowEntity(), "Lenina 1", "+79001234567");
         for (DayOfWeek day : DayOfWeek.values()) {
             DayScheduleEntity schedule = new DayScheduleEntity(sportsCenter, day, DayType.DAY_OFF);
             sportsCenter.addDaySchedule(schedule);
@@ -262,7 +264,7 @@ class SportsCenterApplierIntegrationTest {
 
     private SportsCenter plan(PersistedSportsCenter fixture, String name, List<Court> courts,
                               boolean replaceMonday, long version) {
-        return new SportsCenter(fixture.id(), version, false, null, name, "Moscow", "Lenina 1",
+        return new SportsCenter(fixture.id(), version, false, null, name, moscow(), "Lenina 1",
                 weekSchedule(fixture, replaceMonday), "+79001234567", courts);
     }
 
