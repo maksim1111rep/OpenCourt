@@ -1,5 +1,6 @@
 package com.example.opencourt.sportscenters.service.creation;
 
+import com.example.opencourt.cities.model.City;
 import com.example.opencourt.sportscenters.model.DayScheduleDayOff;
 import com.example.opencourt.sportscenters.model.SportsCenter;
 import com.example.opencourt.sportscenters.model.WeekSchedule;
@@ -24,6 +25,8 @@ import java.time.DayOfWeek;
 import java.util.List;
 import java.util.Map;
 
+import static com.example.opencourt.cities.CityFixtures.moscow;
+import static com.example.opencourt.cities.CityFixtures.moscowId;
 import static org.junit.jupiter.api.Assertions.*;
 
 @SpringBootTest
@@ -64,7 +67,8 @@ public class SportsCenterCreationTransactionIntegrationTest {
     @Test
     public void shouldPersistSportsCenterWhenCreatorHasAccess() {
         SportsCenter sportsCenter = sportsCenter("Center");
-        Map<String, Object> expectedData = Map.of("owner_id", creatorId, "name", "Center", "city", "Moscow",
+        City expectedCity = moscow();
+        Map<String, Object> expectedData = Map.of("owner_id", creatorId, "name", "Center", "city_id", moscowId(),
                 "address", "Lenina 1", "phone", "+79001234567", "approved", false);
 
         SportsCenter savedSportsCenter = assertDoesNotThrow(() -> sportsCenterCreationTransaction.create(sportsCenter));
@@ -72,13 +76,14 @@ public class SportsCenterCreationTransactionIntegrationTest {
         assertNotNull(savedSportsCenter.id());
         assertNotNull(savedSportsCenter.version());
         Map<String, Object> returnedData = Map.of("owner_id", savedSportsCenter.ownerId(),
-                "name", savedSportsCenter.name(), "city", savedSportsCenter.city(),
+                "name", savedSportsCenter.name(), "city_id", savedSportsCenter.city().id(),
                 "address", savedSportsCenter.address(), "phone", savedSportsCenter.phone(),
                 "approved", savedSportsCenter.approved());
         Map<String, Object> persistedData = jdbcTemplate.queryForMap("""
-                SELECT owner_id, name, city, address, phone, approved
+                SELECT owner_id, name, city_id, address, phone, approved
                 FROM sports_center WHERE id = ?
                 """, savedSportsCenter.id());
+        assertEquals(expectedCity, savedSportsCenter.city());
         assertEquals(expectedData, returnedData);
         assertEquals(expectedData, persistedData);
         assertEquals(savedSportsCenter.version(), jdbcTemplate.queryForObject(
@@ -94,7 +99,7 @@ public class SportsCenterCreationTransactionIntegrationTest {
                 DayOfWeek.FRIDAY, new DayScheduleDayOff(null),
                 DayOfWeek.SATURDAY, new DayScheduleDayOff(null),
                 DayOfWeek.SUNDAY, new DayScheduleDayOff(null)));
-        return new SportsCenter(null, null, false, creatorId, name, "Moscow", "Lenina 1", weekSchedule,
+        return new SportsCenter(null, null, false, creatorId, name, moscow(), "Lenina 1", weekSchedule,
                 "+79001234567", List.of());
     }
 }

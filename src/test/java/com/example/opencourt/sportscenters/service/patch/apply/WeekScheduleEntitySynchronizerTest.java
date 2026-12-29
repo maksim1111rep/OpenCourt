@@ -31,6 +31,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Stream;
 
+import static com.example.opencourt.cities.CityFixtures.moscowEntity;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -278,7 +279,7 @@ public class WeekScheduleEntitySynchronizerTest {
     }
 
     private static ScheduleFixture scheduleFixture() {
-        SportsCenterEntity sportsCenter = new SportsCenterEntity("Center", "Moscow", "Lenina 1", "+79001234567");
+        SportsCenterEntity sportsCenter = new SportsCenterEntity("Center", moscowEntity(), "Lenina 1", "+79001234567");
         Map<DayOfWeek, DayScheduleEntity> entitiesByDay = new EnumMap<>(DayOfWeek.class);
         Map<DayOfWeek, DaySchedule> plannedByDay = new EnumMap<>(DayOfWeek.class);
 

@@ -49,6 +49,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Stream;
 
+import static com.example.opencourt.cities.CityFixtures.moscowId;
 import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -112,14 +113,14 @@ public class SecuritySessionIntegrationTest {
         AuthenticatedUser owner = registerUser("owner", UserRole.CENTER_CREATOR);
         UUID sportsCenterId = createSportsCenter(owner.authorization());
         jdbcTemplate.update("UPDATE sports_center SET approved = ? WHERE id = ?", approved, sportsCenterId);
-        String expectedName = "Center", expectedCity = "Moscow", expectedAddress = "Lenina 1";
+        String expectedName = "Center", expectedCityName = "Москва", expectedAddress = "Lenina 1";
 
         assertDoesNotThrow(() -> mockMvc.perform(get("/admin/sports-centers/{id}", sportsCenterId)
                         .header(HttpHeaders.AUTHORIZATION, headAdmin.authorization())))
                 .andExpectAll(status().isOk(), content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON),
                         jsonPath("$.id").value(sportsCenterId.toString()), jsonPath("$.approved").value(approved),
                         jsonPath("$.ownerId").value(owner.id()), jsonPath("$.name").value(expectedName),
-                        jsonPath("$.city").value(expectedCity), jsonPath("$.address").value(expectedAddress));
+                        jsonPath("$.city.name").value(expectedCityName), jsonPath("$.address").value(expectedAddress));
     }
 
     @ParameterizedTest
@@ -708,7 +709,7 @@ public class SecuritySessionIntegrationTest {
                 .map(day -> new CreateDayScheduleRequest(day, DayType.DAY_OFF, List.of()))
                 .toList();
         CreateSportsCenterRequest request = new CreateSportsCenterRequest(
-                "Center", "Moscow", "Lenina 1", weekSchedule, "+79001234567", List.of());
+                "Center", moscowId(), "Lenina 1", weekSchedule, "+79001234567", List.of());
         MockPart metadataPart = new MockPart("metadata", objectMapper.writeValueAsBytes(request));
         metadataPart.getHeaders().setContentType(MediaType.APPLICATION_JSON);
         return metadataPart;

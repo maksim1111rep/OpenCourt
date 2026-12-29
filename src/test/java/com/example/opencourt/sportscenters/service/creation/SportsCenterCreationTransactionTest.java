@@ -27,6 +27,8 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
+import static com.example.opencourt.cities.CityFixtures.moscow;
+import static com.example.opencourt.cities.CityFixtures.moscowEntity;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
@@ -65,7 +67,8 @@ public class SportsCenterCreationTransactionTest {
     public void shouldSaveSportsCenterWhenAnyAccessRuleAllows(boolean firstAllows, boolean secondAllows) {
         SportsCenter sportsCenter = sportsCenter(null, null);
         SportsCenter expectedSportsCenter = sportsCenter(UUID.randomUUID(), 0L);
-        SportsCenterEntity sportsCenterEntity = new SportsCenterEntity("Center", "Moscow", "Lenina 1", "+79001234567");
+        SportsCenterEntity sportsCenterEntity = new SportsCenterEntity("Center", moscowEntity(),
+                "Lenina 1", "+79001234567");
         sportsCenterEntity.setOwnerId(USER_ID);
         when(appUserRepository.findByIdForShare(USER_ID)).thenReturn(Optional.of(user));
         lenient().when(firstRule.allows(user)).thenReturn(firstAllows);
@@ -115,7 +118,8 @@ public class SportsCenterCreationTransactionTest {
     @Test
     public void shouldPropagateFailureWhenSavingSportsCenterFails() {
         SportsCenter sportsCenter = sportsCenter(null, null);
-        SportsCenterEntity sportsCenterEntity = new SportsCenterEntity("Center", "Moscow", "Lenina 1", "+79001234567");
+        SportsCenterEntity sportsCenterEntity = new SportsCenterEntity("Center", moscowEntity(),
+                "Lenina 1", "+79001234567");
         RuntimeException expectedException = new RuntimeException("Sports center creation failed");
         when(appUserRepository.findByIdForShare(USER_ID)).thenReturn(Optional.of(user));
         when(firstRule.allows(user)).thenReturn(true);
@@ -138,7 +142,7 @@ public class SportsCenterCreationTransactionTest {
                 DayOfWeek.FRIDAY, new DayScheduleDayOff(null),
                 DayOfWeek.SATURDAY, new DayScheduleDayOff(null),
                 DayOfWeek.SUNDAY, new DayScheduleDayOff(null)));
-        return new SportsCenter(id, version, false, USER_ID, "Center", "Moscow", "Lenina 1", weekSchedule,
+        return new SportsCenter(id, version, false, USER_ID, "Center", moscow(), "Lenina 1", weekSchedule,
                 "+79001234567", List.of());
     }
 }

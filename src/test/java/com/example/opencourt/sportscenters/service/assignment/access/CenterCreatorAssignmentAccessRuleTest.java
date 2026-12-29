@@ -11,6 +11,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.Set;
 
+import static com.example.opencourt.cities.CityFixtures.moscowEntity;
 import static org.junit.jupiter.api.Assertions.*;
 
 public class CenterCreatorAssignmentAccessRuleTest {
@@ -21,7 +22,7 @@ public class CenterCreatorAssignmentAccessRuleTest {
     public void shouldAllowAssignmentWhenUserOwnsCenterAndHasCreatorRole() {
         AppUserEntity requestingUser = new AppUserEntity(10L, "creator", "encoded-password",
                 Set.of(UserRole.USER, UserRole.CENTER_CREATOR));
-        SportsCenterEntity sportsCenter = new SportsCenterEntity("Court", "Moscow", "Lenina 1", "+79991234567");
+        SportsCenterEntity sportsCenter = new SportsCenterEntity("Court", moscowEntity(), "Lenina 1", "+79991234567");
         sportsCenter.setOwnerId(10L);
 
         boolean allowed = assertDoesNotThrow(() -> rule.allows(requestingUser, sportsCenter));
@@ -35,7 +36,7 @@ public class CenterCreatorAssignmentAccessRuleTest {
     public void shouldRejectAssignmentWhenCenterCreatorDoesNotOwnCenter(Long ownerId) {
         AppUserEntity requestingUser = new AppUserEntity(10L, "creator", "encoded-password",
                 Set.of(UserRole.USER, UserRole.CENTER_CREATOR, UserRole.CENTER_ADMIN));
-        SportsCenterEntity sportsCenter = new SportsCenterEntity("Court", "Moscow", "Lenina 1", "+79991234567");
+        SportsCenterEntity sportsCenter = new SportsCenterEntity("Court", moscowEntity(), "Lenina 1", "+79991234567");
         sportsCenter.setOwnerId(ownerId);
         sportsCenter.addAdmin(10L);
 
@@ -48,7 +49,7 @@ public class CenterCreatorAssignmentAccessRuleTest {
     @EnumSource(value = UserRole.class, names = "CENTER_CREATOR", mode = EnumSource.Mode.EXCLUDE)
     public void shouldRejectAssignmentWhenOwnerHasNoCreatorRole(UserRole role) {
         AppUserEntity requestingUser = new AppUserEntity(10L, "user", "encoded-password", Set.of(role));
-        SportsCenterEntity sportsCenter = new SportsCenterEntity("Court", "Moscow", "Lenina 1", "+79991234567");
+        SportsCenterEntity sportsCenter = new SportsCenterEntity("Court", moscowEntity(), "Lenina 1", "+79991234567");
         sportsCenter.setOwnerId(10L);
 
         boolean allowed = assertDoesNotThrow(() -> rule.allows(requestingUser, sportsCenter));
@@ -60,7 +61,7 @@ public class CenterCreatorAssignmentAccessRuleTest {
     public void shouldRejectAssignmentWhenUserIsOnlyAssignedAdministrator() {
         AppUserEntity requestingUser = new AppUserEntity(10L, "admin", "encoded-password",
                 Set.of(UserRole.USER, UserRole.CENTER_ADMIN));
-        SportsCenterEntity sportsCenter = new SportsCenterEntity("Court", "Moscow", "Lenina 1", "+79991234567");
+        SportsCenterEntity sportsCenter = new SportsCenterEntity("Court", moscowEntity(), "Lenina 1", "+79991234567");
         sportsCenter.setOwnerId(30L);
         sportsCenter.addAdmin(10L);
 

@@ -1,5 +1,6 @@
 package com.example.opencourt.sportscenters.controller.response;
 
+import com.example.opencourt.cities.controller.response.CityResponse;
 import com.example.opencourt.sportscenters.model.Court;
 import com.example.opencourt.sportscenters.model.CourtConfiguration;
 import com.example.opencourt.sportscenters.model.CourtMarking;
@@ -20,6 +21,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+import static com.example.opencourt.cities.CityFixtures.moscow;
+import static com.example.opencourt.cities.CityFixtures.moscowResponse;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
@@ -30,7 +33,7 @@ public class AdminSportsCenterResponseTest {
         UUID sportsCenterId = UUID.randomUUID();
         Long version = 5L, ownerId = 10L;
         boolean approved = true;
-        String name = "Center", city = "Moscow", address = "Lenina 1", phone = "+79001234567";
+        String name = "Center", address = "Lenina 1", phone = "+79001234567";
         List<TimeRange> ranges = List.of(
                 new TimeRange(UUID.randomUUID(), LocalTime.of(9, 0), LocalTime.of(12, 0)),
                 new TimeRange(UUID.randomUUID(), LocalTime.of(14, 0), LocalTime.of(20, 0)));
@@ -50,10 +53,11 @@ public class AdminSportsCenterResponseTest {
                         CourtMaterial.WOOD, true, (short) 305, CourtMarking.BASKETBALL_ONLY, photos),
                 new Court(UUID.randomUUID(), "Court 2", (short) 2, null, null, null,
                         false, (short) 295, null, List.of()));
-        SportsCenter sportsCenter = new SportsCenter(sportsCenterId, version, approved, ownerId, name, city, address,
-                weekSchedule, phone, courts);
+        SportsCenter sportsCenter = new SportsCenter(sportsCenterId, version, approved, ownerId, name, moscow(),
+                address, weekSchedule, phone, courts);
+        CityResponse expectedCity = moscowResponse();
         AdminSportsCenterResponse expectedResponse = new AdminSportsCenterResponse(sportsCenterId, version, approved,
-                ownerId, name, city, address, weekSchedule, phone, courts);
+                ownerId, name, expectedCity, address, weekSchedule, phone, courts);
 
         AdminSportsCenterResponse result = assertDoesNotThrow(() -> new AdminSportsCenterResponse(sportsCenter));
 

@@ -2,6 +2,7 @@ package com.example.opencourt.sportscenters.controller;
 
 import com.example.opencourt.auth.service.DatabaseJwtAuthoritiesConverter;
 import com.example.opencourt.auth.service.JwtIdExtractor;
+import com.example.opencourt.cities.controller.response.CityResponse;
 import com.example.opencourt.sportscenters.controller.etag.InvalidEntityTagException;
 import com.example.opencourt.sportscenters.controller.etag.VersionEntityTagCodec;
 import com.example.opencourt.sportscenters.controller.response.AdminSportsCenterResponse;
@@ -46,6 +47,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+import static com.example.opencourt.cities.CityFixtures.moscowId;
+import static com.example.opencourt.cities.CityFixtures.moscowResponse;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
@@ -84,7 +87,8 @@ public class AdminSportsCenterControllerTest {
         assertDoesNotThrow(() -> mockMvc.perform(get("/admin/sports-centers/{id}", centerId)
                         .principal(headAdminAuthentication())))
                 .andExpectAll(status().isOk(), content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON),
-                        jsonPath("$.id").value(centerId.toString()), jsonPath("$.name").value(expectedName));
+                        jsonPath("$.id").value(centerId.toString()), jsonPath("$.name").value(expectedName),
+                        jsonPath("$.city.id").value(moscowId().toString()), jsonPath("$.city.name").value("Москва"));
 
         verify(adminSportsCenterService).get(centerId);
     }
@@ -233,8 +237,11 @@ public class AdminSportsCenterControllerTest {
         int pageNumber = 1, pageSize = 2, expectedTotalPages = 3;
         long totalElements = 5;
         UUID id1 = UUID.randomUUID(), id2 = UUID.randomUUID();
-        String name1 = "Center 1", city1 = "Moscow", address1 = "Lenina 1", phone1 = "+79001234567";
-        String name2 = "Center 2", city2 = "Saint Petersburg", address2 = "Nevsky 1", phone2 = "+79001234568";
+        String name1 = "Center 1", address1 = "Lenina 1", phone1 = "+79001234567";
+        String name2 = "Center 2", address2 = "Nevsky 1", phone2 = "+79001234568";
+        UUID kazanId = UUID.fromString("93b3df57-4c89-44df-ac42-96f05e9cd3b9");
+        CityResponse city1 = moscowResponse();
+        CityResponse city2 = new CityResponse(kazanId, "Казань", "Республика Татарстан");
         Long ownerId1 = 5L, ownerId2 = 6L;
         List<PendingSportsCenterResponse> pendingCenters = List.of(
                 new PendingSportsCenterResponse(id1, name1, city1, address1, phone1, ownerId1),
@@ -250,13 +257,15 @@ public class AdminSportsCenterControllerTest {
                 .andExpect(jsonPath("$.content.length()").value(pageSize))
                 .andExpect(jsonPath("$.content[0].id").value(id1.toString()))
                 .andExpect(jsonPath("$.content[0].name").value(name1))
-                .andExpect(jsonPath("$.content[0].city").value(city1))
+                .andExpect(jsonPath("$.content[0].city.id").value(moscowId().toString()))
+                .andExpect(jsonPath("$.content[0].city.name").value("Москва"))
                 .andExpect(jsonPath("$.content[0].address").value(address1))
                 .andExpect(jsonPath("$.content[0].phone").value(phone1))
                 .andExpect(jsonPath("$.content[0].ownerId").value(ownerId1))
                 .andExpect(jsonPath("$.content[1].id").value(id2.toString()))
                 .andExpect(jsonPath("$.content[1].name").value(name2))
-                .andExpect(jsonPath("$.content[1].city").value(city2))
+                .andExpect(jsonPath("$.content[1].city.id").value(kazanId.toString()))
+                .andExpect(jsonPath("$.content[1].city.name").value("Казань"))
                 .andExpect(jsonPath("$.content[1].address").value(address2))
                 .andExpect(jsonPath("$.content[1].phone").value(phone2))
                 .andExpect(jsonPath("$.content[1].ownerId").value(ownerId2))
@@ -325,8 +334,8 @@ public class AdminSportsCenterControllerTest {
                         CourtMaterial.WOOD, true, (short) 305, CourtMarking.BASKETBALL_ONLY, photos),
                 new Court(UUID.randomUUID(), "Court 2", (short) 2, CourtType.OUTDOOR, CourtConfiguration.ONE_HOOP,
                         CourtMaterial.RUBBER, false, (short) 295, CourtMarking.MULTI_SPORT, List.of()));
-        return new AdminSportsCenterResponse(centerId, 5L, false, 10L, "Center", "Moscow", "Lenina 1",
-                weekSchedule, "+79001234567", courts);
+        return new AdminSportsCenterResponse(centerId, 5L, false, 10L, "Center", moscowResponse(),
+                "Lenina 1", weekSchedule, "+79001234567", courts);
     }
 
     private JwtAuthenticationToken headAdminAuthentication() {

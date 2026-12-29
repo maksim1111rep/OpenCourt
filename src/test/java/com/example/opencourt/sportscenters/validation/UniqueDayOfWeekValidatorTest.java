@@ -10,6 +10,7 @@ import org.junit.jupiter.api.Test;
 import java.time.DayOfWeek;
 import java.util.List;
 
+import static com.example.opencourt.cities.CityFixtures.moscowId;
 import static org.junit.jupiter.api.Assertions.*;
 
 public class UniqueDayOfWeekValidatorTest {
@@ -107,7 +108,7 @@ public class UniqueDayOfWeekValidatorTest {
     }
 
     private CreateSportsCenterRequest createSportsCenterRequest(List<CreateDayScheduleRequest> weekSchedule) {
-        return new CreateSportsCenterRequest("Center", "Moscow", "Lenina 1", weekSchedule, "+79001234567", List.of());
+        return new CreateSportsCenterRequest("Center", moscowId(), "Lenina 1", weekSchedule, "+79001234567", List.of());
     }
 
     private PatchSportsCenterRequest createPatchSportsCenterRequest(List<UpdateDayScheduleRequest> weekSchedule) {

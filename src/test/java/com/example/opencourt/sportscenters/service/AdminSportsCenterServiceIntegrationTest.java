@@ -50,6 +50,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+import static com.example.opencourt.cities.CityFixtures.moscow;
+import static com.example.opencourt.cities.CityFixtures.moscowEntity;
+import static com.example.opencourt.cities.CityFixtures.moscowId;
+import static com.example.opencourt.cities.CityFixtures.moscowResponse;
+import static com.example.opencourt.cities.CityFixtures.saintPetersburgId;
+import static com.example.opencourt.cities.CityFixtures.saintPetersburgResponse;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -86,18 +92,19 @@ public class AdminSportsCenterServiceIntegrationTest {
     @Test
     public void shouldExcludeApprovedCentersWhenGettingPendingCenters() {
         UUID id1 = UUID.randomUUID(), id2 = UUID.randomUUID();
-        String name1 = "Center B", city1 = "Moscow", address1 = "Lenina 1", phone1 = "+79001234567";
-        String name2 = "Center A", city2 = "Saint Petersburg", address2 = "Nevsky 1", phone2 = "+79001234568";
+        String name1 = "Center B", address1 = "Lenina 1", phone1 = "+79001234567";
+        String name2 = "Center A", address2 = "Nevsky 1", phone2 = "+79001234568";
         Long ownerId = jdbcTemplate.queryForObject("""
                 INSERT INTO app_users (username, password_hash) VALUES ('owner1', 'encoded-password') RETURNING id
                 """, Long.class);
         jdbcTemplate.update("""
-                INSERT INTO sports_center (id, name, city, address, phone, approved, owner_id)
+                INSERT INTO sports_center (id, name, city_id, address, phone, approved, owner_id)
                 VALUES (?, ?, ?, ?, ?, false, ?),
                        (?, ?, ?, ?, ?, true, NULL)
-                """, id1, name1, city1, address1, phone1, ownerId, id2, name2, city2, address2, phone2);
+                """, id1, name1, moscowId(), address1, phone1, ownerId,
+                id2, name2, saintPetersburgId(), address2, phone2);
         List<PendingSportsCenterResponse> expectedContent = List.of(
-                new PendingSportsCenterResponse(id1, name1, city1, address1, phone1, ownerId));
+                new PendingSportsCenterResponse(id1, name1, moscowResponse(), address1, phone1, ownerId));
         long expectedTotalElements = 1;
 
         Page<PendingSportsCenterResponse> result = assertDoesNotThrow(
@@ -113,16 +120,16 @@ public class AdminSportsCenterServiceIntegrationTest {
         ids.sort(Comparator.comparing(UUID::toString));
         UUID id1 = ids.getFirst(), id2 = ids.getLast();
         String name = "Center";
-        String city1 = "Moscow", address1 = "Lenina 1", phone1 = "+79001234567";
-        String city2 = "Saint Petersburg", address2 = "Nevsky 1", phone2 = "+79001234568";
+        String address1 = "Lenina 1", phone1 = "+79001234567";
+        String address2 = "Nevsky 1", phone2 = "+79001234568";
         jdbcTemplate.update("""
-                INSERT INTO sports_center (id, name, city, address, phone, approved)
+                INSERT INTO sports_center (id, name, city_id, address, phone, approved)
                 VALUES (?, ?, ?, ?, ?, false),
                        (?, ?, ?, ?, ?, false)
-                """, id2, name, city2, address2, phone2, id1, name, city1, address1, phone1);
+                """, id2, name, saintPetersburgId(), address2, phone2, id1, name, moscowId(), address1, phone1);
         List<PendingSportsCenterResponse> expectedContent = List.of(
-                new PendingSportsCenterResponse(id1, name, city1, address1, phone1, null),
-                new PendingSportsCenterResponse(id2, name, city2, address2, phone2, null));
+                new PendingSportsCenterResponse(id1, name, moscowResponse(), address1, phone1, null),
+                new PendingSportsCenterResponse(id2, name, saintPetersburgResponse(), address2, phone2, null));
 
         Page<PendingSportsCenterResponse> result = assertDoesNotThrow(
                 () -> adminSportsCenterService.getPendingCenters(0, 10));
@@ -133,23 +140,23 @@ public class AdminSportsCenterServiceIntegrationTest {
     @Test
     public void shouldReturnRequestedPagesWhenPendingCentersExceedPageSize() {
         UUID id1 = UUID.randomUUID(), id2 = UUID.randomUUID(), id3 = UUID.randomUUID();
-        String name1 = "Center C", city1 = "Moscow", address1 = "Lenina 3", phone1 = "+79001234567";
-        String name2 = "Center A", city2 = "Saint Petersburg", address2 = "Nevsky 1", phone2 = "+79001234568";
-        String name3 = "Center B", city3 = "Moscow", address3 = "Lenina 2", phone3 = "+79001234569";
+        String name1 = "Center C", address1 = "Lenina 3", phone1 = "+79001234567";
+        String name2 = "Center A", address2 = "Nevsky 1", phone2 = "+79001234568";
+        String name3 = "Center B", address3 = "Lenina 2", phone3 = "+79001234569";
         int pageSize = 2, expectedTotalPages = 2;
         long expectedTotalElements = 3;
         jdbcTemplate.update("""
-                INSERT INTO sports_center (id, name, city, address, phone, approved)
+                INSERT INTO sports_center (id, name, city_id, address, phone, approved)
                 VALUES (?, ?, ?, ?, ?, false),
                        (?, ?, ?, ?, ?, false),
                        (?, ?, ?, ?, ?, false)
-                """, id1, name1, city1, address1, phone1, id2, name2, city2, address2, phone2,
-                id3, name3, city3, address3, phone3);
+                """, id1, name1, moscowId(), address1, phone1, id2, name2, saintPetersburgId(), address2, phone2,
+                id3, name3, moscowId(), address3, phone3);
         List<PendingSportsCenterResponse> expectedFirstContent = List.of(
-                new PendingSportsCenterResponse(id2, name2, city2, address2, phone2, null),
-                new PendingSportsCenterResponse(id3, name3, city3, address3, phone3, null));
+                new PendingSportsCenterResponse(id2, name2, saintPetersburgResponse(), address2, phone2, null),
+                new PendingSportsCenterResponse(id3, name3, moscowResponse(), address3, phone3, null));
         List<PendingSportsCenterResponse> expectedSecondContent = List.of(
-                new PendingSportsCenterResponse(id1, name1, city1, address1, phone1, null));
+                new PendingSportsCenterResponse(id1, name1, moscowResponse(), address1, phone1, null));
         List<PendingSportsCenterResponse> expectedThirdContent = List.of();
 
         Page<PendingSportsCenterResponse> firstPage = assertDoesNotThrow(
@@ -175,11 +182,11 @@ public class AdminSportsCenterServiceIntegrationTest {
     @Test
     public void shouldReturnEmptyPageWhenNoPendingCentersExist() {
         UUID id = UUID.randomUUID();
-        String name = "Center", city = "Moscow", address = "Lenina 1", phone = "+79001234567";
+        String name = "Center", address = "Lenina 1", phone = "+79001234567";
         jdbcTemplate.update("""
-                INSERT INTO sports_center (id, name, city, address, phone, approved)
+                INSERT INTO sports_center (id, name, city_id, address, phone, approved)
                 VALUES (?, ?, ?, ?, ?, true)
-                """, id, name, city, address, phone);
+                """, id, name, moscowId(), address, phone);
         List<PendingSportsCenterResponse> expectedContent = List.of();
         long expectedTotalElements = 0;
         int expectedTotalPages = 0;
@@ -211,7 +218,7 @@ public class AdminSportsCenterServiceIntegrationTest {
         Long userId = headAdmin();
         SportsCenter center = sportsCenter(userId, false);
         CenterState expectedState = new CenterState(center.version() + 1, true, userId,
-                "Center", "Moscow", "Lenina 1", "+79001234567");
+                "Center", moscowId(), "Lenina 1", "+79001234567");
 
         assertDoesNotThrow(() -> adminSportsCenterService.approve(center.id(), center.version(), userId));
 
@@ -223,7 +230,7 @@ public class AdminSportsCenterServiceIntegrationTest {
         Long userId = headAdmin();
         SportsCenter center = sportsCenter(userId, true);
         CenterState expectedState = new CenterState(center.version(), true, userId,
-                "Center", "Moscow", "Lenina 1", "+79001234567");
+                "Center", moscowId(), "Lenina 1", "+79001234567");
 
         assertDoesNotThrow(() -> adminSportsCenterService.approve(center.id(), center.version(), userId));
 
@@ -232,8 +239,8 @@ public class AdminSportsCenterServiceIntegrationTest {
 
     private AdminSportsCenterResponse sportsCenterWithCourtsAndPhotos(boolean approved) {
         Long ownerId = appUserRepository.save(new AppUserEntity("owner", "encoded-password")).getId();
-        String name = "Center", city = "Moscow", address = "Lenina 1", phone = "+79001234567";
-        SportsCenterEntity sportsCenter = new SportsCenterEntity(name, city, address, phone);
+        String name = "Center", address = "Lenina 1", phone = "+79001234567";
+        SportsCenterEntity sportsCenter = new SportsCenterEntity(name, moscowEntity(), address, phone);
         sportsCenter.setOwnerId(ownerId);
         if (approved) {
             sportsCenter.approve();
@@ -310,7 +317,7 @@ public class AdminSportsCenterServiceIntegrationTest {
                 courtMaterial2, courtLighting2, courtHeight2, courtMarking2, List.of(expectedPhoto2));
         List<Court> expectedCourts = List.of(expectedCourt1, expectedCourt2);
         return new AdminSportsCenterResponse(sportsCenterId, expectedVersion,
-                approved, ownerId, name, city, address, expectedWeekSchedule, phone, expectedCourts);
+                approved, ownerId, name, moscowResponse(), address, expectedWeekSchedule, phone, expectedCourts);
     }
 
     private Long headAdmin() {
@@ -320,7 +327,7 @@ public class AdminSportsCenterServiceIntegrationTest {
     }
 
     private SportsCenter sportsCenter(Long ownerId, boolean approved) {
-        SportsCenterEntity center = new SportsCenterEntity("Center", "Moscow", "Lenina 1", "+79001234567");
+        SportsCenterEntity center = new SportsCenterEntity("Center", moscowEntity(), "Lenina 1", "+79001234567");
         center.setOwnerId(ownerId);
         if (approved) {
             center.approve();
@@ -334,18 +341,18 @@ public class AdminSportsCenterServiceIntegrationTest {
             schedule.put(day.getDayOfWeek(), new DayScheduleDayOff(day.getId()));
         }
         return new SportsCenter(center.getId(), center.getVersion(), approved, ownerId,
-                "Center", "Moscow", "Lenina 1", new WeekSchedule(schedule), "+79001234567", List.of());
+                "Center", moscow(), "Lenina 1", new WeekSchedule(schedule), "+79001234567", List.of());
     }
 
     private CenterState centerState(UUID centerId) {
         return jdbcTemplate.queryForObject("""
-                SELECT version, approved, owner_id, name, city, address, phone
+                SELECT version, approved, owner_id, name, city_id, address, phone
                 FROM sports_center WHERE id = ?
                 """, (row, rowNumber) -> new CenterState(row.getLong("version"), row.getBoolean("approved"),
-                row.getLong("owner_id"), row.getString("name"), row.getString("city"),
+                row.getLong("owner_id"), row.getString("name"), row.getObject("city_id", UUID.class),
                 row.getString("address"), row.getString("phone")), centerId);
     }
 
     private record CenterState(long version, boolean approved, Long ownerId, String name,
-                               String city, String address, String phone) {}
+                               UUID cityId, String address, String phone) {}
 }

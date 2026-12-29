@@ -13,6 +13,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
+import static com.example.opencourt.cities.CityFixtures.moscowEntity;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.Mockito.verify;
@@ -31,8 +32,10 @@ public class CenterAdminRoleCleanupStrategyTest {
     public void shouldRemoveUserFromEveryReturnedCenter() {
         Long userId = 4L, expectedOwnerId1 = 4L, expectedOwnerId2 = 5L;
         Set<Long> expectedAdminIds1 = Set.of(5L, 6L), expectedAdminIds2 = Set.of(6L);
-        SportsCenterEntity sportsCenter1 = new SportsCenterEntity("Court 1", "Moscow", "Lenina 1", "+79991234567");
-        SportsCenterEntity sportsCenter2 = new SportsCenterEntity("Court 2", "Moscow", "Lenina 2", "+79991234568");
+        SportsCenterEntity sportsCenter1 =
+                new SportsCenterEntity("Court 1", moscowEntity(), "Lenina 1", "+79991234567");
+        SportsCenterEntity sportsCenter2 =
+                new SportsCenterEntity("Court 2", moscowEntity(), "Lenina 2", "+79991234568");
         sportsCenter1.setOwnerId(expectedOwnerId1);
         sportsCenter2.setOwnerId(expectedOwnerId2);
         ReflectionTestUtils.setField(sportsCenter1, "adminIds", new HashSet<>(Set.of(4L, 5L, 6L)));

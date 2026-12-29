@@ -1,5 +1,8 @@
 package com.example.opencourt.sportscenters.mapper;
 
+import com.example.opencourt.cities.mapper.CityMapper;
+import com.example.opencourt.cities.model.City;
+import com.example.opencourt.cities.persistence.CityEntity;
 import com.example.opencourt.sportscenters.controller.request.create.*;
 import com.example.opencourt.sportscenters.model.*;
 import com.example.opencourt.sportscenters.persistence.CourtEntity;
@@ -20,6 +23,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+import static com.example.opencourt.cities.CityFixtures.moscow;
+import static com.example.opencourt.cities.CityFixtures.moscowEntity;
+import static com.example.opencourt.cities.CityFixtures.moscowId;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
@@ -30,6 +36,9 @@ public class SportsCenterMapperTest {
 
     @Mock
     private CourtMapper courtMapper;
+
+    @Mock
+    private CityMapper cityMapper;
 
     @InjectMocks
     private SportsCenterMapper sportsCenterMapper;
@@ -82,7 +91,8 @@ public class SportsCenterMapperTest {
 
     @Test
     public void shouldMapCreateSportsCenterRequestToModelWhenAllGood() {
-        String sportsCenterName = "Center", sportsCenterCity = "Moscow", sportsCenterAddress = "Lenina 1";
+        City sportsCenterCity = moscow();
+        String sportsCenterName = "Center", sportsCenterAddress = "Lenina 1";
         String sportsCenterPhone = "+79001234589";
         DayScheduleData dayScheduleData = createDayScheduleData();
         List<CreateDayScheduleRequest> weekScheduleRequests = dayScheduleData.dayScheduleRequests;
@@ -91,7 +101,7 @@ public class SportsCenterMapperTest {
         List<CreateCourtRequest> courtRequests = courtsData.courtRequests;
         List<Court> courtModels = courtsData.courtModels;
         CreateSportsCenterRequest sportsCenterRequest = new CreateSportsCenterRequest(
-                sportsCenterName, sportsCenterCity, sportsCenterAddress, weekScheduleRequests, sportsCenterPhone,
+                sportsCenterName, moscowId(), sportsCenterAddress, weekScheduleRequests, sportsCenterPhone,
                 courtRequests);
         Map<UUID, PreparedPhotoMetadata> metadataByTempId = Map.of();
 
@@ -104,7 +114,7 @@ public class SportsCenterMapperTest {
         when(courtMapper.toModel(courtRequests.get(1), metadataByTempId)).thenReturn(courtModels.get(1));
 
         SportsCenter sportsCenter = assertDoesNotThrow(
-                () -> sportsCenterMapper.toModel(sportsCenterRequest, metadataByTempId, 5L));
+                () -> sportsCenterMapper.toModel(sportsCenterRequest, sportsCenterCity, metadataByTempId, 5L));
 
         for (int i = 0; i < 7; i++) {
             CreateDayScheduleRequest dayScheduleRequest = weekScheduleRequests.get(i);
@@ -112,6 +122,7 @@ public class SportsCenterMapperTest {
         }
         verify(courtMapper).toModel(courtRequests.get(0), metadataByTempId);
         verify(courtMapper).toModel(courtRequests.get(1), metadataByTempId);
+        verifyNoInteractions(cityMapper);
         verifyNoMoreInteractions(dayScheduleMapper, courtMapper);
 
         assertNull(sportsCenter.id());
@@ -126,14 +137,14 @@ public class SportsCenterMapperTest {
 
     @Test
     public void shouldMapCreateSportsCenterToModelWithEmptyWeekSchedule() {
-        String sportsCenterName = "Center", sportsCenterCity = "Moscow", sportsCenterAddress = "Lenina 1";
+        String sportsCenterName = "Center", sportsCenterAddress = "Lenina 1";
         String sportsCenterPhone = "+79001234589";
 
         CourtsData courtsData = createCourtsData();
         List<CreateCourtRequest> courtRequests = courtsData.courtRequests;
         List<Court> courtModels = courtsData.courtModels;
         CreateSportsCenterRequest sportsCenterRequest = new CreateSportsCenterRequest(
-                sportsCenterName, sportsCenterCity, sportsCenterAddress, List.of(), sportsCenterPhone,
+                sportsCenterName, moscowId(), sportsCenterAddress, List.of(), sportsCenterPhone,
                 courtRequests);
         Map<UUID, PreparedPhotoMetadata> metadataByTempId = Map.of();
 
@@ -141,7 +152,7 @@ public class SportsCenterMapperTest {
         when(courtMapper.toModel(courtRequests.get(1), metadataByTempId)).thenReturn(courtModels.get(1));
 
         SportsCenter sportsCenter = assertDoesNotThrow(
-                () -> sportsCenterMapper.toModel(sportsCenterRequest, metadataByTempId, 5L));
+                () -> sportsCenterMapper.toModel(sportsCenterRequest, moscow(), metadataByTempId, 5L));
 
         verify(courtMapper).toModel(courtRequests.get(0), metadataByTempId);
         verify(courtMapper).toModel(courtRequests.get(1), metadataByTempId);
@@ -165,14 +176,14 @@ public class SportsCenterMapperTest {
         DaySchedule mondayModel = dayScheduleData.dayScheduleMap.get(DayOfWeek.MONDAY);
         List<CreateDayScheduleRequest> weekScheduleRequests = List.of(mondayRequest);
         CreateSportsCenterRequest sportsCenterRequest = new CreateSportsCenterRequest(
-                "Center", "Moscow", "Lenina 1", weekScheduleRequests,
+                "Center", moscowId(), "Lenina 1", weekScheduleRequests,
                 "+79001234589", List.of());
         Map<UUID, PreparedPhotoMetadata> metadataByTempId = Map.of();
 
         when(dayScheduleMapper.toModel(mondayRequest)).thenReturn(mondayModel);
 
         SportsCenter sportsCenter = assertDoesNotThrow(
-                () -> sportsCenterMapper.toModel(sportsCenterRequest, metadataByTempId, 5L));
+                () -> sportsCenterMapper.toModel(sportsCenterRequest, moscow(), metadataByTempId, 5L));
 
         verify(dayScheduleMapper).toModel(mondayRequest);
         verifyNoMoreInteractions(dayScheduleMapper);
@@ -212,7 +223,9 @@ public class SportsCenterMapperTest {
         CourtEntity courtEntity1 = new CourtEntity();
         CourtEntity courtEntity2 = new CourtEntity();
         List<CourtEntity> courtEntityList = List.of(courtEntity1, courtEntity2);
-        String sportsCenterName = "Center", sportsCenterCity = "Moscow";
+        String sportsCenterName = "Center";
+        City sportsCenterCity = moscow();
+        CityEntity cityEntity = moscowEntity();
         String sportsCenterAddress = "Lenina 1", sportsCenterPhone = "+79001234589";
         SportsCenter sportsCenterModel = new SportsCenter(null, null, false, 5L, sportsCenterName, sportsCenterCity,
                 sportsCenterAddress, new WeekSchedule(dayScheduleModels), sportsCenterPhone,
@@ -224,6 +237,7 @@ public class SportsCenterMapperTest {
             when(dayScheduleMapper.toEntity(same(dayOfWeek), same(dayScheduleModel),
                     any(SportsCenterEntity.class))).thenReturn(dayScheduleEntity);
         }
+        when(cityMapper.toEntity(sportsCenterCity)).thenReturn(cityEntity);
         when(courtMapper.toEntity(same(courtModel1), any(SportsCenterEntity.class))).thenReturn(courtEntity1);
         when(courtMapper.toEntity(same(courtModel2), any(SportsCenterEntity.class))).thenReturn(courtEntity2);
 
@@ -234,6 +248,7 @@ public class SportsCenterMapperTest {
             verify(dayScheduleMapper).toEntity(same(dayOfWeek), same(dayScheduleModels.get(dayOfWeek)),
                     same(sportsCenterEntity));
         }
+        verify(cityMapper).toEntity(same(sportsCenterCity));
         verify(courtMapper).toEntity(same(courtModel1), same(sportsCenterEntity));
         verify(courtMapper).toEntity(same(courtModel2), same(sportsCenterEntity));
         verifyNoMoreInteractions(dayScheduleMapper, courtMapper);
@@ -241,7 +256,7 @@ public class SportsCenterMapperTest {
         assertNull(sportsCenterEntity.getId());
         assertEquals(5L, sportsCenterEntity.getOwnerId());
         assertEquals(sportsCenterName, sportsCenterEntity.getName());
-        assertEquals(sportsCenterCity, sportsCenterEntity.getCity());
+        assertSame(cityEntity, sportsCenterEntity.getCity());
         assertEquals(sportsCenterAddress, sportsCenterEntity.getAddress());
         assertEquals(sportsCenterPhone, sportsCenterEntity.getPhone());
         assertEquals(DayOfWeek.values().length, sportsCenterEntity.getWeekSchedule().size());
@@ -258,10 +273,12 @@ public class SportsCenterMapperTest {
     public void shouldMapSportsCenterEntityToModelWithDaysCourtsAndId() {
         UUID sportsCenterId = UUID.randomUUID();
         Long sportsCenterVersion = 1L;
-        String sportsCenterName = "Center", sportsCenterCity = "Moscow";
+        String sportsCenterName = "Center";
+        City sportsCenterCity = moscow();
+        CityEntity cityEntity = moscowEntity();
         String sportsCenterAddress = "Lenina 1", sportsCenterPhone = "+79001234589";
         SportsCenterEntity sportsCenterEntity = new SportsCenterEntity(
-                sportsCenterName, sportsCenterCity, sportsCenterAddress, sportsCenterPhone);
+                sportsCenterName, cityEntity, sportsCenterAddress, sportsCenterPhone);
         ReflectionTestUtils.setField(sportsCenterEntity, "id", sportsCenterId);
         ReflectionTestUtils.setField(sportsCenterEntity, "version", sportsCenterVersion);
         sportsCenterEntity.approve();
@@ -286,6 +303,7 @@ public class SportsCenterMapperTest {
                 null, null, null, null, null, null, List.of());
         Court courtModel2 = new Court(UUID.randomUUID(), "Court 2", (short) 2,
                 null, null, null, null, null, null, List.of());
+        when(cityMapper.toModel(cityEntity)).thenReturn(sportsCenterCity);
         when(courtMapper.toModel(courtEntity1)).thenReturn(courtModel1);
         when(courtMapper.toModel(courtEntity2)).thenReturn(courtModel2);
         SportsCenter expectedSportsCenter = new SportsCenter(sportsCenterId, sportsCenterVersion, true, 5L,
@@ -297,6 +315,7 @@ public class SportsCenterMapperTest {
         for (DayScheduleEntity dayScheduleEntity : dayScheduleEntities.values()) {
             verify(dayScheduleMapper).toModel(same(dayScheduleEntity));
         }
+        verify(cityMapper).toModel(same(cityEntity));
         verify(courtMapper).toModel(same(courtEntity1));
         verify(courtMapper).toModel(same(courtEntity2));
         verifyNoMoreInteractions(dayScheduleMapper, courtMapper);

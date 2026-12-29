@@ -1,5 +1,7 @@
 package com.example.opencourt.sportscenters.model;
 
+import com.example.opencourt.cities.model.City;
+
 import java.util.*;
 import java.util.regex.Pattern;
 
@@ -14,7 +16,7 @@ public record SportsCenter(
 
         String name,
 
-        String city,
+        City city,
 
         String address,
 
@@ -25,12 +27,11 @@ public record SportsCenter(
         List<Court> courts
 ) {
     private static final int MAX_NAME_LENGTH = 256;
-    private static final int MAX_CITY_LENGTH = 32;
     private static final int MAX_ADDRESS_LENGTH = 256;
     private static final int MAX_COURTS = 20;
     private static final Pattern PATTERN_PHONE = Pattern.compile("\\+7\\d{10}");
 
-    public SportsCenter(UUID id, Long version, boolean approved, Long ownerId, String name, String city, String address,
+    public SportsCenter(UUID id, Long version, boolean approved, Long ownerId, String name, City city, String address,
                         WeekSchedule weekSchedule, String phone, List<Court> courts) {
         this.id = id;
         this.version = version;
@@ -38,7 +39,7 @@ public record SportsCenter(
         this.ownerId = ownerId;
         checkValidString(name, "Name", MAX_NAME_LENGTH);
         this.name = name;
-        checkValidString(city, "City", MAX_CITY_LENGTH);
+        checkValidCity(city);
         this.city = city;
         checkValidString(address, "Address", MAX_ADDRESS_LENGTH);
         this.address = address;
@@ -65,6 +66,12 @@ public record SportsCenter(
         if (checkString.length() > maxLength) {
             throw new IllegalArgumentException(
                     String.format("%s of center must not be longer than %d characters", stringName, maxLength));
+        }
+    }
+
+    private void checkValidCity(City checkCity) {
+        if (checkCity == null) {
+            throw new IllegalArgumentException("City of center must not be null");
         }
     }
 
