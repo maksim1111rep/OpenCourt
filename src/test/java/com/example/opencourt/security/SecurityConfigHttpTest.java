@@ -76,6 +76,8 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Stream;
 
+import static com.example.opencourt.cities.CityFixtures.moscow;
+import static com.example.opencourt.cities.CityFixtures.moscowId;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -708,12 +710,14 @@ public class SecurityConfigHttpTest {
         SportsCenter sportsCenter = mock(SportsCenter.class);
         when(sportsCenter.id()).thenReturn(sportsCenterId);
         when(sportsCenter.name()).thenReturn(sportsCenterName);
+        when(sportsCenter.city()).thenReturn(moscow());
         when(sportsCenterService.get(sportsCenterId)).thenReturn(Optional.of(sportsCenter));
 
         assertDoesNotThrow(() -> mockMvc.perform(get("/sports-centers/{id}", sportsCenterId)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(sportsCenterId.toString()))
-                .andExpect(jsonPath("$.name").value(sportsCenterName));
+                .andExpect(jsonPath("$.name").value(sportsCenterName))
+                .andExpect(jsonPath("$.city.name").value(moscow().name()));
 
         verify(sportsCenterService).get(sportsCenterId);
     }
@@ -917,6 +921,7 @@ public class SecurityConfigHttpTest {
         AppUserEntity user = new AppUserEntity(userId, "user" + userId, "encoded-password", roles);
         String accessToken = accessTokenForActiveSession(user);
         SportsCenter createdCenter = mock(SportsCenter.class);
+        when(createdCenter.city()).thenReturn(moscow());
         MockPart metadataPart = createMetadataPart();
         when(appUserRepository.findByIdForShare(userId)).thenReturn(Optional.of(user));
         when(sportsCenterService.create(any(), any(), anyLong())).thenReturn(createdCenter);
@@ -938,6 +943,7 @@ public class SecurityConfigHttpTest {
         AppUserEntity centerAdmin = new AppUserEntity(userId, "user5", "encoded-password", remainingRoles);
         String accessToken = accessTokenForActiveSession(creator);
         SportsCenter createdCenter = mock(SportsCenter.class);
+        when(createdCenter.city()).thenReturn(moscow());
         when(appUserRepository.findByIdForShare(userId))
                 .thenReturn(Optional.of(creator))
                 .thenReturn(Optional.of(centerAdmin));
@@ -995,8 +1001,10 @@ public class SecurityConfigHttpTest {
         when(appUserRepository.findByIdForShare(userId)).thenReturn(Optional.of(user));
         when(versionEntityTagCodec.parseVersion(ENTITY_TAG)).thenReturn(EXPECTED_VERSION);
         if (method.equals("PATCH")) {
+            SportsCenter sportsCenter = mock(SportsCenter.class);
+            when(sportsCenter.city()).thenReturn(moscow());
             when(sportsCenterService.patch(eq(sportsCenterId), any(), any(), eq(EXPECTED_VERSION), eq(5L)))
-                    .thenReturn(mock(SportsCenter.class));
+                    .thenReturn(sportsCenter);
         }
 
         assertDoesNotThrow(() -> mockMvc.perform(sportsCenterRequest(method, sportsCenterId)
@@ -1022,8 +1030,10 @@ public class SecurityConfigHttpTest {
                 .thenReturn(Optional.of(centerAdmin));
         when(versionEntityTagCodec.parseVersion(ENTITY_TAG)).thenReturn(EXPECTED_VERSION);
         if (method.equals("PATCH")) {
+            SportsCenter sportsCenter = mock(SportsCenter.class);
+            when(sportsCenter.city()).thenReturn(moscow());
             when(sportsCenterService.patch(eq(sportsCenterId), any(), any(), eq(EXPECTED_VERSION), eq(5L)))
-                    .thenReturn(mock(SportsCenter.class));
+                    .thenReturn(sportsCenter);
         }
 
         assertDoesNotThrow(() -> mockMvc.perform(sportsCenterRequest(method, sportsCenterId)
@@ -1080,6 +1090,7 @@ public class SecurityConfigHttpTest {
     public void shouldAllowHeadRequestForExistingSportsCenterWithoutToken() throws Exception {
         UUID sportsCenterId = UUID.randomUUID();
         SportsCenter sportsCenter = mock(SportsCenter.class);
+        when(sportsCenter.city()).thenReturn(moscow());
         when(sportsCenterService.get(sportsCenterId)).thenReturn(Optional.of(sportsCenter));
 
         assertDoesNotThrow(() -> mockMvc.perform(head("/sports-centers/{id}", sportsCenterId)))
@@ -1180,7 +1191,7 @@ public class SecurityConfigHttpTest {
                 .map(day -> new CreateDayScheduleRequest(day, DayType.DAY_OFF, List.of()))
                 .toList();
         CreateSportsCenterRequest request = new CreateSportsCenterRequest(
-                "Center", "Moscow", "Lenina 1", weekSchedule, "+79001234567", List.of());
+                "Center", moscowId(), "Lenina 1", weekSchedule, "+79001234567", List.of());
         MockPart metadataPart = new MockPart("metadata", objectMapper.writeValueAsBytes(request));
         metadataPart.getHeaders().setContentType(MediaType.APPLICATION_JSON);
         return metadataPart;
