@@ -11,6 +11,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.Set;
 
+import static com.example.opencourt.cities.CityFixtures.moscowEntity;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -24,7 +25,7 @@ public class CenterCreatorDeletionAccessRuleTest {
         Long userId = 5L;
         AppUserEntity user = new AppUserEntity(userId, "creator", "encoded-password",
                 Set.of(UserRole.USER, UserRole.CENTER_CREATOR));
-        SportsCenterEntity sportsCenter = new SportsCenterEntity("Court", "Moscow", "Lenina 1", "+79991234567");
+        SportsCenterEntity sportsCenter = new SportsCenterEntity("Court", moscowEntity(), "Lenina 1", "+79991234567");
         sportsCenter.setOwnerId(userId);
 
         boolean allowed = assertDoesNotThrow(() -> rule.allows(user, sportsCenter));
@@ -38,7 +39,7 @@ public class CenterCreatorDeletionAccessRuleTest {
     public void shouldRejectDeletionWhenUserDoesNotOwnCenter(Long ownerId) {
         AppUserEntity user = new AppUserEntity(5L, "creator", "encoded-password",
                 Set.of(UserRole.USER, UserRole.CENTER_CREATOR));
-        SportsCenterEntity sportsCenter = new SportsCenterEntity("Court", "Moscow", "Lenina 1", "+79991234567");
+        SportsCenterEntity sportsCenter = new SportsCenterEntity("Court", moscowEntity(), "Lenina 1", "+79991234567");
         sportsCenter.setOwnerId(ownerId);
 
         boolean allowed = assertDoesNotThrow(() -> rule.allows(user, sportsCenter));
@@ -52,7 +53,7 @@ public class CenterCreatorDeletionAccessRuleTest {
         Long userId = 5L;
         AppUserEntity user = new AppUserEntity(userId, "user", "encoded-password", Set.of(UserRole.USER));
         user.addRole(role);
-        SportsCenterEntity sportsCenter = new SportsCenterEntity("Court", "Moscow", "Lenina 1", "+79991234567");
+        SportsCenterEntity sportsCenter = new SportsCenterEntity("Court", moscowEntity(), "Lenina 1", "+79991234567");
         sportsCenter.setOwnerId(userId);
 
         boolean allowed = assertDoesNotThrow(() -> rule.allows(user, sportsCenter));
