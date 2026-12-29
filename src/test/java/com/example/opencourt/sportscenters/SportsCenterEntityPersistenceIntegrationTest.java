@@ -1,5 +1,6 @@
 package com.example.opencourt.sportscenters;
 
+import com.example.opencourt.cities.persistence.CityEntity;
 import com.example.opencourt.sportscenters.model.CourtConfiguration;
 import com.example.opencourt.sportscenters.model.CourtMarking;
 import com.example.opencourt.sportscenters.model.CourtMaterial;
@@ -26,6 +27,8 @@ import java.time.LocalTime;
 import java.util.List;
 import java.util.UUID;
 
+import static com.example.opencourt.cities.CityFixtures.moscowEntity;
+import static com.example.opencourt.cities.CityFixtures.moscowId;
 import static org.junit.jupiter.api.Assertions.*;
 
 @Testcontainers
@@ -56,8 +59,9 @@ public class SportsCenterEntityPersistenceIntegrationTest {
 
     private PersistedTestData fillDatabaseAndClearEntityManager() {
         // Создаю спортивный центр
-        String nameCenter = "Center 1", cityCenter = "Moscow", addressCenter = "Lenina 1", phoneCenter = "+79123457890";
-        SportsCenterEntity sportsCenter = new SportsCenterEntity(nameCenter, cityCenter, addressCenter, phoneCenter);
+        String nameCenter = "Center 1", addressCenter = "Lenina 1", phoneCenter = "+79123457890";
+        SportsCenterEntity sportsCenter =
+                new SportsCenterEntity(nameCenter, moscowEntity(), addressCenter, phoneCenter);
 
         // Создаю рабочий день для центра
         DayScheduleEntity workDay = new DayScheduleEntity(sportsCenter, DayOfWeek.MONDAY, DayType.WORK_DAY);
@@ -104,6 +108,11 @@ public class SportsCenterEntityPersistenceIntegrationTest {
         assertEquals(savedSportsCenter.getId(), loadedSportsCenter.getId());
         assertEquals(savedSportsCenter.getName(), loadedSportsCenter.getName());
         assertFalse(loadedSportsCenter.isApproved());
+        CityEntity loadedCity = loadedSportsCenter.getCity();
+        assertEquals(moscowId(), loadedCity.getId());
+        assertEquals("Москва", loadedCity.getName());
+        assertEquals("Москва", loadedCity.getRegion());
+        assertEquals(13_010_112, loadedCity.getPopulation());
 
         // Проверка связи центра с расписанием и их равенство
         List<DayScheduleEntity> checkWeekSchedule = loadedSportsCenter.getWeekSchedule();
@@ -181,5 +190,6 @@ public class SportsCenterEntityPersistenceIntegrationTest {
         assertNull(entityManager.find(TimeRangeEntity.class, persistedTestData.timeRangeId));
         assertNull(entityManager.find(CourtEntity.class, persistedTestData.courtId));
         assertNull(entityManager.find(PhotoEntity.class, persistedTestData.photoId));
+        assertNotNull(entityManager.find(CityEntity.class, moscowId()));
     }
 }

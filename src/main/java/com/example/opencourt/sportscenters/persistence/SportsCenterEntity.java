@@ -1,5 +1,6 @@
 package com.example.opencourt.sportscenters.persistence;
 
+import com.example.opencourt.cities.persistence.CityEntity;
 import jakarta.persistence.*;
 
 import java.util.ArrayList;
@@ -19,8 +20,9 @@ public class SportsCenterEntity {
     @Column(name = "name", nullable = false, length = 256)
     private String name;
 
-    @Column(name = "city", nullable = false, length = 32)
-    private String city;
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "city_id", nullable = false)
+    private CityEntity city;
 
     @Column(name = "address", nullable = false, length = 256)
     private String address;
@@ -58,7 +60,7 @@ public class SportsCenterEntity {
 
     public SportsCenterEntity() {}
 
-    public SportsCenterEntity(String name, String city, String address, String phone) {
+    public SportsCenterEntity(String name, CityEntity city, String address, String phone) {
         this.name = name;
         this.city = city;
         this.address = address;
@@ -73,7 +75,7 @@ public class SportsCenterEntity {
         return name;
     }
 
-    public String getCity() {
+    public CityEntity getCity() {
         return city;
     }
 
@@ -125,7 +127,7 @@ public class SportsCenterEntity {
         this.name = name;
     }
 
-    public void setCity(String city) {
+    public void setCity(CityEntity city) {
         this.city = city;
     }
 

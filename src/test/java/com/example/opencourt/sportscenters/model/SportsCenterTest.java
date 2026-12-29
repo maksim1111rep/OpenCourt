@@ -1,5 +1,6 @@
 package com.example.opencourt.sportscenters.model;
 
+import com.example.opencourt.cities.model.City;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -7,6 +8,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import java.time.DayOfWeek;
 import java.util.*;
 
+import static com.example.opencourt.cities.CityFixtures.moscow;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -17,7 +19,7 @@ public class SportsCenterTest {
     @Test
     public void shouldThrowIllegalArgumentExceptionWhenNullName() {
         IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
-                () -> createSportsCenter(null, "Moscow", "Lenina 1", createWeekSchedule(), VALID_PHONE, List.of()));
+                () -> createSportsCenter(null, moscow(), "Lenina 1", createWeekSchedule(), VALID_PHONE, List.of()));
 
         assertEquals("Name of center must not be null", exception.getMessage());
     }
@@ -26,7 +28,7 @@ public class SportsCenterTest {
     @ValueSource(strings = {"", " ", "   ", "\n", "\r", "\n\r\n"})
     public void shouldThrowIllegalArgumentExceptionWhenBlankName(String name) {
         IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
-                () -> createSportsCenter(name, "Moscow", "Lenina 1", createWeekSchedule(), VALID_PHONE, List.of()));
+                () -> createSportsCenter(name, moscow(), "Lenina 1", createWeekSchedule(), VALID_PHONE, List.of()));
 
         assertEquals("Name of center must not be blank", exception.getMessage());
     }
@@ -36,7 +38,7 @@ public class SportsCenterTest {
         String name = "a".repeat(257);
 
         IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
-                () -> createSportsCenter(name, "Moscow", "Lenina 1", createWeekSchedule(), VALID_PHONE, List.of()));
+                () -> createSportsCenter(name, moscow(), "Lenina 1", createWeekSchedule(), VALID_PHONE, List.of()));
 
         assertEquals("Name of center must not be longer than 256 characters", exception.getMessage());
     }
@@ -45,7 +47,7 @@ public class SportsCenterTest {
     public void shouldCreateSportsCenterWhenNameHas256Characters() {
         String name = "a".repeat(256);
 
-        assertDoesNotThrow(() -> createSportsCenter(name, "Moscow", "Lenina 1", createWeekSchedule(), VALID_PHONE,
+        assertDoesNotThrow(() -> createSportsCenter(name, moscow(), "Lenina 1", createWeekSchedule(), VALID_PHONE,
                 List.of()));
     }
 
@@ -57,37 +59,10 @@ public class SportsCenterTest {
         assertEquals("City of center must not be null", exception.getMessage());
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"", " ", "   ", "\n", "\r", "\n\r\n"})
-    public void shouldThrowIllegalArgumentExceptionWhenBlankCity(String city) {
-        IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
-                () -> createSportsCenter("Center", city, "Lenina 1", createWeekSchedule(), VALID_PHONE, List.of()));
-
-        assertEquals("City of center must not be blank", exception.getMessage());
-    }
-
-    @Test
-    public void shouldThrowIllegalArgumentExceptionWhenCityIsLongerThan32Characters() {
-        String city = "a".repeat(33);
-
-        IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
-                () -> createSportsCenter("Center", city, "Lenina 1", createWeekSchedule(), VALID_PHONE, List.of()));
-
-        assertEquals("City of center must not be longer than 32 characters", exception.getMessage());
-    }
-
-    @Test
-    public void shouldCreateSportsCenterWhenCityHas32Characters() {
-        String city = "a".repeat(32);
-
-        assertDoesNotThrow(() -> createSportsCenter("Center", city, "Lenina 1", createWeekSchedule(), VALID_PHONE,
-                List.of()));
-    }
-
     @Test
     public void shouldThrowIllegalArgumentExceptionWhenNullAddress() {
         IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
-                () -> createSportsCenter("Center", "Moscow", null, createWeekSchedule(), VALID_PHONE, List.of()));
+                () -> createSportsCenter("Center", moscow(), null, createWeekSchedule(), VALID_PHONE, List.of()));
 
         assertEquals("Address of center must not be null", exception.getMessage());
     }
@@ -96,7 +71,7 @@ public class SportsCenterTest {
     @ValueSource(strings = {"", " ", "   ", "\n", "\r", "\n\r\n"})
     public void shouldThrowIllegalArgumentExceptionWhenBlankAddress(String address) {
         IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
-                () -> createSportsCenter("Center", "Moscow", address, createWeekSchedule(), VALID_PHONE, List.of()));
+                () -> createSportsCenter("Center", moscow(), address, createWeekSchedule(), VALID_PHONE, List.of()));
 
         assertEquals("Address of center must not be blank", exception.getMessage());
     }
@@ -106,7 +81,7 @@ public class SportsCenterTest {
         String address = "a".repeat(257);
 
         IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
-                () -> createSportsCenter("Center", "Moscow", address, createWeekSchedule(), VALID_PHONE, List.of()));
+                () -> createSportsCenter("Center", moscow(), address, createWeekSchedule(), VALID_PHONE, List.of()));
 
         assertEquals("Address of center must not be longer than 256 characters", exception.getMessage());
     }
@@ -115,14 +90,14 @@ public class SportsCenterTest {
     public void shouldCreateSportsCenterWhenAddressHas256Characters() {
         String address = "a".repeat(256);
 
-        assertDoesNotThrow(() -> createSportsCenter("Center", "Moscow", address, createWeekSchedule(), VALID_PHONE,
+        assertDoesNotThrow(() -> createSportsCenter("Center", moscow(), address, createWeekSchedule(), VALID_PHONE,
                 List.of()));
     }
 
     @Test
     public void shouldThrowIllegalArgumentExceptionWhenNullWeekSchedule() {
         IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
-                () -> createSportsCenter("Center", "Moscow", "Lenina 1", null, VALID_PHONE, List.of()));
+                () -> createSportsCenter("Center", moscow(), "Lenina 1", null, VALID_PHONE, List.of()));
 
         assertEquals("Week schedule must not be null", exception.getMessage());
     }
@@ -130,7 +105,7 @@ public class SportsCenterTest {
     @Test
     public void shouldThrowIllegalArgumentExceptionWhenNullPhone() {
         IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
-                () -> createSportsCenter("Center", "Moscow", "Lenina 1", createWeekSchedule(), null, List.of()));
+                () -> createSportsCenter("Center", moscow(), "Lenina 1", createWeekSchedule(), null, List.of()));
 
         assertEquals("Phone must not be null", exception.getMessage());
     }
@@ -149,7 +124,7 @@ public class SportsCenterTest {
     })
     public void shouldThrowIllegalArgumentExceptionWhenPhoneHasInvalidFormat(String phone) {
         IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
-                () -> createSportsCenter("Center", "Moscow", "Lenina 1", createWeekSchedule(), phone, List.of()));
+                () -> createSportsCenter("Center", moscow(), "Lenina 1", createWeekSchedule(), phone, List.of()));
 
         assertEquals("Phone must be like +7XXXXXXXXXX", exception.getMessage());
     }
@@ -157,7 +132,7 @@ public class SportsCenterTest {
     @Test
     public void shouldThrowIllegalArgumentExceptionWhenNullListCourts() {
         IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
-                () -> createSportsCenter("Center", "Moscow", "Lenina 1", createWeekSchedule(), VALID_PHONE, null));
+                () -> createSportsCenter("Center", moscow(), "Lenina 1", createWeekSchedule(), VALID_PHONE, null));
 
         assertEquals("List must not be null", exception.getMessage());
     }
@@ -168,7 +143,7 @@ public class SportsCenterTest {
         courts.add(null);
 
         IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
-                () -> createSportsCenter("Center", "Moscow", "Lenina 1", createWeekSchedule(), VALID_PHONE, courts));
+                () -> createSportsCenter("Center", moscow(), "Lenina 1", createWeekSchedule(), VALID_PHONE, courts));
 
         assertEquals("Court in the list must not be null", exception.getMessage());
     }
@@ -180,7 +155,7 @@ public class SportsCenterTest {
                 createCourt(UUID.randomUUID(), "Central", (short) 2));
 
         IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
-                () -> createSportsCenter("Center", "Moscow", "Lenina 1", createWeekSchedule(), VALID_PHONE, courts));
+                () -> createSportsCenter("Center", moscow(), "Lenina 1", createWeekSchedule(), VALID_PHONE, courts));
 
         assertEquals("Name of courts must be unique for sports center", exception.getMessage());
     }
@@ -192,7 +167,7 @@ public class SportsCenterTest {
                 createCourt(UUID.randomUUID(), "  central court  ", (short) 2));
 
         IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
-                () -> createSportsCenter("Center", "Moscow", "Lenina 1", createWeekSchedule(), VALID_PHONE, courts));
+                () -> createSportsCenter("Center", moscow(), "Lenina 1", createWeekSchedule(), VALID_PHONE, courts));
 
         assertEquals("Name of courts must be unique for sports center", exception.getMessage());
     }
@@ -203,7 +178,7 @@ public class SportsCenterTest {
                 List.of(createCourt(UUID.randomUUID(), "First", (short) 1),
                         createCourt(UUID.randomUUID(), "Second", (short) 2)));
         List<Court> courtsCopy = new ArrayList<>(courts);
-        SportsCenter sportsCenter = createSportsCenter("Center", "Moscow", "Lenina 1", createWeekSchedule(),
+        SportsCenter sportsCenter = createSportsCenter("Center", moscow(), "Lenina 1", createWeekSchedule(),
                 VALID_PHONE, courts);
 
         courts.clear();
@@ -213,7 +188,7 @@ public class SportsCenterTest {
 
     @Test
     public void shouldThrowUnsupportedOperationExceptionWhenReturnedListIsModified() {
-        SportsCenter sportsCenter = createSportsCenter("Center", "Moscow", "Lenina 1", createWeekSchedule(),
+        SportsCenter sportsCenter = createSportsCenter("Center", moscow(), "Lenina 1", createWeekSchedule(),
                 VALID_PHONE, List.of(createCourt(UUID.randomUUID(), "First", (short) 1)));
 
         assertThrows(UnsupportedOperationException.class, () -> sportsCenter.courts().clear());
@@ -227,10 +202,10 @@ public class SportsCenterTest {
                 createCourt(UUID.randomUUID(), "Second", (short) 2));
 
         SportsCenter sportsCenter = assertDoesNotThrow(() -> createSportsCenter(
-                "Center", "Moscow", "Lenina 1", weekSchedule, VALID_PHONE, courts));
+                "Center", moscow(), "Lenina 1", weekSchedule, VALID_PHONE, courts));
 
         assertEquals("Center", sportsCenter.name());
-        assertEquals("Moscow", sportsCenter.city());
+        assertEquals(moscow(), sportsCenter.city());
         assertEquals("Lenina 1", sportsCenter.address());
         assertEquals(weekSchedule, sportsCenter.weekSchedule());
         assertEquals(VALID_PHONE, sportsCenter.phone());
@@ -240,7 +215,7 @@ public class SportsCenterTest {
     @Test
     public void shouldCreateObjectWhenCourtsListIsEmpty() {
         assertDoesNotThrow(() -> createSportsCenter(
-                "Center", "Moscow", "Lenina 1", createWeekSchedule(), VALID_PHONE, List.of()));
+                "Center", moscow(), "Lenina 1", createWeekSchedule(), VALID_PHONE, List.of()));
     }
 
     @Test
@@ -251,7 +226,7 @@ public class SportsCenterTest {
         }
 
         IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
-                () -> createSportsCenter("Center", "Moscow", "Lenina 1", createWeekSchedule(), VALID_PHONE, courts));
+                () -> createSportsCenter("Center", moscow(), "Lenina 1", createWeekSchedule(), VALID_PHONE, courts));
 
         assertEquals("The number of courts should not exceed 20", exception.getMessage());
     }
@@ -263,7 +238,7 @@ public class SportsCenterTest {
             courts.add(createCourt(UUID.randomUUID(), "Court " + position, position));
         }
 
-        assertDoesNotThrow(() -> createSportsCenter("Center", "Moscow", "Lenina 1", createWeekSchedule(),
+        assertDoesNotThrow(() -> createSportsCenter("Center", moscow(), "Lenina 1", createWeekSchedule(),
                 VALID_PHONE, courts));
     }
 
@@ -274,7 +249,7 @@ public class SportsCenterTest {
                 createCourt(UUID.randomUUID(), "Second", (short) 1));
 
         IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
-                () -> createSportsCenter("Center", "Moscow", "Lenina 1", createWeekSchedule(), VALID_PHONE, courts));
+                () -> createSportsCenter("Center", moscow(), "Lenina 1", createWeekSchedule(), VALID_PHONE, courts));
 
         assertEquals("Court positions must be unique for sports center", exception.getMessage());
     }
@@ -286,7 +261,7 @@ public class SportsCenterTest {
                 createCourt(UUID.randomUUID(), "Second", (short) 3));
 
         IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
-                () -> createSportsCenter("Center", "Moscow", "Lenina 1", createWeekSchedule(), VALID_PHONE, courts));
+                () -> createSportsCenter("Center", moscow(), "Lenina 1", createWeekSchedule(), VALID_PHONE, courts));
 
         assertEquals("Court positions must be continuous starting from 1", exception.getMessage());
     }
@@ -297,12 +272,12 @@ public class SportsCenterTest {
         Court first = createCourt(UUID.randomUUID(), "First", (short) 1);
 
         SportsCenter sportsCenter = createSportsCenter(
-                "Center", "Moscow", "Lenina 1", createWeekSchedule(), VALID_PHONE, List.of(second, first));
+                "Center", moscow(), "Lenina 1", createWeekSchedule(), VALID_PHONE, List.of(second, first));
 
         assertEquals(List.of(first, second), sportsCenter.courts());
     }
 
-    private SportsCenter createSportsCenter(String name, String city, String address, WeekSchedule weekSchedule,
+    private SportsCenter createSportsCenter(String name, City city, String address, WeekSchedule weekSchedule,
             String phone, List<Court> courts) {
         return new SportsCenter(UUID.randomUUID(), 1L, false, 5L, name, city, address, weekSchedule, phone, courts);
     }
