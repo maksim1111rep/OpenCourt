@@ -1,5 +1,8 @@
 package com.example.opencourt.sportscenters.service.patch.apply;
 
+import com.example.opencourt.cities.mapper.CityMapper;
+import com.example.opencourt.cities.model.City;
+import com.example.opencourt.cities.persistence.CityEntity;
 import com.example.opencourt.sportscenters.mapper.CourtMapper;
 import com.example.opencourt.sportscenters.model.Court;
 import com.example.opencourt.sportscenters.model.CourtConfiguration;
@@ -32,6 +35,10 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
+import static com.example.opencourt.cities.CityFixtures.moscow;
+import static com.example.opencourt.cities.CityFixtures.moscowEntity;
+import static com.example.opencourt.cities.CityFixtures.saintPetersburg;
+import static com.example.opencourt.cities.CityFixtures.saintPetersburgEntity;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -56,6 +63,9 @@ public class SportsCenterEntitySynchronizerTest {
     @Mock
     private CourtMapper courtMapper;
 
+    @Mock
+    private CityMapper cityMapper;
+
     @InjectMocks
     private SportsCenterEntitySynchronizer sportsCenterEntitySynchronizer;
 
@@ -63,16 +73,22 @@ public class SportsCenterEntitySynchronizerTest {
     public void shouldUpdateAllSportsCenterFieldsAndSynchronizeUnchangedSchedule() {
         UUID sportsCenterId = UUID.randomUUID();
         WeekSchedule unchangedSchedule = weekSchedule();
-        SportsCenterEntity currentEntity = sportsCenterEntity(sportsCenterId, "Center", "Moscow", "Lenina 1",
+        SportsCenterEntity currentEntity = sportsCenterEntity(sportsCenterId, "Center", moscowEntity(), "Lenina 1",
                 "+79001234567", unchangedSchedule, List.of());
-        SportsCenter plannedSportsCenter = sportsCenter(sportsCenterId, "Updated Center", "Saint Petersburg",
+        City updatedCity = saintPetersburg();
+        CityEntity updatedCityEntity = saintPetersburgEntity();
+        SportsCenter plannedSportsCenter = sportsCenter(sportsCenterId, "Updated Center", updatedCity,
                 "Nevsky 1", "+79001234568", unchangedSchedule, List.of());
+
+        when(cityMapper.toEntity(updatedCity)).thenReturn(updatedCityEntity);
 
         List<String> imageKeysToDelete = assertDoesNotThrow(
                 () -> sportsCenterEntitySynchronizer.synchronize(currentEntity, plannedSportsCenter));
 
         assertEquals(List.of(), imageKeysToDelete);
         assertSportsCenterFields(plannedSportsCenter, currentEntity);
+        verify(cityMapper).toEntity(same(updatedCity));
+        assertSame(updatedCityEntity, currentEntity.getCity());
         verify(weekScheduleEntitySynchronizer).synchronize(same(currentEntity), same(unchangedSchedule));
         verifyNoMoreInteractions(weekScheduleEntitySynchronizer);
         verifyNoInteractions(courtEntitySynchronizer, courtMapper);
@@ -92,10 +108,11 @@ public class SportsCenterEntitySynchronizerTest {
         PhotoEntity removedPhotoEntity2 = photoEntity(removedPhoto2);
         CourtEntity courtEntity1 = courtEntity(currentCourt1, List.of(removedPhotoEntity1));
         CourtEntity courtEntity2 = courtEntity(currentCourt2, List.of(removedPhotoEntity2));
-        SportsCenterEntity currentEntity = sportsCenterEntity(sportsCenterId, "Center", "Moscow", "Lenina 1",
+        SportsCenterEntity currentEntity = sportsCenterEntity(sportsCenterId, "Center", moscowEntity(), "Lenina 1",
                 "+79001234567", schedule, List.of(courtEntity1, courtEntity2));
+        CityEntity originalCity = currentEntity.getCity();
         String expectedName = "Updated Center";
-        SportsCenter plannedSportsCenter = sportsCenter(sportsCenterId, expectedName, currentEntity.getCity(),
+        SportsCenter plannedSportsCenter = sportsCenter(sportsCenterId, expectedName, moscow(),
                 currentEntity.getAddress(), currentEntity.getPhone(), schedule, List.of(plannedCourt1, plannedCourt2));
         when(courtEntitySynchronizer.synchronize(same(courtEntity1), same(plannedCourt1)))
                 .thenAnswer(invocation -> {
@@ -113,6 +130,7 @@ public class SportsCenterEntitySynchronizerTest {
                 () -> sportsCenterEntitySynchronizer.synchronize(currentEntity, plannedSportsCenter));
 
         assertEquals(expectedName, currentEntity.getName());
+        assertSame(originalCity, currentEntity.getCity());
         assertEquals(expectedImageKeys.size(), imageKeysToDelete.size());
         assertEquals(expectedImageKeys, new HashSet<>(imageKeysToDelete));
         assertEquals(Set.of(courtEntity1, courtEntity2), new HashSet<>(currentEntity.getCourts()));
@@ -124,19 +142,19 @@ public class SportsCenterEntitySynchronizerTest {
         verify(courtEntitySynchronizer).synchronize(same(courtEntity1), same(plannedCourt1));
         verify(courtEntitySynchronizer).synchronize(same(courtEntity2), same(plannedCourt2));
         verifyNoMoreInteractions(weekScheduleEntitySynchronizer, courtEntitySynchronizer);
-        verifyNoInteractions(courtMapper);
+        verifyNoInteractions(courtMapper, cityMapper);
     }
 
     @Test
     public void shouldMapAndAddBothNewCourts() {
         UUID sportsCenterId = UUID.randomUUID();
         WeekSchedule schedule = weekSchedule();
-        SportsCenterEntity currentEntity = sportsCenterEntity(sportsCenterId, "Center", "Moscow", "Lenina 1",
+        SportsCenterEntity currentEntity = sportsCenterEntity(sportsCenterId, "Center", moscowEntity(), "Lenina 1",
                 "+79001234567", schedule, List.of());
         Court plannedCourt1 = court(null, "Court 1", (short) 1, List.of());
         Court plannedCourt2 = court(null, "Court 2", (short) 2, List.of());
         SportsCenter plannedSportsCenter = sportsCenter(sportsCenterId, currentEntity.getName(),
-                currentEntity.getCity(), currentEntity.getAddress(), currentEntity.getPhone(), schedule,
+                moscow(), currentEntity.getAddress(), currentEntity.getPhone(), schedule,
                 List.of(plannedCourt1, plannedCourt2));
         CourtEntity mappedCourt1 = courtEntity(plannedCourt1, List.of());
         CourtEntity mappedCourt2 = courtEntity(plannedCourt2, List.of());
@@ -169,10 +187,10 @@ public class SportsCenterEntitySynchronizerTest {
         CourtEntity courtEntity1 = courtEntity(currentCourt1,
                 List.of(photoEntity(photo1), photoEntity(photo2)));
         CourtEntity courtEntity2 = courtEntity(currentCourt2, List.of(photoEntity(photo3)));
-        SportsCenterEntity currentEntity = sportsCenterEntity(sportsCenterId, "Center", "Moscow", "Lenina 1",
+        SportsCenterEntity currentEntity = sportsCenterEntity(sportsCenterId, "Center", moscowEntity(), "Lenina 1",
                 "+79001234567", schedule, List.of(courtEntity1, courtEntity2));
         SportsCenter plannedSportsCenter = sportsCenter(sportsCenterId, currentEntity.getName(),
-                currentEntity.getCity(), currentEntity.getAddress(), currentEntity.getPhone(), schedule, List.of());
+                moscow(), currentEntity.getAddress(), currentEntity.getPhone(), schedule, List.of());
         Set<String> expectedImageKeys = Set.of(photo1.name(), photo2.name(), photo3.name());
 
         List<String> imageKeysToDelete = assertDoesNotThrow(
@@ -197,12 +215,12 @@ public class SportsCenterEntitySynchronizerTest {
         Court deletedCourt = court(UUID.randomUUID(), "Court 2", (short) 2, List.of(deletedPhoto));
         CourtEntity retainedCourtEntity = courtEntity(currentRetainedCourt, List.of());
         CourtEntity deletedCourtEntity = courtEntity(deletedCourt, List.of(photoEntity(deletedPhoto)));
-        SportsCenterEntity currentEntity = sportsCenterEntity(sportsCenterId, "Center", "Moscow", "Lenina 1",
+        SportsCenterEntity currentEntity = sportsCenterEntity(sportsCenterId, "Center", moscowEntity(), "Lenina 1",
                 "+79001234567", schedule, List.of(retainedCourtEntity, deletedCourtEntity));
         Court plannedRetainedCourt = court(currentRetainedCourt.id(), "Updated Court", (short) 1, List.of());
         Court plannedNewCourt = court(null, "Court 3", (short) 2, List.of());
         SportsCenter plannedSportsCenter = sportsCenter(sportsCenterId, currentEntity.getName(),
-                currentEntity.getCity(), currentEntity.getAddress(), currentEntity.getPhone(), schedule,
+                moscow(), currentEntity.getAddress(), currentEntity.getPhone(), schedule,
                 List.of(plannedRetainedCourt, plannedNewCourt));
         CourtEntity mappedNewCourt = courtEntity(plannedNewCourt, List.of());
         String removedPhotoKey = "removed-from-retained.jpg";
@@ -232,11 +250,14 @@ public class SportsCenterEntitySynchronizerTest {
             InvalidSportsCenterId invalidSportsCenterId) {
         UUID sportsCenterId = UUID.randomUUID();
         WeekSchedule schedule = weekSchedule();
-        SportsCenterEntity currentEntity = sportsCenterEntity(sportsCenterId, "Center", "Moscow", "Lenina 1",
+        SportsCenterEntity currentEntity = sportsCenterEntity(sportsCenterId, "Center", moscowEntity(), "Lenina 1",
                 "+79001234567", schedule, List.of());
+        CityEntity originalCity = currentEntity.getCity();
         UUID plannedSportsCenterId = invalidSportsCenterId == InvalidSportsCenterId.NULL
                 ? null : UUID.randomUUID();
-        SportsCenter plannedSportsCenter = sportsCenter(plannedSportsCenterId, "Updated Center", "Kazan",
+        City plannedCity = new City(UUID.fromString("93b3df57-4c89-44df-ac42-96f05e9cd3b9"),
+                "Казань", "Республика Татарстан", 1_308_660);
+        SportsCenter plannedSportsCenter = sportsCenter(plannedSportsCenterId, "Updated Center", plannedCity,
                 "Baumana 1", "+79261234567", schedule, List.of());
         String expectedMessage = "Planned sports center ID must match the current sports center ID";
 
@@ -245,10 +266,10 @@ public class SportsCenterEntitySynchronizerTest {
 
         assertEquals(expectedMessage, exception.getMessage());
         assertEquals("Center", currentEntity.getName());
-        assertEquals("Moscow", currentEntity.getCity());
+        assertSame(originalCity, currentEntity.getCity());
         assertEquals("Lenina 1", currentEntity.getAddress());
         assertEquals("+79001234567", currentEntity.getPhone());
-        verifyNoInteractions(weekScheduleEntitySynchronizer, courtEntitySynchronizer, courtMapper);
+        verifyNoInteractions(weekScheduleEntitySynchronizer, courtEntitySynchronizer, courtMapper, cityMapper);
     }
 
     @ParameterizedTest(name = "{0}")
@@ -266,9 +287,9 @@ public class SportsCenterEntitySynchronizerTest {
         } else {
             ReflectionTestUtils.setField(courtEntity2, "id", courtEntity1.getId());
         }
-        SportsCenterEntity currentEntity = sportsCenterEntity(sportsCenterId, "Center", "Moscow", "Lenina 1",
+        SportsCenterEntity currentEntity = sportsCenterEntity(sportsCenterId, "Center", moscowEntity(), "Lenina 1",
                 "+79001234567", schedule, List.of(courtEntity1, courtEntity2));
-        SportsCenter plannedSportsCenter = sportsCenter(sportsCenterId, "Updated Center", currentEntity.getCity(),
+        SportsCenter plannedSportsCenter = sportsCenter(sportsCenterId, "Updated Center", moscow(),
                 currentEntity.getAddress(), currentEntity.getPhone(), schedule, List.of());
         String expectedMessage = "Current sports center courts must have unique persisted IDs";
 
@@ -287,10 +308,10 @@ public class SportsCenterEntitySynchronizerTest {
         WeekSchedule schedule = weekSchedule();
         Court currentCourt = court(UUID.randomUUID(), "Court", (short) 1, List.of());
         CourtEntity currentCourtEntity = courtEntity(currentCourt, List.of());
-        SportsCenterEntity currentEntity = sportsCenterEntity(sportsCenterId, "Center", "Moscow", "Lenina 1",
+        SportsCenterEntity currentEntity = sportsCenterEntity(sportsCenterId, "Center", moscowEntity(), "Lenina 1",
                 "+79001234567", schedule, List.of(currentCourtEntity));
         Court unknownCourt = court(UUID.randomUUID(), "Court", (short) 1, List.of());
-        SportsCenter plannedSportsCenter = sportsCenter(sportsCenterId, "Updated Center", currentEntity.getCity(),
+        SportsCenter plannedSportsCenter = sportsCenter(sportsCenterId, "Updated Center", moscow(),
                 currentEntity.getAddress(), currentEntity.getPhone(), schedule, List.of(unknownCourt));
         String expectedMessage = "Planned court does not belong to the current sports center: " + unknownCourt.id();
 
@@ -310,11 +331,11 @@ public class SportsCenterEntitySynchronizerTest {
         WeekSchedule schedule = weekSchedule();
         Court currentCourt = court(courtId, "Court", (short) 1, List.of());
         CourtEntity currentCourtEntity = courtEntity(currentCourt, List.of());
-        SportsCenterEntity currentEntity = sportsCenterEntity(sportsCenterId, "Center", "Moscow", "Lenina 1",
+        SportsCenterEntity currentEntity = sportsCenterEntity(sportsCenterId, "Center", moscowEntity(), "Lenina 1",
                 "+79001234567", schedule, List.of(currentCourtEntity));
         Court plannedCourt1 = court(courtId, "Court 1", (short) 1, List.of());
         Court plannedCourt2 = court(courtId, "Court 2", (short) 2, List.of());
-        SportsCenter plannedSportsCenter = sportsCenter(sportsCenterId, "Updated Center", currentEntity.getCity(),
+        SportsCenter plannedSportsCenter = sportsCenter(sportsCenterId, "Updated Center", moscow(),
                 currentEntity.getAddress(), currentEntity.getPhone(), schedule, List.of(plannedCourt1, plannedCourt2));
         String expectedMessage = "Planned sports center contains duplicate court ID: " + courtId;
 
@@ -331,11 +352,11 @@ public class SportsCenterEntitySynchronizerTest {
     public void shouldPropagateCourtMapperException() {
         UUID sportsCenterId = UUID.randomUUID();
         WeekSchedule schedule = weekSchedule();
-        SportsCenterEntity currentEntity = sportsCenterEntity(sportsCenterId, "Center", "Moscow", "Lenina 1",
+        SportsCenterEntity currentEntity = sportsCenterEntity(sportsCenterId, "Center", moscowEntity(), "Lenina 1",
                 "+79001234567", schedule, List.of());
         Court plannedCourt = court(null, "Court", (short) 1, List.of());
         SportsCenter plannedSportsCenter = sportsCenter(sportsCenterId, currentEntity.getName(),
-                currentEntity.getCity(), currentEntity.getAddress(), currentEntity.getPhone(), schedule,
+                moscow(), currentEntity.getAddress(), currentEntity.getPhone(), schedule,
                 List.of(plannedCourt));
         IllegalStateException expectedException = new IllegalStateException("Mapping failed");
         when(courtMapper.toEntity(same(plannedCourt), same(currentEntity))).thenThrow(expectedException);
@@ -352,10 +373,10 @@ public class SportsCenterEntitySynchronizerTest {
     public void shouldPropagateWeekScheduleSynchronizerException() {
         UUID sportsCenterId = UUID.randomUUID();
         WeekSchedule schedule = weekSchedule();
-        SportsCenterEntity currentEntity = sportsCenterEntity(sportsCenterId, "Center", "Moscow", "Lenina 1",
+        SportsCenterEntity currentEntity = sportsCenterEntity(sportsCenterId, "Center", moscowEntity(), "Lenina 1",
                 "+79001234567", schedule, List.of());
         SportsCenter plannedSportsCenter = sportsCenter(sportsCenterId, currentEntity.getName(),
-                currentEntity.getCity(), currentEntity.getAddress(), currentEntity.getPhone(), schedule, List.of());
+                moscow(), currentEntity.getAddress(), currentEntity.getPhone(), schedule, List.of());
         IllegalStateException expectedException = new IllegalStateException("Schedule synchronization failed");
         doThrow(expectedException).when(weekScheduleEntitySynchronizer)
                 .synchronize(same(currentEntity), same(schedule));
@@ -375,10 +396,10 @@ public class SportsCenterEntitySynchronizerTest {
         WeekSchedule schedule = weekSchedule();
         Court plannedCourt = court(UUID.randomUUID(), "Court", (short) 1, List.of());
         CourtEntity currentCourtEntity = courtEntity(plannedCourt, List.of());
-        SportsCenterEntity currentEntity = sportsCenterEntity(sportsCenterId, "Center", "Moscow", "Lenina 1",
+        SportsCenterEntity currentEntity = sportsCenterEntity(sportsCenterId, "Center", moscowEntity(), "Lenina 1",
                 "+79001234567", schedule, List.of(currentCourtEntity));
         SportsCenter plannedSportsCenter = sportsCenter(sportsCenterId, currentEntity.getName(),
-                currentEntity.getCity(), currentEntity.getAddress(), currentEntity.getPhone(), schedule,
+                moscow(), currentEntity.getAddress(), currentEntity.getPhone(), schedule,
                 List.of(plannedCourt));
         IllegalStateException expectedException = new IllegalStateException("Court synchronization failed");
         when(courtEntitySynchronizer.synchronize(same(currentCourtEntity), same(plannedCourt)))
@@ -401,12 +422,12 @@ public class SportsCenterEntitySynchronizerTest {
         return new WeekSchedule(schedule);
     }
 
-    private static SportsCenter sportsCenter(UUID id, String name, String city, String address, String phone,
+    private static SportsCenter sportsCenter(UUID id, String name, City city, String address, String phone,
                                              WeekSchedule schedule, List<Court> courts) {
         return new SportsCenter(id, 1L, false, 5L, name, city, address, schedule, phone, courts);
     }
 
-    private static SportsCenterEntity sportsCenterEntity(UUID id, String name, String city, String address,
+    private static SportsCenterEntity sportsCenterEntity(UUID id, String name, CityEntity city, String address,
                                                           String phone, WeekSchedule schedule,
                                                           List<CourtEntity> courts) {
         SportsCenterEntity entity = new SportsCenterEntity(name, city, address, phone);
@@ -449,7 +470,6 @@ public class SportsCenterEntitySynchronizerTest {
     private static void assertSportsCenterFields(SportsCenter expected, SportsCenterEntity actual) {
         assertEquals(expected.id(), actual.getId());
         assertEquals(expected.name(), actual.getName());
-        assertEquals(expected.city(), actual.getCity());
         assertEquals(expected.address(), actual.getAddress());
         assertEquals(expected.phone(), actual.getPhone());
     }
