@@ -18,6 +18,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
+import static com.example.opencourt.cities.CityFixtures.moscowId;
 import static com.example.opencourt.TestValidatorFactory.getValidator;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -47,6 +48,16 @@ public class PatchSportsCenterRequestTest {
     public void shouldPassValidationWhenNameContainsChange() {
         PatchSportsCenterRequest request = new PatchSportsCenterRequest();
         request.setName("Center");
+
+        Set<ConstraintViolation<PatchSportsCenterRequest>> violations = validator.validate(request);
+
+        assertTrue(violations.isEmpty());
+    }
+
+    @Test
+    public void shouldPassValidationWhenCityIdContainsChange() {
+        PatchSportsCenterRequest request = new PatchSportsCenterRequest();
+        request.setCityId(moscowId());
 
         Set<ConstraintViolation<PatchSportsCenterRequest>> violations = validator.validate(request);
 
@@ -134,6 +145,16 @@ public class PatchSportsCenterRequestTest {
     }
 
     @Test
+    public void shouldFailWithCityIdViolationWhenCityIdChangeIsNull() {
+        PatchSportsCenterRequest request = new PatchSportsCenterRequest();
+        request.setCityId(null);
+
+        Set<ConstraintViolation<PatchSportsCenterRequest>> violations = validator.validate(request);
+
+        assertSingleViolation(violations, "City ID must not be null");
+    }
+
+    @Test
     public void shouldFailWithWeekScheduleViolationWhenWeekScheduleChangeIsNull() {
         PatchSportsCenterRequest request = new PatchSportsCenterRequest();
         request.setWeekSchedule(null);
@@ -192,7 +213,7 @@ public class PatchSportsCenterRequestTest {
     private static PatchSportsCenterRequest createFullValidRequest() {
         PatchSportsCenterRequest request = new PatchSportsCenterRequest();
         request.setName("Center");
-        request.setCity("Moscow");
+        request.setCityId(moscowId());
         request.setAddress("Lenina 1");
         request.setWeekSchedule(List.of(createValidDayScheduleRequest()));
         request.setPhone("+79001234567");

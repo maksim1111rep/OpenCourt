@@ -1,5 +1,6 @@
 package com.example.opencourt.sportscenters.service.patch.plan;
 
+import com.example.opencourt.cities.model.City;
 import com.example.opencourt.sportscenters.controller.PatchField;
 import com.example.opencourt.sportscenters.controller.request.update.PatchSportsCenterRequest;
 import com.example.opencourt.sportscenters.model.Court;
@@ -23,15 +24,14 @@ public class SportsCenterUpdater {
         this.courtListUpdater = courtListUpdater;
     }
 
-    public SportsCenter update(SportsCenter currentSportsCenter, PatchSportsCenterRequest request,
+    public SportsCenter update(SportsCenter currentSportsCenter, PatchSportsCenterRequest request, City city,
                                Map<UUID, PreparedPhotoMetadata> metadataByTempId) {
         WeekSchedule weekSchedule = updateWeekSchedule(currentSportsCenter, request);
         List<Court> courts = updateCourts(currentSportsCenter, request, metadataByTempId);
 
         return new SportsCenter(currentSportsCenter.id(), currentSportsCenter.version(), currentSportsCenter.approved(),
                 currentSportsCenter.ownerId(),
-                updatedValue(request.getName(), currentSportsCenter.name()),
-                updatedValue(request.getCity(), currentSportsCenter.city()),
+                updatedValue(request.getName(), currentSportsCenter.name()), city,
                 updatedValue(request.getAddress(), currentSportsCenter.address()), weekSchedule,
                 updatedValue(request.getPhone(), currentSportsCenter.phone()), courts);
     }
