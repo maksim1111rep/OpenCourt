@@ -12,6 +12,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.Set;
 
+import static com.example.opencourt.cities.CityFixtures.moscowEntity;
 import static org.junit.jupiter.api.Assertions.*;
 
 public class SportsCenterAdminAssignmentValidatorTest {
@@ -23,7 +24,7 @@ public class SportsCenterAdminAssignmentValidatorTest {
     public void shouldRejectAssignmentWhenAssignedUserOwnsCenter(UserRole role) {
         AppUserEntity assignedUser = new AppUserEntity(20L, "creator", "encoded-password",
                 Set.of(UserRole.USER, role));
-        SportsCenterEntity sportsCenter = new SportsCenterEntity("Court", "Moscow", "Lenina 1", "+79991234567");
+        SportsCenterEntity sportsCenter = new SportsCenterEntity("Court", moscowEntity(), "Lenina 1", "+79991234567");
         sportsCenter.setOwnerId(20L);
 
         assertThrows(CenterOwnerAdminAssignmentException.class, () -> validator.validate(assignedUser, sportsCenter));
@@ -34,7 +35,7 @@ public class SportsCenterAdminAssignmentValidatorTest {
     @ValueSource(longs = 30L)
     public void shouldAllowAssignmentWhenAssignedUserDoesNotOwnCenter(Long ownerId) {
         AppUserEntity assignedUser = new AppUserEntity(20L, "user", "encoded-password", Set.of(UserRole.USER));
-        SportsCenterEntity sportsCenter = new SportsCenterEntity("Court", "Moscow", "Lenina 1", "+79991234567");
+        SportsCenterEntity sportsCenter = new SportsCenterEntity("Court", moscowEntity(), "Lenina 1", "+79991234567");
         sportsCenter.setOwnerId(ownerId);
 
         assertDoesNotThrow(() -> validator.validate(assignedUser, sportsCenter));
@@ -44,7 +45,7 @@ public class SportsCenterAdminAssignmentValidatorTest {
     public void shouldAllowAssignmentWhenExistingAdministratorHasAdminRole() {
         AppUserEntity assignedUser = new AppUserEntity(20L, "admin", "encoded-password",
                 Set.of(UserRole.USER, UserRole.CENTER_ADMIN));
-        SportsCenterEntity sportsCenter = new SportsCenterEntity("Court", "Moscow", "Lenina 1", "+79991234567");
+        SportsCenterEntity sportsCenter = new SportsCenterEntity("Court", moscowEntity(), "Lenina 1", "+79991234567");
         sportsCenter.setOwnerId(30L);
         sportsCenter.addAdmin(40L);
         sportsCenter.addAdmin(20L);

@@ -1,5 +1,7 @@
 package com.example.opencourt.sportscenters.service;
 
+import com.example.opencourt.cities.model.City;
+import com.example.opencourt.cities.service.CityService;
 import com.example.opencourt.sportscenters.controller.request.create.CreateSportsCenterRequest;
 import com.example.opencourt.sportscenters.controller.request.update.PatchSportsCenterRequest;
 import com.example.opencourt.sportscenters.controller.response.SportsCenterAdminsResponse;
@@ -50,6 +52,7 @@ public class SportsCenterService {
             "image/jpeg", "jpeg", "image/webp", "webp");
 
     private final SportsCenterMapper sportsCenterMapper;
+    private final CityService cityService;
     private final PhotoUploadRequestValidator uploadValidator;
     private final UniqueDayOfWeekValidator uniqueDayOfWeekValidator;
     private final UniquePatchRequestIdentifiersValidator uniquePatchRequestIdentifiersValidator;
@@ -70,7 +73,7 @@ public class SportsCenterService {
 
     @Autowired
     public SportsCenterService(SportsCenterMapper sportsCenterMapper, PhotoUploadRequestValidator uploadValidator,
-                               UniqueDayOfWeekValidator uniqueDayOfWeekValidator,
+                               CityService cityService, UniqueDayOfWeekValidator uniqueDayOfWeekValidator,
                                UniquePatchRequestIdentifiersValidator uniquePatchRequestIdentifiersValidator,
                                SportsCenterPlanner sportsCenterPlanner, SportsCenterApplier sportsCenterApplier,
                                PhotoCoordinator photoCoordinator, SportsCenterRepository sportsCenterRepository,
@@ -85,6 +88,7 @@ public class SportsCenterService {
                                AppUserLocker appUserLocker,
                                List<SportsCenterAdminsRemovalAccessRule> adminsRemovalAccessRules) {
         this.sportsCenterMapper = sportsCenterMapper;
+        this.cityService = cityService;
         this.uploadValidator = uploadValidator;
         this.uniqueDayOfWeekValidator = uniqueDayOfWeekValidator;
         this.uniquePatchRequestIdentifiersValidator = uniquePatchRequestIdentifiersValidator;
@@ -110,6 +114,7 @@ public class SportsCenterService {
         uploadValidator.validate(request, filesString);
 
         uniqueDayOfWeekValidator.validate(request);
+        City city = cityService.get(request.cityId());
 
         Map<UUID, MultipartFile> files = new HashMap<>();
         Map<UUID, PreparedPhotoMetadata> metadataByTempId = new HashMap<>();
@@ -119,7 +124,7 @@ public class SportsCenterService {
             files.put(tempId, file);
             metadataByTempId.put(tempId, preparePhotoMetadata(file));
         }
-        SportsCenter sportsCenter = sportsCenterMapper.toModel(request, metadataByTempId, ownerId);
+        SportsCenter sportsCenter = sportsCenterMapper.toModel(request, city, metadataByTempId, ownerId);
         SportsCenter returnedSportsCenter;
 
         List<String> attemptedImageKeys = photoCoordinator.upload(files, metadataByTempId);

@@ -1,5 +1,6 @@
 package com.example.opencourt.sportscenters.service.patch.plan;
 
+import com.example.opencourt.cities.model.City;
 import com.example.opencourt.sportscenters.controller.request.create.CreateCourtRequest;
 import com.example.opencourt.sportscenters.controller.request.create.CreatePhotoRequest;
 import com.example.opencourt.sportscenters.controller.request.update.PatchCourtsRequest;
@@ -41,6 +42,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+import static com.example.opencourt.cities.CityFixtures.moscow;
+import static com.example.opencourt.cities.CityFixtures.saintPetersburg;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
@@ -66,6 +69,7 @@ public class SportsCenterUpdaterIntegrationTest {
     private record SportsCenterUpdateFixture(
             SportsCenter currentSportsCenter,
             PatchSportsCenterRequest request,
+            City updatedCity,
             Map<UUID, PreparedPhotoMetadata> metadataByTempId,
             SportsCenter expectedSportsCenter
     ) {
@@ -88,7 +92,7 @@ public class SportsCenterUpdaterIntegrationTest {
         SportsCenterUpdateFixture fixture = sportsCenterUpdateFixture();
 
         SportsCenter result = assertDoesNotThrow(() -> sportsCenterUpdater.update(
-                fixture.currentSportsCenter(), fixture.request(), fixture.metadataByTempId()));
+                fixture.currentSportsCenter(), fixture.request(), fixture.updatedCity(), fixture.metadataByTempId()));
 
         assertEquals(fixture.expectedSportsCenter(), result);
     }
@@ -116,7 +120,7 @@ public class SportsCenterUpdaterIntegrationTest {
                 List.of(removedPhoto, retainedPhoto));
         WeekSchedule currentWeekSchedule = weekSchedule();
         SportsCenter currentSportsCenter = new SportsCenter(sportsCenterId, sportsCenterVersion, false, 5L, "Center",
-                "Moscow", "Lenina 1", currentWeekSchedule, "+79001234567",
+                moscow(), "Lenina 1", currentWeekSchedule, "+79001234567",
                 List.of(unchangedCourt, deletedCourt, currentUpdatedCourt));
 
         DayOfWeek open24HoursDay = DayOfWeek.MONDAY;
@@ -158,9 +162,10 @@ public class SportsCenterUpdaterIntegrationTest {
         PatchCourtsRequest patchCourtsRequest = patchCourtsRequest(
                 createCourtRequest, updateCourtRequest, deletedCourtId);
 
-        String updatedName = "Updated Center", updatedCity = "Saint Petersburg";
+        String updatedName = "Updated Center";
+        City updatedCity = saintPetersburg();
         String updatedAddress = "Nevsky 1", updatedPhone = "+79001234568";
-        PatchSportsCenterRequest request = patchSportsCenterRequest(updatedName, updatedCity, updatedAddress,
+        PatchSportsCenterRequest request = patchSportsCenterRequest(updatedName, updatedCity.id(), updatedAddress,
                 updatedPhone, scheduleRequests, patchCourtsRequest);
         Map<UUID, PreparedPhotoMetadata> metadataByTempId = Map.of(
                 updatedCourtPhotoTempId, updatedCourtPhotoMetadata,
@@ -186,14 +191,14 @@ public class SportsCenterUpdaterIntegrationTest {
                 List.of(unchangedCourt, expectedUpdatedCourt, expectedCreatedCourt));
 
         return new SportsCenterUpdateFixture(
-                currentSportsCenter, request, metadataByTempId, expectedSportsCenter);
+                currentSportsCenter, request, updatedCity, metadataByTempId, expectedSportsCenter);
     }
 
-    private static PatchSportsCenterRequest patchSportsCenterRequest(String name, String city, String address,
+    private static PatchSportsCenterRequest patchSportsCenterRequest(String name, UUID cityId, String address,
             String phone, List<UpdateDayScheduleRequest> scheduleRequests, PatchCourtsRequest courtsRequest) {
         PatchSportsCenterRequest request = new PatchSportsCenterRequest();
         request.setName(name);
-        request.setCity(city);
+        request.setCityId(cityId);
         request.setAddress(address);
         request.setWeekSchedule(scheduleRequests);
         request.setPhone(phone);

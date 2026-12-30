@@ -7,6 +7,7 @@ import com.example.opencourt.sportscenters.repository.PendingImageUploadReposito
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -21,9 +22,11 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 
 import java.time.LocalTime;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Stream;
 
+import static com.example.opencourt.cities.CityFixtures.moscowId;
 import static org.junit.jupiter.api.Assertions.*;
 
 @Testcontainers
@@ -44,14 +47,21 @@ public class FlywayMigrationIntegrationTest {
     @Autowired
     PendingImageUploadRepository pendingImageUploadRepository;
 
-    private UUID createSportsCenter(String name, String city, String address, String phone) {
+    private void createCity(UUID id, String name, String region, Integer population) {
+        jdbcTemplate.update("""
+                INSERT INTO city (id, name, region, population)
+                VALUES (?, ?, ?, ?)
+                """, id, name, region, population);
+    }
+
+    private UUID createSportsCenter(String name, UUID cityId, String address, String phone) {
         UUID id = UUID.randomUUID();
         jdbcTemplate.update(
                 """
-                        INSERT INTO sports_center (id, name, city, address, phone)
+                        INSERT INTO sports_center (id, name, city_id, address, phone)
                         VALUES (?, ?, ?, ?, ?)
                         """,
-                id, name, city, address, phone
+                id, name, cityId, address, phone
         );
         return id;
     }
@@ -157,7 +167,7 @@ public class FlywayMigrationIntegrationTest {
 
     @Test
     public void applicationShouldStartWithMigratedDatabase() {
-        String expectedVersion = "14";
+        String expectedVersion = "17";
         String lastSuccessMigration = jdbcTemplate.queryForObject(
                 """
                         WITH max_version_installed_rank AS (
@@ -173,6 +183,137 @@ public class FlywayMigrationIntegrationTest {
         );
         assertNotNull(lastSuccessMigration);
         assertEquals(expectedVersion, lastSuccessMigration);
+    }
+
+    @Test
+    public void shouldPopulateCityDirectoryWhenMigrationsApplied() {
+        Integer expectedCityCount = 1109;
+        UUID moscowId = UUID.fromString("0c5b2444-70a0-4932-980c-b4dc0d3f02b5");
+        Map<String, Object> expectedMoscow = Map.of("id", moscowId, "name", "Москва", "region", "Москва",
+                "population", 13_010_112);
+
+        Integer cityCount = assertDoesNotThrow(() -> jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM city", Integer.class));
+        Map<String, Object> moscow = assertDoesNotThrow(() -> jdbcTemplate.queryForMap(
+                "SELECT id, name, region, population FROM city WHERE id = ?", moscowId));
+
+        assertEquals(expectedCityCount, cityCount);
+        assertEquals(expectedMoscow, moscow);
+    }
+
+    @Test
+    @Transactional
+    public void shouldCreateCityWhenFieldsAreValid() {
+        UUID cityId = UUID.randomUUID();
+        String cityName = "City";
+        String region = "Region";
+        Integer population = 1000;
+        Map<String, Object> expectedCity = Map.of("id", cityId, "name", "City", "region", "Region",
+                "population", 1000);
+
+        assertDoesNotThrow(() -> createCity(cityId, cityName, region, population));
+        Map<String, Object> city = assertDoesNotThrow(() -> jdbcTemplate.queryForMap(
+                "SELECT id, name, region, population FROM city WHERE id = ?", cityId));
+
+        assertEquals(expectedCity, city);
+    }
+
+    @Test
+    @Transactional
+    public void shouldAllowSameCityNameWhenIdsAndRegionsDiffer() {
+        UUID firstCityId = UUID.randomUUID();
+        UUID secondCityId = UUID.randomUUID();
+        String cityName = "City";
+        Integer expectedCityCount = 2;
+
+        assertDoesNotThrow(() -> createCity(firstCityId, cityName, "Region 1", 1000));
+        assertDoesNotThrow(() -> createCity(secondCityId, cityName, "Region 2", 2000));
+        Integer cityCount = assertDoesNotThrow(() -> jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM city WHERE name = ? AND id IN (?, ?)", Integer.class,
+                cityName, firstCityId, secondCityId));
+
+        assertEquals(expectedCityCount, cityCount);
+    }
+
+    @Test
+    @Transactional
+    public void shouldRejectCityWhenIdAlreadyExists() {
+        UUID cityId = UUID.randomUUID();
+        createCity(cityId, "City 1", "Region 1", 1000);
+
+        assertThrows(DataIntegrityViolationException.class, () -> createCity(cityId, "City 2", "Region 2", 2000));
+    }
+
+    @Test
+    @Transactional
+    public void shouldRejectCityWhenIdIsNull() {
+        assertThrows(DataIntegrityViolationException.class, () -> createCity(null, "City", "Region", 1000));
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"", " ", "   ", "\n", "\r", "\n\r\n"})
+    @Transactional
+    public void shouldRejectCityWhenNameIsNullOrBlank(String name) {
+        UUID cityId = UUID.randomUUID();
+
+        assertThrows(DataIntegrityViolationException.class, () -> createCity(cityId, name, "Region", 1000));
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"", " ", "   ", "\n", "\r", "\n\r\n"})
+    @Transactional
+    public void shouldRejectCityWhenRegionIsNullOrBlank(String region) {
+        UUID cityId = UUID.randomUUID();
+
+        assertThrows(DataIntegrityViolationException.class, () -> createCity(cityId, "City", region, 1000));
+    }
+
+    @Test
+    @Transactional
+    public void shouldRejectCityWhenPopulationIsNull() {
+        UUID cityId = UUID.randomUUID();
+
+        assertThrows(DataIntegrityViolationException.class, () -> createCity(cityId, "City", "Region", null));
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {0, -1})
+    @Transactional
+    public void shouldRejectCityWhenPopulationIsNotPositive(int population) {
+        UUID cityId = UUID.randomUUID();
+
+        assertThrows(DataIntegrityViolationException.class, () -> createCity(cityId, "City", "Region", population));
+    }
+
+    @Test
+    @Transactional
+    public void shouldStoreCityIdWhenSportsCenterReferencesExistingCity() {
+        UUID expectedCityId = moscowId();
+        UUID sportsCenterId = assertDoesNotThrow(
+                () -> createSportsCenter("Center", expectedCityId, "Lenina 1", "+79001234567"));
+
+        UUID storedCityId = assertDoesNotThrow(() -> jdbcTemplate.queryForObject(
+                "SELECT city_id FROM sports_center WHERE id = ?", UUID.class, sportsCenterId));
+
+        assertEquals(expectedCityId, storedCityId);
+    }
+
+    @Test
+    @Transactional
+    public void shouldRejectSportsCenterWhenCityIdIsNull() {
+        assertThrows(DataIntegrityViolationException.class,
+                () -> createSportsCenter("Center", null, "Lenina 1", "+79001234567"));
+    }
+
+    @Test
+    @Transactional
+    public void shouldRejectSportsCenterWhenCityDoesNotExist() {
+        UUID unknownCityId = UUID.randomUUID();
+
+        assertThrows(DataIntegrityViolationException.class,
+                () -> createSportsCenter("Center", unknownCityId, "Lenina 1", "+79001234567"));
     }
 
     @Test
@@ -320,7 +461,7 @@ public class FlywayMigrationIntegrationTest {
 
     @Test
     public void shouldRejectDuplicateSportsCenterAdminAssignment() {
-        UUID sportsCenterId = createSportsCenter("Center", "Moscow", "Lenina 1", "+79001234567");
+        UUID sportsCenterId = createSportsCenter("Center", moscowId(), "Lenina 1", "+79001234567");
         Long userId = createAppUser("duplicate_admin");
         jdbcTemplate.update("INSERT INTO sports_center_admin (sports_center_id, user_id) VALUES (?, ?)",
                 sportsCenterId, userId);
@@ -333,7 +474,7 @@ public class FlywayMigrationIntegrationTest {
     @ValueSource(booleans = {false, true})
     public void shouldRejectSportsCenterAdminAssignmentWhenReferencedEntityIsMissing(boolean missingCenter) {
         UUID sportsCenterId = missingCenter ? UUID.randomUUID()
-                : createSportsCenter("Center", "Moscow", "Lenina 1", "+79001234567");
+                : createSportsCenter("Center", moscowId(), "Lenina 1", "+79001234567");
         Long userId = missingCenter ? createAppUser("missing_center_admin") : Long.MAX_VALUE;
 
         assertThrows(DataIntegrityViolationException.class, () -> jdbcTemplate.update(
@@ -343,8 +484,8 @@ public class FlywayMigrationIntegrationTest {
     @Test
     @Transactional
     public void shouldDeleteOnlyRelatedAdminAssignmentsWhenSportsCenterIsDeleted() {
-        UUID deletedCenterId = createSportsCenter("Center 1", "Moscow", "Lenina 1", "+79001234567");
-        UUID remainingCenterId = createSportsCenter("Center 2", "Moscow", "Lenina 2", "+79001234568");
+        UUID deletedCenterId = createSportsCenter("Center 1", moscowId(), "Lenina 1", "+79001234567");
+        UUID remainingCenterId = createSportsCenter("Center 2", moscowId(), "Lenina 2", "+79001234568");
         Long adminId1 = createAppUser("center_admin1");
         Long adminId2 = createAppUser("center_admin2");
         jdbcTemplate.update("""
@@ -366,8 +507,8 @@ public class FlywayMigrationIntegrationTest {
     @Test
     @Transactional
     public void shouldDeleteOnlyRelatedAdminAssignmentsWhenUserIsDeleted() {
-        UUID sportsCenterId1 = createSportsCenter("Center 1", "Moscow", "Lenina 1", "+79001234567");
-        UUID sportsCenterId2 = createSportsCenter("Center 2", "Moscow", "Lenina 2", "+79001234568");
+        UUID sportsCenterId1 = createSportsCenter("Center 1", moscowId(), "Lenina 1", "+79001234567");
+        UUID sportsCenterId2 = createSportsCenter("Center 2", moscowId(), "Lenina 2", "+79001234568");
         Long deletedUserId = createAppUser("deleted_admin");
         Long remainingUserId = createAppUser("remaining_admin");
         jdbcTemplate.update("""
@@ -411,7 +552,7 @@ public class FlywayMigrationIntegrationTest {
 
     @Test
     public void shouldRejectDuplicateDayOfWeekWithinSportsCenter() {
-        UUID sportsCenterId = createSportsCenter("Center 1", "Moscow", "Lenina 1", "+79001234589");
+        UUID sportsCenterId = createSportsCenter("Center 1", moscowId(), "Lenina 1", "+79001234589");
         createDaySchedule(sportsCenterId, "MONDAY", "WORK_DAY");
         assertThrows(DataIntegrityViolationException.class, () -> createDaySchedule(
                 sportsCenterId, "MONDAY", "DAY_OFF"));
@@ -420,7 +561,7 @@ public class FlywayMigrationIntegrationTest {
     @Test
     @Transactional
     public void shouldAllowReplacingDayScheduleWhenConstraintDeferred() {
-        UUID sportsCenterId = createSportsCenter("Center", "Moscow", "Lenina 1", "+79001234589");
+        UUID sportsCenterId = createSportsCenter("Center", moscowId(), "Lenina 1", "+79001234589");
         UUID oldDayScheduleId = createDaySchedule(sportsCenterId, "MONDAY", "WORK_DAY");
         UUID newDayScheduleId = UUID.randomUUID();
 
@@ -449,7 +590,7 @@ public class FlywayMigrationIntegrationTest {
 
     @Test
     public void shouldRejectDuplicatePositionWithinCourt() {
-        UUID sportsCenterId = createSportsCenter("Center 1", "Moscow", "Lenina 1", "+79001234589");
+        UUID sportsCenterId = createSportsCenter("Center 1", moscowId(), "Lenina 1", "+79001234589");
         createCourt(sportsCenterId, "Court 1", 1, "INDOOR", "TWO_HOOPS", "WOOD", true, 305, "PARTIAL");
         assertThrows(DataIntegrityViolationException.class, () -> createCourt(sportsCenterId, "Court 1",
                 1, "OUTDOOR", "ONE_HOOP", "ASPHALT", null,
@@ -458,8 +599,8 @@ public class FlywayMigrationIntegrationTest {
 
     @Test
     public void shouldAllowSameDayOfWeekInDifferentSportsCenters() {
-        UUID firstSportsCenterId = createSportsCenter("Center 1", "Moscow", "Lenina 1", "+79001234589");
-        UUID secondSportsCenterId = createSportsCenter("Center 2", "Moscow", "Lenina 2", "+79001234588");
+        UUID firstSportsCenterId = createSportsCenter("Center 1", moscowId(), "Lenina 1", "+79001234589");
+        UUID secondSportsCenterId = createSportsCenter("Center 2", moscowId(), "Lenina 2", "+79001234588");
         createDaySchedule(firstSportsCenterId, "MONDAY", "WORK_DAY");
 
         assertDoesNotThrow(() -> createDaySchedule(secondSportsCenterId, "MONDAY", "DAY_OFF"));
@@ -467,8 +608,8 @@ public class FlywayMigrationIntegrationTest {
 
     @Test
     public void shouldAllowSameCourtPositionInDifferentSportsCenters() {
-        UUID firstSportsCenterId = createSportsCenter("Center 1", "Moscow", "Lenina 1", "+79001234589");
-        UUID secondSportsCenterId = createSportsCenter("Center 2", "Moscow", "Lenina 2", "+79001234588");
+        UUID firstSportsCenterId = createSportsCenter("Center 1", moscowId(), "Lenina 1", "+79001234589");
+        UUID secondSportsCenterId = createSportsCenter("Center 2", moscowId(), "Lenina 2", "+79001234588");
         createCourt(firstSportsCenterId, "Court 1", 1, "INDOOR", "TWO_HOOPS", "WOOD", true, 305, "PARTIAL");
 
         assertDoesNotThrow(() -> createCourt(secondSportsCenterId, "Court 2",
@@ -479,7 +620,7 @@ public class FlywayMigrationIntegrationTest {
     @Test
     @Transactional
     public void shouldAllowSwappingCourtPositionsWhenConstraintDeferred() {
-        UUID sportsCenterId = createSportsCenter("Center", "Moscow", "Lenina 1", "+79001234589");
+        UUID sportsCenterId = createSportsCenter("Center", moscowId(), "Lenina 1", "+79001234589");
         UUID firstCourtId = createCourt(sportsCenterId, "Court 1", 1, "INDOOR",
                 "TWO_HOOPS", "WOOD", true, 305, "PARTIAL");
         UUID secondCourtId = createCourt(sportsCenterId, "Court 2", 2, "OUTDOOR",
@@ -504,7 +645,7 @@ public class FlywayMigrationIntegrationTest {
 
     @Test
     public void shouldRejectDuplicatePhotoNameAcrossCourts() {
-        UUID sportsCenterId = createSportsCenter("Center 1", "Moscow", "Lenina 1", "+79001234589");
+        UUID sportsCenterId = createSportsCenter("Center 1", moscowId(), "Lenina 1", "+79001234589");
         UUID firstCourtId = createCourt(sportsCenterId, "Court 1", 1, "INDOOR",
                 "TWO_HOOPS", "WOOD", true, 305, "PARTIAL");
         UUID secondCourtId = createCourt(sportsCenterId, "Court 2", 2, "OUTDOOR",
@@ -518,7 +659,7 @@ public class FlywayMigrationIntegrationTest {
 
     @Test
     public void shouldRejectDuplicatePhotoPositionWithinCourt() {
-        UUID sportsCenterId = createSportsCenter("Center 1", "Moscow", "Lenina 1", "+79001234589");
+        UUID sportsCenterId = createSportsCenter("Center 1", moscowId(), "Lenina 1", "+79001234589");
         UUID courtId = createCourt(sportsCenterId, "Court 1", 1, "INDOOR", "TWO_HOOPS", "WOOD", true, 305, "PARTIAL");
         createPhoto(courtId, UUID.randomUUID() + ".jpg", "image/jpeg", 1_024, 1);
 
@@ -528,7 +669,7 @@ public class FlywayMigrationIntegrationTest {
 
     @Test
     public void shouldAllowSamePhotoPositionInDifferentCourts() {
-        UUID sportsCenterId = createSportsCenter("Center 1", "Moscow", "Lenina 1", "+79001234589");
+        UUID sportsCenterId = createSportsCenter("Center 1", moscowId(), "Lenina 1", "+79001234589");
         UUID firstCourtId = createCourt(sportsCenterId, "Court 1", 1, "INDOOR",
                 "TWO_HOOPS", "WOOD", true, 305, "PARTIAL");
         UUID secondCourtId = createCourt(sportsCenterId, "Court 2", 2, "OUTDOOR",
@@ -541,7 +682,7 @@ public class FlywayMigrationIntegrationTest {
     @Test
     @Transactional
     public void shouldAllowSwappingPhotoPositionsWhenConstraintDeferred() {
-        UUID sportsCenterId = createSportsCenter("Center", "Moscow", "Lenina 1", "+79001234589");
+        UUID sportsCenterId = createSportsCenter("Center", moscowId(), "Lenina 1", "+79001234589");
         UUID courtId = createCourt(sportsCenterId, "Court", 1, "INDOOR",
                 "TWO_HOOPS", "WOOD", true, 305, "PARTIAL");
         UUID firstPhotoId = createPhoto(courtId, UUID.randomUUID() + ".jpg", "image/jpeg", 1_024, 1);
@@ -566,7 +707,7 @@ public class FlywayMigrationIntegrationTest {
 
     @Test
     public void shouldDeleteDayScheduleWhenSportsCenterDeleted() {
-        UUID sportsCenterId = createSportsCenter("Center 1", "Moscow", "Lenina 1", "+79001234589");
+        UUID sportsCenterId = createSportsCenter("Center 1", moscowId(), "Lenina 1", "+79001234589");
         UUID dayScheduleId = createDaySchedule(sportsCenterId, "MONDAY", "WORK_DAY");
         deleteSportsCenter(sportsCenterId);
 
@@ -580,7 +721,7 @@ public class FlywayMigrationIntegrationTest {
 
     @Test
     public void shouldDeleteTimeRangeWhenSportsCenterDeleted() {
-        UUID sportsCenterId = createSportsCenter("Center 1", "Moscow", "Lenina 1", "+79001234589");
+        UUID sportsCenterId = createSportsCenter("Center 1", moscowId(), "Lenina 1", "+79001234589");
         UUID workDayId = createDaySchedule(sportsCenterId, "MONDAY", "WORK_DAY");
         UUID timeRangeId = createTimeRange(workDayId, LocalTime.ofSecondOfDay(1), LocalTime.ofSecondOfDay(100));
         deleteSportsCenter(sportsCenterId);
@@ -596,7 +737,7 @@ public class FlywayMigrationIntegrationTest {
 
     @Test
     public void shouldDeleteTimeRangeWhenDayScheduleDeleted() {
-        UUID sportsCenterId = createSportsCenter("Center 1", "Moscow", "Lenina 1", "+79001234589");
+        UUID sportsCenterId = createSportsCenter("Center 1", moscowId(), "Lenina 1", "+79001234589");
         UUID workDayId = createDaySchedule(sportsCenterId, "MONDAY", "WORK_DAY");
         UUID timeRangeId = createTimeRange(workDayId, LocalTime.of(9, 0), LocalTime.of(18, 0));
         deleteDaySchedule(workDayId);
@@ -612,7 +753,7 @@ public class FlywayMigrationIntegrationTest {
 
     @Test
     public void shouldDeleteCourtWhenSportsCenterDeleted() {
-        UUID sportsCenterId = createSportsCenter("Center 1", "Moscow", "Lenina 1", "+79001234589");
+        UUID sportsCenterId = createSportsCenter("Center 1", moscowId(), "Lenina 1", "+79001234589");
         UUID courtId = createCourt(sportsCenterId, "Court 1", 1, "INDOOR", "TWO_HOOPS", "WOOD", true, 305, "PARTIAL");
         deleteSportsCenter(sportsCenterId);
 
@@ -626,7 +767,7 @@ public class FlywayMigrationIntegrationTest {
 
     @Test
     public void shouldDeletePhotoWhenCourtDeleted() {
-        UUID sportsCenterId = createSportsCenter("Center 1", "Moscow", "Lenina 1", "+79001234589");
+        UUID sportsCenterId = createSportsCenter("Center 1", moscowId(), "Lenina 1", "+79001234589");
         UUID courtId = createCourt(sportsCenterId, "Court 1", 1, "INDOOR", "TWO_HOOPS", "WOOD", true, 305, "PARTIAL");
         UUID photoId = createPhoto(courtId, UUID.randomUUID() + ".jpg", "image/jpeg", 1_024, 1);
         deleteCourt(courtId);
@@ -641,7 +782,7 @@ public class FlywayMigrationIntegrationTest {
 
     @Test
     public void shouldRejectTimeRangeWithStartAfterEnd() {
-        UUID sportsCenterId = createSportsCenter("Center 1", "Moscow", "Lenina 1", "+79001234589");
+        UUID sportsCenterId = createSportsCenter("Center 1", moscowId(), "Lenina 1", "+79001234589");
         UUID workDayId = createDaySchedule(sportsCenterId, "MONDAY", "WORK_DAY");
 
         assertThrows(DataIntegrityViolationException.class, () -> createTimeRange(
@@ -650,7 +791,7 @@ public class FlywayMigrationIntegrationTest {
 
     @Test
     public void shouldRejectTimeRangeWithEqualStartAndEnd() {
-        UUID sportsCenterId = createSportsCenter("Center 1", "Moscow", "Lenina 1", "+79001234589");
+        UUID sportsCenterId = createSportsCenter("Center 1", moscowId(), "Lenina 1", "+79001234589");
         UUID workDayId = createDaySchedule(sportsCenterId, "MONDAY", "WORK_DAY");
 
         assertThrows(DataIntegrityViolationException.class, () -> createTimeRange(
@@ -667,7 +808,7 @@ public class FlywayMigrationIntegrationTest {
 
     @Test
     public void shouldKeepPendingImageDeletionWhenSportsCenterDeleted() {
-        UUID sportsCenterId = createSportsCenter("Center 1", "Moscow", "Lenina 1", "+79001234589");
+        UUID sportsCenterId = createSportsCenter("Center 1", moscowId(), "Lenina 1", "+79001234589");
         UUID courtId = createCourt(sportsCenterId, "Court 1", 1, "INDOOR", "TWO_HOOPS", "WOOD", true, 305, "PARTIAL");
         String expectedImageKey = UUID.randomUUID() + ".jpg";
         UUID photoId = createPhoto(courtId, expectedImageKey, "image/jpeg", 1_024, 1);

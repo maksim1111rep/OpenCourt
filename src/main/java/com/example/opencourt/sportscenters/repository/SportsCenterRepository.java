@@ -47,5 +47,15 @@ public interface SportsCenterRepository extends CrudRepository<SportsCenterEntit
             """, nativeQuery = true)
     List<SportsCenterEntity> findAllByAdminIdForUpdate(@Param("userId") Long userId);
 
+    @Query(value = """
+                SELECT sc
+                FROM SportsCenterEntity sc
+                JOIN FETCH sc.city
+                WHERE sc.approved = false
+            """, countQuery = """
+                SELECT COUNT(sc)
+                FROM SportsCenterEntity sc
+                WHERE sc.approved = false
+            """)
     Page<SportsCenterEntity> findAllByApprovedFalse(Pageable pageable);
 }

@@ -7,6 +7,7 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 import java.util.List;
+import java.util.UUID;
 
 public record CreateSportsCenterRequest (
     @NotNull(message = "Name of center must not be null")
@@ -14,10 +15,8 @@ public record CreateSportsCenterRequest (
     @Size(max = 256, message = "Name of center must not be longer than 256 characters")
     String name,
 
-    @NotNull(message = "City of center must not be null")
-    @NotBlank(message = "City of center must not be blank")
-    @Size(max = 32, message = "City of center must not be longer than 32 characters")
-    String city,
+    @NotNull(message = "City ID must not be null")
+    UUID cityId,
 
     @NotNull(message = "Address of center must not be null")
     @NotBlank(message = "Address of center must not be blank")

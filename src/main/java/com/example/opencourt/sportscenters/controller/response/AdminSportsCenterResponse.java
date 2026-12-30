@@ -1,5 +1,6 @@
 package com.example.opencourt.sportscenters.controller.response;
 
+import com.example.opencourt.cities.controller.response.CityResponse;
 import com.example.opencourt.sportscenters.model.Court;
 import com.example.opencourt.sportscenters.model.SportsCenter;
 import com.example.opencourt.sportscenters.model.WeekSchedule;
@@ -13,7 +14,7 @@ public record AdminSportsCenterResponse(
         boolean approved,
         Long ownerId,
         String name,
-        String city,
+        CityResponse city,
         String address,
         WeekSchedule weekSchedule,
         String phone,
@@ -21,7 +22,7 @@ public record AdminSportsCenterResponse(
 ) {
     public AdminSportsCenterResponse(SportsCenter sportsCenter) {
         this(sportsCenter.id(), sportsCenter.version(), sportsCenter.approved(), sportsCenter.ownerId(),
-                sportsCenter.name(), sportsCenter.city(), sportsCenter.address(), sportsCenter.weekSchedule(),
-                sportsCenter.phone(), sportsCenter.courts());
+                sportsCenter.name(), new CityResponse(sportsCenter.city()), sportsCenter.address(),
+                sportsCenter.weekSchedule(), sportsCenter.phone(), sportsCenter.courts());
     }
 }

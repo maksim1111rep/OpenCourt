@@ -77,6 +77,9 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 
+import static com.example.opencourt.cities.CityFixtures.moscow;
+import static com.example.opencourt.cities.CityFixtures.moscowEntity;
+import static com.example.opencourt.cities.CityFixtures.moscowId;
 import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
@@ -411,9 +414,9 @@ public class SportsCenterConcurrencyIntegrationTest {
         Long userId = headAdmin();
         SportsCenter center = sportsCenter(userId, false);
         SportsCenter patchPlan = new SportsCenter(center.id(), center.version(), false, userId,
-                "Updated Center", "Moscow", "Lenina 1", center.weekSchedule(), "+79001234567", List.of());
+                "Updated Center", moscow(), "Lenina 1", center.weekSchedule(), "+79001234567", List.of());
         CenterState expectedState = new CenterState(center.version() + 1, true, userId,
-                "Center", "Moscow", "Lenina 1", "+79001234567");
+                "Center", moscowId(), "Lenina 1", "+79001234567");
         CountDownLatch approvalLocked = new CountDownLatch(1), finishApproval = new CountDownLatch(1);
         AtomicInteger approvalPid = new AtomicInteger(), patchPid = new AtomicInteger();
         Answer<?> repositoryAnswer =
@@ -462,7 +465,7 @@ public class SportsCenterConcurrencyIntegrationTest {
         SportsCenter center = sportsCenter(userId, false);
         String expectedName = "Updated Center";
         SportsCenter patchPlan = new SportsCenter(center.id(), center.version(), false, userId,
-                expectedName, "Moscow", "Lenina 1", center.weekSchedule(), "+79001234567", List.of());
+                expectedName, moscow(), "Lenina 1", center.weekSchedule(), "+79001234567", List.of());
         CountDownLatch patchLocked = new CountDownLatch(1), finishPatch = new CountDownLatch(1);
         AtomicInteger patchPid = new AtomicInteger(), approvalPid = new AtomicInteger();
         Answer<?> repositoryAnswer =
@@ -574,7 +577,7 @@ public class SportsCenterConcurrencyIntegrationTest {
         SportsCenter center = sportsCenter(ownerId, false);
         String expectedName = "Updated Center";
         SportsCenter patchPlan = new SportsCenter(center.id(), center.version(), false, ownerId,
-                expectedName, "Moscow", "Lenina 1", center.weekSchedule(), "+79001234567", List.of());
+                expectedName, moscow(), "Lenina 1", center.weekSchedule(), "+79001234567", List.of());
         Set<String> expectedRoles = Set.of("USER");
         Set<Long> expectedAdmins = Set.of();
         long expectedUserVersion = userVersion(assignedUserId);
@@ -796,8 +799,8 @@ public class SportsCenterConcurrencyIntegrationTest {
 
     @Test
     public void shouldDeleteCenterBeforeModification() throws Exception {
-        String name = "Center", city = "Moscow", address = "Lenina 1", phone = "+79001234567";
-        SportsCenterEntity sportsCenterEntity = new SportsCenterEntity(name, city, address, phone);
+        String name = "Center", address = "Lenina 1", phone = "+79001234567";
+        SportsCenterEntity sportsCenterEntity = new SportsCenterEntity(name, moscowEntity(), address, phone);
         CourtEntity courtEntity = new CourtEntity();
         UUID id = sportsCenterRepository.save(sportsCenterEntity).getId();
         Long expectedVersion = sportsCenterEntity.getVersion();
@@ -1166,10 +1169,10 @@ public class SportsCenterConcurrencyIntegrationTest {
                 courtName2, courtPosition2, null, null, null, null, courtHeight2, null, List.of());
         List<CreateCourtRequest> courtRequests = List.of(courtRequest1, courtRequest2);
 
-        String sportsCenterName = "Center", sportsCenterCity = "Moscow";
+        String sportsCenterName = "Center";
         String sportsCenterAddress = "Lenina 1", sportsCenterPhone = "+79001234589";
         CreateSportsCenterRequest sportsCenterRequest = new CreateSportsCenterRequest(
-                sportsCenterName, sportsCenterCity, sportsCenterAddress, weekScheduleRequests,
+                sportsCenterName, moscowId(), sportsCenterAddress, weekScheduleRequests,
                 sportsCenterPhone, courtRequests);
 
         Map<DayOfWeek, ExpectedDaySchedule> expectedWeekSchedule = Map.of(
@@ -1233,7 +1236,7 @@ public class SportsCenterConcurrencyIntegrationTest {
                 "encoded-password");
         creator.addRole(UserRole.CENTER_CREATOR);
         Long creatorId = appUserRepository.save(creator).getId();
-        SportsCenterEntity sportsCenter = new SportsCenterEntity("Center", "Moscow", "Lenina 1", "+79001234567");
+        SportsCenterEntity sportsCenter = new SportsCenterEntity("Center", moscowEntity(), "Lenina 1", "+79001234567");
         sportsCenter.setOwnerId(creatorId);
         CourtEntity court = new CourtEntity(sportsCenter, "Court", (short) 1, CourtType.INDOOR,
                 CourtConfiguration.TWO_HOOPS, CourtMaterial.WOOD, true, (short) 305, CourtMarking.PARTIAL);
@@ -1252,7 +1255,7 @@ public class SportsCenterConcurrencyIntegrationTest {
     }
 
     private UUID sportsCenter(String name, Long ownerId, Set<Long> adminIds) {
-        SportsCenterEntity center = new SportsCenterEntity(name, "Moscow", "Lenina 1", "+79001234567");
+        SportsCenterEntity center = new SportsCenterEntity(name, moscowEntity(), "Lenina 1", "+79001234567");
         center.setOwnerId(ownerId);
         for (Long adminId : adminIds) {
             center.addAdmin(adminId);
@@ -1287,7 +1290,7 @@ public class SportsCenterConcurrencyIntegrationTest {
                 DayOfWeek.FRIDAY, new DayScheduleDayOff(null),
                 DayOfWeek.SATURDAY, new DayScheduleDayOff(null),
                 DayOfWeek.SUNDAY, new DayScheduleDayOff(null)));
-        return new SportsCenter(null, null, false, creatorId, name, "Moscow", "Lenina 1", weekSchedule,
+        return new SportsCenter(null, null, false, creatorId, name, moscow(), "Lenina 1", weekSchedule,
                 "+79001234567", List.of());
     }
 
@@ -1298,7 +1301,7 @@ public class SportsCenterConcurrencyIntegrationTest {
     }
 
     private SportsCenter sportsCenter(Long ownerId, boolean approved) {
-        SportsCenterEntity center = new SportsCenterEntity("Center", "Moscow", "Lenina 1", "+79001234567");
+        SportsCenterEntity center = new SportsCenterEntity("Center", moscowEntity(), "Lenina 1", "+79001234567");
         center.setOwnerId(ownerId);
         if (approved) {
             center.approve();
@@ -1312,20 +1315,21 @@ public class SportsCenterConcurrencyIntegrationTest {
             schedule.put(day.getDayOfWeek(), new DayScheduleDayOff(day.getId()));
         }
         return new SportsCenter(center.getId(), center.getVersion(), approved, ownerId,
-                "Center", "Moscow", "Lenina 1", new WeekSchedule(schedule), "+79001234567", List.of());
+                "Center", moscow(), "Lenina 1", new WeekSchedule(schedule), "+79001234567", List.of());
     }
 
     private CenterState centerState(UUID centerId) {
         return jdbcTemplate.queryForObject("""
-                SELECT version, approved, owner_id, name, city, address, phone
+                SELECT version, approved, owner_id, name, city_id, address, phone
                 FROM sports_center WHERE id = ?
                 """, (row, rowNumber) -> new CenterState(row.getLong("version"), row.getBoolean("approved"),
-                row.getLong("owner_id"), row.getString("name"), row.getString("city"),
+                row.getLong("owner_id"), row.getString("name"), row.getObject("city_id", UUID.class),
                 row.getString("address"), row.getString("phone")), centerId);
     }
 
     private SportsCenterEntity createSportsCenterWithPhotos(String imageKey1, String imageKey2) {
-        SportsCenterEntity sportsCenterEntity = new SportsCenterEntity("Center", "Moscow", "Lenina 1", "+79001234567");
+        SportsCenterEntity sportsCenterEntity = new SportsCenterEntity("Center", moscowEntity(), "Lenina 1",
+                "+79001234567");
         for (DayOfWeek dayOfWeek : DayOfWeek.values()) {
             DayType dayType = dayOfWeek == DayOfWeek.MONDAY ? DayType.WORK_DAY : DayType.DAY_OFF;
             DayScheduleEntity dayScheduleEntity = new DayScheduleEntity(sportsCenterEntity, dayOfWeek, dayType);
@@ -1348,7 +1352,7 @@ public class SportsCenterConcurrencyIntegrationTest {
     }
 
     private record CenterState(long version, boolean approved, Long ownerId, String name,
-                               String city, String address, String phone) {}
+                               UUID cityId, String address, String phone) {}
 
     private record ExpectedTimeRange(LocalTime startTime, LocalTime endTime) {
     }

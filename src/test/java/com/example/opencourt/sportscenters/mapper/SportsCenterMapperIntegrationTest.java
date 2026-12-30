@@ -1,5 +1,7 @@
 package com.example.opencourt.sportscenters.mapper;
 
+import com.example.opencourt.cities.mapper.CityMapper;
+import com.example.opencourt.cities.model.City;
 import com.example.opencourt.sportscenters.controller.request.create.*;
 import com.example.opencourt.sportscenters.model.*;
 import com.example.opencourt.sportscenters.persistence.CourtEntity;
@@ -23,13 +25,16 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+import static com.example.opencourt.cities.CityFixtures.moscow;
+import static com.example.opencourt.cities.CityFixtures.moscowEntity;
+import static com.example.opencourt.cities.CityFixtures.moscowId;
 import static org.junit.jupiter.api.Assertions.*;
 
 @SpringJUnitConfig(SportsCenterMapperIntegrationTest.TestConfig.class)
 public class SportsCenterMapperIntegrationTest {
 
     @Configuration
-    @ComponentScan(basePackageClasses = SportsCenterMapper.class)
+    @ComponentScan(basePackageClasses = {SportsCenterMapper.class, CityMapper.class})
     static final class TestConfig {}
 
     private final SportsCenterMapper sportsCenterMapper;
@@ -133,9 +138,9 @@ public class SportsCenterMapperIntegrationTest {
 
     private SportsCenterData createSportsCenterData(DayScheduleData dayScheduleData, CourtsData courtsData) {
         CreateSportsCenterRequest sportsCenterRequest = new CreateSportsCenterRequest(
-                "Center", "Moscow", "Lenina 1", dayScheduleData.dayScheduleRequests,
+                "Center", moscowId(), "Lenina 1", dayScheduleData.dayScheduleRequests,
                 "+79001234589", courtsData.courtRequests);
-        SportsCenter sportsCenterModel = new SportsCenter(null, null, false, 5L, "Center", "Moscow",
+        SportsCenter sportsCenterModel = new SportsCenter(null, null, false, 5L, "Center", moscow(),
                 "Lenina 1", new WeekSchedule(dayScheduleData.dayScheduleMap), "+79001234589",
                 courtsData.courtModels);
         return new SportsCenterData(sportsCenterRequest, sportsCenterModel);
@@ -151,7 +156,7 @@ public class SportsCenterMapperIntegrationTest {
 
         SportsCenter sportsCenter = assertDoesNotThrow(
                 () -> sportsCenterMapper.toModel(
-                        sportsCenterData.sportsCenterRequest, photoData.metadataByTempId, 5L));
+                        sportsCenterData.sportsCenterRequest, moscow(), photoData.metadataByTempId, 5L));
         SportsCenter expectedSportsCenter = sportsCenterData.sportsCenterModel;
 
         assertEquals(sportsCenter, expectedSportsCenter);
@@ -159,7 +164,8 @@ public class SportsCenterMapperIntegrationTest {
 
     @Test
     public void shouldMapCompleteModelToEntityGraph() {
-        String sportsCenterName = "Center", sportsCenterCity = "Moscow";
+        String sportsCenterName = "Center";
+        City sportsCenterCity = moscow();
         String sportsCenterAddress = "Lenina 1", sportsCenterPhone = "+79001234589";
         DayOfWeek workDayOfWeek = DayOfWeek.MONDAY;
         DayOfWeek open24HoursDayOfWeek = DayOfWeek.TUESDAY;
@@ -192,7 +198,10 @@ public class SportsCenterMapperIntegrationTest {
                 () -> sportsCenterMapper.toEntity(sportsCenterModel));
 
         assertEquals(sportsCenterName, sportsCenterEntity.getName());
-        assertEquals(sportsCenterCity, sportsCenterEntity.getCity());
+        assertEquals(sportsCenterCity.id(), sportsCenterEntity.getCity().getId());
+        assertEquals(sportsCenterCity.name(), sportsCenterEntity.getCity().getName());
+        assertEquals(sportsCenterCity.region(), sportsCenterEntity.getCity().getRegion());
+        assertEquals(sportsCenterCity.population(), sportsCenterEntity.getCity().getPopulation());
         assertEquals(sportsCenterAddress, sportsCenterEntity.getAddress());
         assertEquals(sportsCenterPhone, sportsCenterEntity.getPhone());
         assertEquals(5L, sportsCenterEntity.getOwnerId());
@@ -244,10 +253,10 @@ public class SportsCenterMapperIntegrationTest {
     public void shouldMapCompleteEntityGraphToModel() {
         UUID sportsCenterId = UUID.randomUUID();
         Long sportsCenterVersion = 1L;
-        String sportsCenterName = "Center", sportsCenterCity = "Moscow";
+        String sportsCenterName = "Center";
         String sportsCenterAddress = "Lenina 1", sportsCenterPhone = "+79001234589";
         SportsCenterEntity sportsCenterEntity = new SportsCenterEntity(
-                sportsCenterName, sportsCenterCity, sportsCenterAddress, sportsCenterPhone);
+                sportsCenterName, moscowEntity(), sportsCenterAddress, sportsCenterPhone);
         ReflectionTestUtils.setField(sportsCenterEntity, "id", sportsCenterId);
         ReflectionTestUtils.setField(sportsCenterEntity, "version", sportsCenterVersion);
         sportsCenterEntity.setOwnerId(5L);
@@ -305,7 +314,7 @@ public class SportsCenterMapperIntegrationTest {
         Court expectedCourt = new Court(courtId, courtName, courtPosition, courtType, courtConfiguration,
                 courtMaterial, courtLighting, courtHeight, courtMarking, List.of(expectedPhoto));
         SportsCenter expectedSportsCenter = new SportsCenter(sportsCenterId, sportsCenterVersion, false, 5L,
-                sportsCenterName, sportsCenterCity, sportsCenterAddress, new WeekSchedule(dayScheduleMap),
+                sportsCenterName, moscow(), sportsCenterAddress, new WeekSchedule(dayScheduleMap),
                 sportsCenterPhone, List.of(expectedCourt));
 
         SportsCenter actualSportsCenter = assertDoesNotThrow(() -> sportsCenterMapper.toModel(sportsCenterEntity));

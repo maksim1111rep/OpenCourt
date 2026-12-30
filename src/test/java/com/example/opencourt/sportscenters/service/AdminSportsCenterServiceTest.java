@@ -40,6 +40,11 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
+import static com.example.opencourt.cities.CityFixtures.moscow;
+import static com.example.opencourt.cities.CityFixtures.moscowEntity;
+import static com.example.opencourt.cities.CityFixtures.moscowResponse;
+import static com.example.opencourt.cities.CityFixtures.saintPetersburgEntity;
+import static com.example.opencourt.cities.CityFixtures.saintPetersburgResponse;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -75,15 +80,15 @@ public class AdminSportsCenterServiceTest {
         long totalElements = 5;
         Pageable expectedPageable = PageRequest.of(pageNumber, pageSize, Sort.by("name", "id").ascending());
         UUID id1 = UUID.randomUUID(), id2 = UUID.randomUUID();
-        String name1 = "Center 1", city1 = "Moscow", address1 = "Lenina 1", phone1 = "+79001234567";
-        String name2 = "Center 2", city2 = "Saint Petersburg", address2 = "Nevsky 1", phone2 = "+79001234568";
+        String name1 = "Center 1", address1 = "Lenina 1", phone1 = "+79001234567";
+        String name2 = "Center 2", address2 = "Nevsky 1", phone2 = "+79001234568";
         Long ownerId = 1L;
-        SportsCenterEntity sportsCenter1 = new SportsCenterEntity(name1, city1, address1, phone1);
-        SportsCenterEntity sportsCenter2 = new SportsCenterEntity(name2, city2, address2, phone2);
+        SportsCenterEntity sportsCenter1 = new SportsCenterEntity(name1, moscowEntity(), address1, phone1);
+        SportsCenterEntity sportsCenter2 = new SportsCenterEntity(name2, saintPetersburgEntity(), address2, phone2);
         PendingSportsCenterResponse response1 = new PendingSportsCenterResponse(
-                id1, name1, city1, address1, phone1, ownerId);
+                id1, name1, moscowResponse(), address1, phone1, ownerId);
         PendingSportsCenterResponse response2 = new PendingSportsCenterResponse(
-                id2, name2, city2, address2, phone2, null);
+                id2, name2, saintPetersburgResponse(), address2, phone2, null);
         List<PendingSportsCenterResponse> expectedContent = List.of(response1, response2);
         Page<SportsCenterEntity> entityPage =
                 new PageImpl<>(List.of(sportsCenter1, sportsCenter2), expectedPageable, totalElements);
@@ -130,7 +135,7 @@ public class AdminSportsCenterServiceTest {
     public void shouldReturnCenterResponseWhenCenterExists(boolean approved) {
         UUID sportsCenterId = UUID.randomUUID();
         Long version = 5L, ownerId = 10L;
-        String name = "Center", city = "Moscow", address = "Lenina 1", phone = "+79001234567";
+        String name = "Center", address = "Lenina 1", phone = "+79001234567";
         WeekSchedule weekSchedule = new WeekSchedule(Map.of(
                 DayOfWeek.MONDAY, new DayScheduleDayOff(null),
                 DayOfWeek.TUESDAY, new DayScheduleDayOff(null),
@@ -145,10 +150,10 @@ public class AdminSportsCenterServiceTest {
         SportsCenterEntity sportsCenterEntity = sportsCenter(version, approved);
         ReflectionTestUtils.setField(sportsCenterEntity, "id", sportsCenterId);
         sportsCenterEntity.setOwnerId(ownerId);
-        SportsCenter sportsCenter = new SportsCenter(sportsCenterId, version, approved, ownerId, name, city, address,
-                weekSchedule, phone, courts);
+        SportsCenter sportsCenter = new SportsCenter(sportsCenterId, version, approved, ownerId, name, moscow(),
+                address, weekSchedule, phone, courts);
         AdminSportsCenterResponse expectedResponse = new AdminSportsCenterResponse(sportsCenterId, version, approved,
-                ownerId, name, city, address, weekSchedule, phone, courts);
+                ownerId, name, moscowResponse(), address, weekSchedule, phone, courts);
         when(sportsCenterRepository.findByIdForShare(sportsCenterId)).thenReturn(Optional.of(sportsCenterEntity));
         when(sportsCenterMapper.toModel(sportsCenterEntity)).thenReturn(sportsCenter);
 
@@ -329,7 +334,7 @@ public class AdminSportsCenterServiceTest {
     }
 
     private SportsCenterEntity sportsCenter(Long version, boolean approved) {
-        SportsCenterEntity center = new SportsCenterEntity("Center", "Moscow", "Lenina 1", "+79001234567");
+        SportsCenterEntity center = new SportsCenterEntity("Center", moscowEntity(), "Lenina 1", "+79001234567");
         ReflectionTestUtils.setField(center, "version", version);
         if (approved) {
             center.approve();

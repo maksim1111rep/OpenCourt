@@ -1,5 +1,7 @@
 package com.example.opencourt.sportscenters.mapper;
 
+import com.example.opencourt.cities.mapper.CityMapper;
+import com.example.opencourt.cities.model.City;
 import com.example.opencourt.sportscenters.controller.request.create.CreateCourtRequest;
 import com.example.opencourt.sportscenters.controller.request.create.CreateDayScheduleRequest;
 import com.example.opencourt.sportscenters.controller.request.create.CreateSportsCenterRequest;
@@ -26,15 +28,17 @@ public class SportsCenterMapper {
 
     private final CourtMapper courtMapper;
 
+    private final CityMapper cityMapper;
+
     @Autowired
-    public SportsCenterMapper(DayScheduleMapper dayScheduleMapper, CourtMapper courtMapper) {
+    public SportsCenterMapper(DayScheduleMapper dayScheduleMapper, CourtMapper courtMapper, CityMapper cityMapper) {
         this.dayScheduleMapper = dayScheduleMapper;
         this.courtMapper = courtMapper;
+        this.cityMapper = cityMapper;
     }
 
-    public SportsCenter toModel(
-            CreateSportsCenterRequest sportsCenterRequest,
-            Map<UUID, PreparedPhotoMetadata> metadataByTempId, Long ownerId) {
+    public SportsCenter toModel(CreateSportsCenterRequest sportsCenterRequest, City city,
+                                Map<UUID, PreparedPhotoMetadata> metadataByTempId, Long ownerId) {
 
         Map<DayOfWeek, DaySchedule> dayScheduleMap = new HashMap<>();
         for (CreateDayScheduleRequest dayScheduleRequest : sportsCenterRequest.weekSchedule()) {
@@ -53,13 +57,13 @@ public class SportsCenterMapper {
             courts.add(courtMapper.toModel(courtRequest, metadataByTempId));
         }
 
-        return new SportsCenter(null, null, false, ownerId, sportsCenterRequest.name(), sportsCenterRequest.city(),
+        return new SportsCenter(null, null, false, ownerId, sportsCenterRequest.name(), city,
                 sportsCenterRequest.address(), weekSchedule, sportsCenterRequest.phone(), courts);
     }
 
     public SportsCenterEntity toEntity(SportsCenter sportsCenter) {
-        SportsCenterEntity sportsCenterEntity = new SportsCenterEntity(sportsCenter.name(), sportsCenter.city(),
-                sportsCenter.address(), sportsCenter.phone());
+        SportsCenterEntity sportsCenterEntity = new SportsCenterEntity(sportsCenter.name(),
+                cityMapper.toEntity(sportsCenter.city()), sportsCenter.address(), sportsCenter.phone());
         sportsCenterEntity.setOwnerId(sportsCenter.ownerId());
 
         WeekSchedule weekSchedule = sportsCenter.weekSchedule();
@@ -94,7 +98,7 @@ public class SportsCenterMapper {
 
         return new SportsCenter(sportsCenterEntity.getId(), sportsCenterEntity.getVersion(),
                 sportsCenterEntity.isApproved(), sportsCenterEntity.getOwnerId(), sportsCenterEntity.getName(),
-                sportsCenterEntity.getCity(),
-                sportsCenterEntity.getAddress(), weekSchedule, sportsCenterEntity.getPhone(), courts);
+                cityMapper.toModel(sportsCenterEntity.getCity()), sportsCenterEntity.getAddress(), weekSchedule,
+                sportsCenterEntity.getPhone(), courts);
     }
 }

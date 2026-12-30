@@ -1,5 +1,6 @@
 package com.example.opencourt.sportscenters.service;
 
+import com.example.opencourt.cities.model.City;
 import com.example.opencourt.sportscenters.controller.request.create.*;
 import com.example.opencourt.sportscenters.controller.request.update.PatchCourtsRequest;
 import com.example.opencourt.sportscenters.controller.request.update.PatchPhotoRequest;
@@ -47,6 +48,11 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
+import static com.example.opencourt.cities.CityFixtures.moscow;
+import static com.example.opencourt.cities.CityFixtures.moscowEntity;
+import static com.example.opencourt.cities.CityFixtures.moscowId;
+import static com.example.opencourt.cities.CityFixtures.saintPetersburg;
+import static com.example.opencourt.cities.CityFixtures.saintPetersburgId;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
@@ -118,6 +124,8 @@ public class SportsCenterServiceIntegrationTest {
     @Test
     public void shouldCreateSportsCenterWhenValidData() throws IOException {
         CreateSportsCenterFixture fixture = createValidFixture();
+        City expectedCity = moscow();
+        UUID expectedCityId = moscowId();
         Long ownerId = jdbcTemplate.queryForObject("""
                 INSERT INTO app_users (username, password_hash) VALUES ('owner1', 'encoded-password') RETURNING id
                 """, Long.class);
@@ -130,6 +138,9 @@ public class SportsCenterServiceIntegrationTest {
         assertNotNull(sportsCenter.id());
         assertFalse(sportsCenter.approved());
         assertEquals(ownerId, sportsCenter.ownerId());
+        assertEquals(expectedCity, sportsCenter.city());
+        assertEquals(expectedCityId, jdbcTemplate.queryForObject("SELECT city_id FROM sports_center WHERE id = ?",
+                UUID.class, sportsCenter.id()));
         assertEquals(ownerId, jdbcTemplate.queryForObject("SELECT owner_id FROM sports_center WHERE id = ?",
                 Long.class, sportsCenter.id()));
 
@@ -182,6 +193,7 @@ public class SportsCenterServiceIntegrationTest {
     @Test
     public void shouldReturnSportsCenterWhenApproved() {
         String imageKey1 = "get-photo1.jpg", imageKey2 = "get-photo2.png";
+        City expectedCity = moscow();
         SportsCenterEntity sportsCenterEntity = createSportsCenterWithPhotos(imageKey1, imageKey2);
         UUID sportsCenterId = sportsCenterEntity.getId();
         sportsCenterEntity.approve();
@@ -193,6 +205,7 @@ public class SportsCenterServiceIntegrationTest {
         assertEquals(sportsCenterId, sportsCenter.id());
         assertTrue(sportsCenter.approved());
         assertEquals(sportsCenterEntity.getName(), sportsCenter.name());
+        assertEquals(expectedCity, sportsCenter.city());
         assertEquals(DayOfWeek.values().length, sportsCenter.weekSchedule().schedule().size());
         DaySchedule mondaySchedule = sportsCenter.weekSchedule().schedule().get(DayOfWeek.MONDAY);
         assertInstanceOf(DayScheduleWorkDay.class, mondaySchedule);
@@ -225,6 +238,7 @@ public class SportsCenterServiceIntegrationTest {
     @Test
     public void shouldReturnPersistedSportsCenterWhenApprovedCenterIsPatched() throws IOException {
         String updatedCenterName = "Updated Center", updatedCourtName = "Updated Court", newCourtName = "New Court";
+        City expectedCity = saintPetersburg();
         String retainedImageKey = "retained-photo.jpg", deletedImageKey = "deleted-photo.png";
         String existingCourtPhotoMimeType = "image/jpeg", newCourtPhotoMimeType = "image/png";
         SportsCenterEntity originalEntity = createSportsCenterWithPhotos(retainedImageKey, deletedImageKey);
@@ -265,6 +279,7 @@ public class SportsCenterServiceIntegrationTest {
         courts.setCreate(List.of(newCourt));
         PatchSportsCenterRequest request = new PatchSportsCenterRequest();
         request.setName(updatedCenterName);
+        request.setCityId(saintPetersburgId());
         request.setCourts(courts);
 
         SportsCenter result = assertDoesNotThrow(() -> sportsCenterService.patch(sportsCenterId, request, files,
@@ -273,6 +288,7 @@ public class SportsCenterServiceIntegrationTest {
         assertEquals(sportsCenterId, result.id());
         assertTrue(result.approved());
         assertEquals(updatedCenterName, result.name());
+        assertEquals(expectedCity, result.city());
         assertTrue(result.version() > originalVersion);
         assertEquals(2, result.courts().size());
         Court updatedCourt = result.courts().get(0);
@@ -342,6 +358,8 @@ public class SportsCenterServiceIntegrationTest {
         SportsCenterEntity pendingCenter = createSportsCenterWithPhotos("pending-photo1.jpg", "pending-photo2.png");
         UUID sportsCenterId = pendingCenter.getId();
         String updatedName = "Updated Pending Center";
+        City expectedCity = moscow();
+        UUID expectedCityId = moscowId();
         PatchSportsCenterRequest request = new PatchSportsCenterRequest();
         request.setName(updatedName);
 
@@ -349,9 +367,11 @@ public class SportsCenterServiceIntegrationTest {
                 new LinkedMultiValueMap<>(), pendingCenter.getVersion(), userId));
 
         assertFalse(result.approved());
+        assertEquals(expectedCity, result.city());
 
         SportsCenterEntity updatedCenter = sportsCenterRepository.findById(sportsCenterId).orElseThrow();
         assertEquals(updatedName, updatedCenter.getName());
+        assertEquals(expectedCityId, updatedCenter.getCity().getId());
         assertFalse(updatedCenter.isApproved());
     }
 
@@ -439,7 +459,8 @@ public class SportsCenterServiceIntegrationTest {
     }
 
     private SportsCenterEntity createSportsCenterWithPhotos(String imageKey1, String imageKey2) {
-        SportsCenterEntity sportsCenterEntity = new SportsCenterEntity("Center", "Moscow", "Lenina 1", "+79001234567");
+        SportsCenterEntity sportsCenterEntity = new SportsCenterEntity("Center", moscowEntity(), "Lenina 1",
+                "+79001234567");
         for (DayOfWeek dayOfWeek : DayOfWeek.values()) {
             DayType dayType = dayOfWeek == DayOfWeek.MONDAY ? DayType.WORK_DAY : DayType.DAY_OFF;
             DayScheduleEntity dayScheduleEntity = new DayScheduleEntity(sportsCenterEntity, dayOfWeek, dayType);
@@ -505,11 +526,11 @@ public class SportsCenterServiceIntegrationTest {
                 courtName2, courtPosition2, null, null, null, null, courtHeight2, null, List.of());
         List<CreateCourtRequest> courtRequests = List.of(courtRequest1, courtRequest2);
 
-        String sportsCenterName = "Center", sportsCenterCity = "Moscow";
+        String sportsCenterName = "Center";
         String sportsCenterAddress = "Lenina 1", sportsCenterPhone = "+79001234589";
         CreateSportsCenterRequest sportsCenterRequest = new CreateSportsCenterRequest(
-                sportsCenterName, sportsCenterCity, sportsCenterAddress, weekScheduleRequests,
-                sportsCenterPhone, courtRequests);
+                sportsCenterName, moscowId(), sportsCenterAddress, weekScheduleRequests, sportsCenterPhone,
+                courtRequests);
 
         Map<DayOfWeek, ExpectedDaySchedule> expectedWeekSchedule = Map.of(
                 DayOfWeek.MONDAY, new ExpectedDaySchedule(

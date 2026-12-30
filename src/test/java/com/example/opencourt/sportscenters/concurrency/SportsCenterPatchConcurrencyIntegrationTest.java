@@ -65,6 +65,8 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import static com.example.opencourt.cities.CityFixtures.moscow;
+import static com.example.opencourt.cities.CityFixtures.moscowEntity;
 import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -835,7 +837,7 @@ class SportsCenterPatchConcurrencyIntegrationTest {
     }
 
     private SportsCenter sportsCenter(Long ownerId, Set<Long> adminIds) {
-        SportsCenterEntity center = new SportsCenterEntity("Center", "Moscow", "Lenina 1", "+79001234567");
+        SportsCenterEntity center = new SportsCenterEntity("Center", moscowEntity(), "Lenina 1", "+79001234567");
         center.setOwnerId(ownerId);
         for (DayOfWeek day : DayOfWeek.values()) {
             center.addDaySchedule(new DayScheduleEntity(center, day, DayType.DAY_OFF));
@@ -849,7 +851,7 @@ class SportsCenterPatchConcurrencyIntegrationTest {
         for (DayScheduleEntity day : center.getWeekSchedule()) {
             schedule.put(day.getDayOfWeek(), new DayScheduleDayOff(day.getId()));
         }
-        return new SportsCenter(center.getId(), center.getVersion(), false, ownerId, "Center", "Moscow", "Lenina 1",
+        return new SportsCenter(center.getId(), center.getVersion(), false, ownerId, "Center", moscow(), "Lenina 1",
                 new WeekSchedule(schedule), "+79001234567", List.of());
     }
 
@@ -873,7 +875,7 @@ class SportsCenterPatchConcurrencyIntegrationTest {
     }
 
     private PersistedSportsCenter persistSportsCenter() {
-        SportsCenterEntity sportsCenter = new SportsCenterEntity("Center", "Moscow", "Lenina 1", "+79001234567");
+        SportsCenterEntity sportsCenter = new SportsCenterEntity("Center", moscowEntity(), "Lenina 1", "+79001234567");
         for (DayOfWeek day : DayOfWeek.values()) {
             DayScheduleEntity schedule = new DayScheduleEntity(sportsCenter, day, DayType.DAY_OFF);
             sportsCenter.addDaySchedule(schedule);
@@ -906,7 +908,7 @@ class SportsCenterPatchConcurrencyIntegrationTest {
 
     private SportsCenter plan(PersistedSportsCenter fixture, String name, List<Court> courts,
                               boolean replaceMonday, long version) {
-        return new SportsCenter(fixture.id(), version, false, null, name, "Moscow", "Lenina 1",
+        return new SportsCenter(fixture.id(), version, false, null, name, moscow(), "Lenina 1",
                 weekSchedule(fixture, replaceMonday), "+79001234567", courts);
     }
 
